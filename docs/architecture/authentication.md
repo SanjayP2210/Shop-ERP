@@ -7,7 +7,7 @@ What Tasks 3 and 3.1 implemented. The threat model and the parts not built yet a
 | Who is it? | `auth` | Passwords, sessions, tokens, `JwtAuthGuard` |
 | What may they do? | `access` | Memberships, roles, permissions, `RolesGuard`, `PermissionsGuard` |
 
-There is no way to create users or businesses through the API yet, and no user interface. The [backend README](../../backend/README.md#first-user) shows how to create a user for local development.
+The profile and members of a business are in [Business management](business-management.md). There is no way to create users or businesses through the API yet, and no user interface. The [backend README](../../backend/README.md#first-user) shows how to create a user for local development.
 
 ## Tokens and sessions
 
@@ -113,7 +113,7 @@ The initial role codes are `BUSINESS_OWNER`, `BUSINESS_ADMIN` and `STAFF`. Each 
 
 [permission-catalogue.ts](../../backend/src/modules/access/permission-catalogue.ts) lists every permission and the default roles. `@Permissions` accepts only codes from it, so a typing error does not compile. **The catalogue grants nothing by itself:** requests are decided by the rows in `role_permissions`, and a permission without a row is denied, even to the owner.
 
-**Ownership.** `ownership:transfer`, `ownership:manage-owners`, `ownership:manage-settings` and `business:deactivate` work only for `BUSINESS_OWNER`. `AccessService` ignores them on every other role, even if a row assigns them. The future `users` endpoints must require `ownership:manage-owners` whenever the owner role or a user who has it is involved, because `users:update` alone would let an admin become owner.
+**Ownership.** `ownership:transfer`, `ownership:manage-owners`, `ownership:manage-settings` and `business:deactivate` work only for `BUSINESS_OWNER`. `AccessService` ignores them on every other role, even if a row assigns them. The [member endpoints](business-management.md#rules-for-members) also require `ownership:manage-owners` whenever the owner role or an owner is involved, because `users:update` alone would let an admin make owners.
 
 **Seed.** `npm run db:seed` writes the catalogue to the database, using `MIGRATION_DATABASE_URL` because the application can only read `permissions`. Run it after the migrations of each release, and after creating a business. It runs in one transaction and only adds what is missing:
 
@@ -159,7 +159,7 @@ export class ProductsService {
 - `run` is one transaction through [`withTenant`](backend-foundation.md#tenant-context), so Row-Level Security applies. The setting ends with the transaction and never stays on a pooled connection.
 - `scope.userId` is the value for `createdById` and similar columns.
 - `tx` has no `user`, `session`, `business` or other identity models, which have no Row-Level Security.
-- `DatabaseService`, with its unrestricted client, is available only to modules that import `DatabaseModule`: `auth`, `access` and `health`. ESLint rejects it in business modules.
+- `DatabaseService`, with its unrestricted client, is available only to modules that import `DatabaseModule`: `auth`, `access`, `tenants` and `health`. ESLint rejects it in business modules.
 
 `AccessService` is the one place that opens a tenant transaction before the request has a tenant, because roles are protected by Row-Level Security. It does so only for businesses where it has just found an active membership of the user.
 
@@ -178,7 +178,7 @@ Limits:
 
 - Attempts are counted in memory, so they reset on restart and are per instance. Use the shared store planned with Redis before running several instances.
 - Anyone can block sign-in to an account for up to 15 minutes by using up its attempts. Sessions that are already open continue.
-- Security events go to the application log. The audit trail starts with the `audit` module.
+- Security events go to the application log. The [audit trail](business-management.md#audit-trail) holds changes inside a business.
 - There is no multi-factor authentication.
 
 ## Endpoints

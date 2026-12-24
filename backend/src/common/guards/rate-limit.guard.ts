@@ -3,8 +3,8 @@ import { isIPv6 } from "node:net";
 import { type CanActivate, type ExecutionContext, HttpException, HttpStatus, Injectable } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { RateLimiterMemory, RateLimiterRes } from "rate-limiter-flexible";
-import { requestContext } from "../../common/context/request-context.ts";
-import { normalizeIdentifier } from "./identifier.ts";
+import { requestContext } from "../context/request-context.ts";
+import { normalizeIdentifier } from "../identifier.ts";
 
 /** The address, or for IPv6 its /64 network, because one client usually has all of that. */
 export function clientNetwork(address: string): string {

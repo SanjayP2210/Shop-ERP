@@ -1,0 +1,47 @@
+import { describe, expect, it } from "@jest/globals";
+import { BadRequestException } from "@nestjs/common";
+import { createValidationPipe } from "../../../common/pipes/validation.pipe.ts";
+import { UpdateBusinessDto } from "./update-business.dto.ts";
+import { UpdateSettingsDto } from "./update-settings.dto.ts";
+
+const pipe = createValidationPipe();
+const parse = (metatype: typeof UpdateBusinessDto | typeof UpdateSettingsDto, body: object) =>
+  pipe.transform(body, { type: "body", metatype }) as Promise<object>;
+
+describe("UpdateBusinessDto", () => {
+  it("trims text, and accepts null to clear a field", async () => {
+    const body = { name: "  Demo Shop ", gstin: "24AAAAA0000A1Z5", stateCode: "24", email: null, phone: null };
+    expect(await parse(UpdateBusinessDto, body)).toEqual({ ...body, name: "Demo Shop" });
+  });
+
+  it.each([
+    ["an empty name", { name: "  " }],
+    ["no name", { name: null }],
+    ["a long name", { name: "x".repeat(201) }],
+    ["a short GSTIN", { gstin: "24AAAAA0000A1Z" }],
+    ["a GSTIN in lower case", { gstin: "24aaaaa0000a1z5" }],
+    ["a state name", { stateCode: "GJ" }],
+    ["an invalid email address", { email: "shop" }],
+    ["an invalid phone number", { phone: "call me" }],
+    ["an empty address", { address: "" }],
+  ])("rejects %s", async (_what, body) => {
+    await expect(parse(UpdateBusinessDto, body)).rejects.toThrow(BadRequestException);
+  });
+
+  it.each(["id", "tenantId", "code", "status", "currency"])("does not accept %s", async (field) => {
+    await expect(parse(UpdateBusinessDto, { [field]: "X" })).rejects.toThrow(BadRequestException);
+  });
+});
+
+describe("UpdateSettingsDto", () => {
+  it("accepts an IANA time zone", async () => {
+    expect(await parse(UpdateSettingsDto, { timezone: "Asia/Kolkata" })).toEqual({ timezone: "Asia/Kolkata" });
+  });
+
+  it.each([{}, { timezone: "+05:30" }, { timezone: "India" }, { timezone: null }, { currency: "USD" }])(
+    "rejects %j",
+    async (body) => {
+      await expect(parse(UpdateSettingsDto, body)).rejects.toThrow(BadRequestException);
+    },
+  );
+});

@@ -1,9 +1,9 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import type { ExecutionContext } from "@nestjs/common";
 import type { Request, Response } from "express";
+import { clientNetwork } from "../../common/guards/rate-limit.guard.ts";
 import type { Environment } from "../../config/environment.ts";
 import { CsrfGuard } from "./csrf.guard.ts";
-import { clientNetwork } from "./rate-limit.guard.ts";
 import { RefreshCookie } from "./refresh-cookie.ts";
 import { SameOriginGuard } from "./same-origin.guard.ts";
 import { createToken, hashToken } from "./tokens.ts";
