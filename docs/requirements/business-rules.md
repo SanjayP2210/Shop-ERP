@@ -1,6 +1,6 @@
 # Business Rules and Validations
 
-The central list of rules. All are enforced by the backend. Rules marked **R** are Required; **P** are Proposed, with the related open question where one applies. Status labels are defined in [Business requirements](business-requirements.md#status-labels).
+The central list of rules. All are enforced by the backend. Rules marked **R** are Required; **P** are Proposed, with the related open question where one applies; **D** are Decided in the linked question. Status labels are defined in [Business requirements](business-requirements.md#status-labels).
 
 ## Identity and uniqueness
 
@@ -20,7 +20,7 @@ Uniqueness is always within one business.
 | BR-05 | Transaction quantities are above zero, with no more decimals than the unit allows. A confirmed document has at least one line | P |
 | BR-06 | Stock cannot go negative, including under concurrent sales ([OQ-12](open-questions.md#oq-12-negative-stock)) | R (no overselling), P |
 | BR-07 | Every stock change has a movement record naming its source and user. No direct edit of stock balances | R |
-| BR-08 | Availability is checked at confirmation, not only at entry. Drafts do not reserve stock | P |
+| BR-08 | Availability is checked at confirmation, not only at entry. Drafts do not reserve stock | D (check at confirmation of sales, [OQ-03](open-questions.md#oq-03-staff-permissions)), P |
 | BR-09 | Batch-tracked products need a batch number, and an expiry date where applicable, on stock in. Expired batches cannot be sold ([OQ-11](open-questions.md#oq-11-batch-and-expiry-tracking)) | P |
 
 ## Pricing, discounts and GST
@@ -85,12 +85,14 @@ Illustration (the rate is an example only): 10 units at 125.00, 10% discount, 5%
 | --- | --- | --- |
 | BR-23 | Total returned quantity of an original line never exceeds its purchased or sold quantity | R |
 | BR-24 | A return refers to an original confirmed document and uses its price, discount and tax ([OQ-17](open-questions.md#oq-17-return-conditions)) | P |
-| BR-25 | Confirmed documents are not edited ([OQ-15](open-questions.md#oq-15-editing-after-confirmation)) | P |
+| BR-25 | Confirmed documents are not edited ([OQ-15](open-questions.md#oq-15-editing-after-confirmation)) | D (sales, by staff, [OQ-03](open-questions.md#oq-03-staff-permissions)), P |
 | BR-26 | Confirmed financial transactions are never physically deleted; corrections are linked reversals with reason, user and time | R |
 | BR-27 | A document is cancelled at most once, and not while it has a confirmed return or when reversal would make stock negative | P |
 | BR-28 | No posting is dated in a closed financial year, or in the future ([OQ-09](open-questions.md#oq-09-financial-year-and-backdating)) | P |
 | BR-29 | Audit records, stock movements and ledger entries are append-only | P |
 | BR-30 | Master data referenced by any transaction is deactivated, not deleted | P |
+| BR-31 | Every confirmation of a sale records the signed-in user | D ([OQ-03](open-questions.md#oq-03-staff-permissions)) |
+| BR-32 | An exceptional discount on a sale needs an owner or admin ([OQ-29](open-questions.md#oq-29-exceptional-discounts)) | D ([OQ-03](open-questions.md#oq-03-staff-permissions)) |
 
 ## Atomicity
 

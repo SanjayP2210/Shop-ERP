@@ -40,7 +40,9 @@ const STAFF = [
   "products:view",
   "purchases:view",
   "reports:view-operational",
+  "sales:confirm",
   "sales:create",
+  "sales:update",
   "sales:view",
   "supplier-ledgers:view",
   "suppliers:view",
@@ -60,6 +62,7 @@ const NOT_FOR_STAFF: [string, PermissionCode[]][] = [
     "delete, cancel or reverse transactions",
     ["sales:delete-draft", "purchases:delete-draft", "sales:cancel", "payments:reverse", "opening-balances:reverse"],
   ],
+  ["authorize exceptional discounts", ["sales:authorize-discount"]],
   ["modify business settings", ["business:update", "settings:update"]],
   ["access audit logs", ["audit-logs:view"]],
   ["see cost, margin or financial reports", ["inventory:view-cost", "reports:view-financial"]],
@@ -128,6 +131,17 @@ describe("permissions of the default roles", () => {
     expect(body.data.memberships[0].permissions).toEqual(STAFF);
   });
 
+  it.each<[string, PermissionCode]>([
+    ["create sales", "sales:create"],
+    ["edit draft sales", "sales:update"],
+    ["confirm sales", "sales:confirm"],
+    ["view sales and their invoices", "sales:view"],
+    ["record what a customer pays", "customer-receipts:create"],
+  ])("let staff %s", async (_, code) => {
+    await signIn("STAFF");
+    expect(await status(code)).toBe(200);
+  });
+
   it("do not let staff do what was ruled out", async () => {
     await signIn("STAFF");
     for (const [what, codes] of NOT_FOR_STAFF) {
@@ -162,13 +176,13 @@ describe("permissions of the default roles", () => {
   it("can differ between businesses", async () => {
     const other = await createShop(database.owner);
     await runSeed(databaseUrl(database.owner.name));
-    await assign("STAFF", "sales:confirm");
+    await assign("STAFF", "sales:cancel");
     await signIn("STAFF");
-    expect(await status("sales:confirm")).toBe(200);
+    expect(await status("sales:cancel")).toBe(200);
 
     account = await createAccount(database.owner);
     await signIn("STAFF", other);
-    expect(await status("sales:confirm")).toBe(403);
+    expect(await status("sales:cancel")).toBe(403);
     expect((await allowed()).sort()).toEqual(STAFF);
   });
 });

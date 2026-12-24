@@ -39,6 +39,14 @@ describe("default roles", () => {
     expect(new Set(STAFF.permissions).size).toBe(STAFF.permissions.length);
     expect(STAFF.permissions.filter((code) => OWNERSHIP_PERMISSIONS.includes(code))).toEqual([]);
   });
+
+  it("let staff take a sale up to its confirmation, and leave the rest to owner and admin", () => {
+    expect(codes.filter((code) => code.startsWith("sales:") && !STAFF.permissions.includes(code))).toEqual([
+      "sales:delete-draft",
+      "sales:cancel",
+      "sales:authorize-discount",
+    ]);
+  });
 });
 
 describe("effectivePermissions", () => {
