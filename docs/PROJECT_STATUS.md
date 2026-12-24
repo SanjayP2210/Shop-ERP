@@ -1,0 +1,22 @@
+# Project Status
+
+## Roadmap
+
+| Phase | Name | Status |
+| --- | --- | --- |
+| 0 | Requirements and Architecture | IN PROGRESS |
+| 1 | Foundation, Authentication and Tenant Management | NOT STARTED |
+| 2 | Master Data Management | NOT STARTED |
+| 3 | Purchase and Inventory | NOT STARTED |
+| 4 | Sales and Dispatch | NOT STARTED |
+| 5 | Accounting and Finance | NOT STARTED |
+| 6 | Reports and Dashboard | NOT STARTED |
+| 7 | Testing and Production Deployment | NOT STARTED |
+
+## Task tracking
+
+Task IDs use `<phase>.<sequence>`. Task statuses are `NOT STARTED`, `IN PROGRESS`, `BLOCKED`, `IN REVIEW` and `DONE`. A task is `DONE` once its branch is merged.
+
+| Task ID | Task name | Branch | Status | Dependencies | Completion notes |
+| --- | --- | --- | --- | --- | --- |
+| 0.1 | Project governance | `docs/project-governance` | IN REVIEW | None | Governance documents created. Awaiting review and merge approval. |
