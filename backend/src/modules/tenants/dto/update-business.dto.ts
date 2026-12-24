@@ -3,12 +3,18 @@ import { IsEmail, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Validate
 
 const Trim = () => Transform(({ value }: { value: unknown }) => (typeof value === "string" ? value.trim() : value));
 
-/** Fields left out stay as they are. `null` clears a field, except the name. */
+/**
+ * PostgreSQL cannot store NUL or half a surrogate pair, so these are refused here. The invisible
+ * joiners of Indian scripts are neither and stay allowed.
+ *
+ * Fields left out stay as they are. `null` clears a field, except the name.
+ */
 export class UpdateBusinessDto {
   @ValidateIf((_, value) => value !== undefined)
   @Trim()
   @IsString()
   @IsNotEmpty()
+  @Matches(/^[^\p{Cc}\p{Cs}]*$/u, { message: "name must not contain control characters" })
   @MaxLength(200)
   name?: string;
 
@@ -37,6 +43,7 @@ export class UpdateBusinessDto {
   @Trim()
   @IsString()
   @IsNotEmpty()
+  @Matches(/^(?:[^\p{Cc}\p{Cs}]|[\t\r\n])*$/u, { message: "address must not contain control characters" })
   @MaxLength(1000)
   address?: string | null;
 }

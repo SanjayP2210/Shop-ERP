@@ -1,9 +1,11 @@
+import { spawnSync } from "node:child_process";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "@jest/globals";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { type Account, Browser, createAccount, joinBusiness } from "../support/accounts.ts";
 import { ApplicationDatabase, createApplication } from "../support/application.ts";
 import { databaseUrl } from "../support/database.ts";
 import { type Shop, createShop } from "../support/fixtures.ts";
+import { overlapping } from "../support/overlap.ts";
 import { runSeed } from "../support/seed.ts";
 
 const BUSINESS = "/api/v1/business";
@@ -108,6 +110,18 @@ describe("business", () => {
     expect(await audits(a)).toEqual([]);
   });
 
+  it("does not save a change that waited for the deactivation", async () => {
+    const { browser } = await signIn(a, "BUSINESS_OWNER");
+    const responses = await overlapping(database.owner, a.tenantId, [
+      () => browser.post(DEACTIVATE),
+      () => browser.patch(BUSINESS, { name: "Too late" }),
+      () => browser.patch(SETTINGS, { timezone: "UTC" }),
+    ]);
+    expect(responses.map(({ status }) => status)).toEqual([200, 403, 403]);
+    expect(await row(a)).toMatchObject({ status: "INACTIVE", name: "Test Business", timezone: "Asia/Kolkata" });
+    expect(await audits(a)).toHaveLength(1);
+  });
+
   it("is closed to staff", async () => {
     const { browser } = await signIn(a, "STAFF");
     const before = await row(a);
@@ -134,6 +148,11 @@ describe("business", () => {
     for (const field of ["id", "tenantId", "businessId"]) {
       expect((await browser.patch(BUSINESS, { name: "Taken", [field]: b.tenantId })).status).toBe(400);
     }
+    for (const field of ["tenantId", "businessId"]) {
+      expect((await browser.patch(SETTINGS, { timezone: "UTC", [field]: b.tenantId })).status).toBe(400);
+      expect((await browser.post(DEACTIVATE, { [field]: b.tenantId })).status).toBe(400);
+    }
+    expect((await row(a)).status).toBe("ACTIVE");
     await browser.patch(`${BUSINESS}?businessId=${b.tenantId}`, { name: "Renamed" }).set("X-Tenant-Id", b.tenantId);
 
     expect((await row(a)).name).toBe("Renamed");
@@ -162,5 +181,55 @@ describe("business", () => {
     ]);
     const other = await signIn(b, "BUSINESS_OWNER");
     expect((await other.browser.get(BUSINESS)).status).toBe(200);
+  });
+
+  describe("reactivation by an operator", () => {
+    /** The real command, with the restricted role of the application. */
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, ["--import", "tsx", "scripts/reactivate-business.ts", ...args], {
+        env: { ...process.env, DATABASE_URL: database.url },
+        encoding: "utf8",
+      });
+    const code = async (shop: Shop): Promise<string> => (await row(shop)).code;
+
+    it("restores everybody's access and is audited, without touching another business", async () => {
+      const owner = await signIn(a, "BUSINESS_OWNER");
+      const staff = await signIn(a, "STAFF");
+      await sql("UPDATE businesses SET status = 'INACTIVE' WHERE id = $1", [b.tenantId]);
+      expect((await owner.browser.post(DEACTIVATE)).status).toBe(200);
+      // Nobody can do it through the API.
+      for (const { browser } of [owner, staff]) {
+        expect((await browser.patch(BUSINESS, { status: "ACTIVE" })).status).toBe(403);
+      }
+
+      const result = run(await code(a), "Asked for by the owner, deactivated by mistake");
+      expect(result.stderr).toBe("");
+      expect(result).toMatchObject({ status: 0, stdout: "Test Business is active again.\n" });
+
+      expect((await owner.browser.get(BUSINESS)).body.data).toMatchObject({ id: a.tenantId, status: "ACTIVE" });
+      expect((await staff.browser.select(a.tenantId)).status).toBe(200);
+      expect(await audits(a)).toMatchObject([
+        { action: "business.deactivate", user_id: owner.account.id },
+        {
+          action: "business.reactivate",
+          user_id: null,
+          entity_type: "business",
+          entity_id: a.tenantId,
+          before: { status: "INACTIVE" },
+          after: { status: "ACTIVE", reason: "Asked for by the owner, deactivated by mistake" },
+        },
+      ]);
+      expect((await row(b)).status).toBe("INACTIVE");
+      expect(await audits(b)).toEqual([]);
+    });
+
+    it("changes nothing for an active or unknown business, or without a reason", async () => {
+      const active = await code(a);
+      expect(run(active, "Not needed")).toMatchObject({ status: 0, stdout: expect.stringContaining("active already") });
+      await sql("UPDATE businesses SET status = 'INACTIVE' WHERE id = $1", [a.tenantId]);
+      for (const args of [["NO-SUCH-CODE", "Reason"], [active], [active, " "]]) expect(run(...args).status).toBe(1);
+      expect((await row(a)).status).toBe("INACTIVE");
+      expect(await audits(a)).toEqual([]);
+    });
   });
 });

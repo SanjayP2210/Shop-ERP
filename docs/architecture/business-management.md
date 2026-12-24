@@ -4,7 +4,7 @@ What Task 4 implemented: the profile, settings and status of a business, and its
 
 | Module | Owns | Provides |
 | --- | --- | --- |
-| `tenants` | `businesses` | Profile, settings and deactivation of the selected business |
+| `tenants` | `businesses` | Profile, settings and deactivation of the selected business, and the command that reactivates one |
 | `access` | Users, memberships, roles | Members of the selected business |
 | `audit` | `audit_logs` | `AuditService.record`, for every module |
 
@@ -18,7 +18,7 @@ All under `/api/v1/business`. **"The business" is always the one selected in the
 | `PATCH /` | `business:update` | Any of `name`, `gstin`, `stateCode`, `email`, `phone`, `address` | Profile |
 | `GET /settings` | `settings:view` | | `timezone`, `currency` |
 | `PATCH /settings` | `settings:update` | `timezone` | `timezone`, `currency` |
-| `POST /deactivate` | `business:deactivate` | | `null` |
+| `POST /deactivate` | `business:deactivate` | None. Any field is rejected | `null` |
 | `GET /members?page=1&pageSize=50` | `users:view` | | Members by name, with `page`, `pageSize` (at most 100) and `total` in `meta` |
 | `GET /members/:id` | `users:view` | | Member |
 | `POST /members` | `users:create` | `emailOrPhone`, `role` | Member (`201`) |
@@ -28,7 +28,7 @@ All under `/api/v1/business`. **"The business" is always the one selected in the
 
 By default owners and admins have these permissions, except that only owners have `business:deactivate`. Staff have none of them.
 
-- In `PATCH /`, a field left out stays as it is, and `null` clears it. The name cannot be cleared.
+- In `PATCH /`, a field left out stays as it is, and `null` clears it. The name cannot be cleared. Control characters are rejected, except line breaks and tabs in the address.
 - `role` is the code of an active role of the business, for example `STAFF`. `:id` is the ID of the membership, not of the user.
 - **Profile** has `id`, `code`, `name`, `gstin`, `stateCode`, `email`, `phone`, `address`, `status`, `createdAt` and `updatedAt`.
 
@@ -58,24 +58,59 @@ Besides the [errors of every business route](authentication.md#endpoints):
 | `400 ROLE_NOT_AVAILABLE` | The business has no active role with this code |
 | `403 OWN_MEMBERSHIP` | Nobody changes their own role or status |
 | `404 MEMBER_NOT_FOUND` | No such member in this business. The same for a member of another business |
-| `404 USER_NOT_FOUND` | No active user has this email or number |
+| `404 USER_NOT_FOUND` | No active user has this email or number, or the user [belongs only to other businesses](#adding-members) |
 | `409 MEMBER_EXISTS` | Already a member. If deactivated, activate the membership instead |
-| `409 LAST_OWNER` | The business would have no active owner left |
+| `409 LAST_OWNER` | The business would have no active owner left. A backstop that the rules below should make unreachable |
 | `429 TOO_MANY_REQUESTS` | `POST /members`: more than 10 attempts by a user in 15 minutes |
 
 ## Rules for members
 
 - **Owners.** Giving someone the owner role, or changing, activating or deactivating an owner, also needs `ownership:manage-owners`, which [works only for owners](authentication.md#roles-and-permissions-data).
 - **Handing over ownership.** An owner makes another member an owner, who may then change the first one's role. No single request does both, and `ownership:transfer` is not used yet.
-- **Last owner.** At least one active owner always remains. Changes of members lock the business row, so two owners cannot remove each other at the same time.
+- **Last owner.** At least one active owner always remains: only an owner can change an owner, and nobody their own membership.
+- **Simultaneous changes.** Changes of a business and its members go through `AccessService.changeBusiness`, which locks the business row and then verifies the acting user's membership, role and business again. Of two owners who remove each other, the second gets `403`. A change that waited for the deactivation of the business is refused too.
 - **Effect.** A change applies to the member's next request. Deactivating ends access to this business only; the account and other memberships stay.
 - **History.** Memberships are never deleted, because records refer to them as the acting user.
+
+### Adding members
+
+An owner or admin adds a registered user directly, without an invitation. This was approved for the first release with a single business (AD-23). The audit log records who added whom.
+
+**Only users without a membership in another business can be added.** Anybody else gets the same answer as an unknown person, also after leaving the other business. So a business never learns who has an account elsewhere, or their name and contact details. What remains visible is whether an account *without* any business exists, limited to 10 attempts by a user in 15 minutes.
+
+Sharing a user between unrelated businesses needs an invitation that the person accepts. It can be added without changing what exists: a table of invitations with a hashed, expiring token, and acceptance by the signed-in user, which then creates the membership. An operator can still create a second membership in the database.
 
 ## Business status
 
 A business is `ACTIVE` or `INACTIVE`. An inactive one cannot be selected, and all its routes return `403 BUSINESS_NOT_SELECTED` at once, for owners too. Its data stays.
 
-**The API cannot reactivate a business**, because nobody can work in it any more. An operator sets `businesses.status` back to `ACTIVE` in the database. A user interface should ask for confirmation before deactivating.
+A user interface should ask for confirmation before deactivating.
+
+### Reactivation
+
+An operator with access to the server reactivates a business, at the request of its owner. No endpoint does it, so no user of the application can, whatever their role:
+
+```bash
+npm run business:reactivate -- <business code> "<who asked for it, and why>"
+```
+
+- Everybody has the access they had before, at once. Open sessions continue.
+- The reason is required. It is saved in the audit log, whose user stays empty because no user of the application acted. **The operator must check that the request really comes from an owner.**
+- An unknown code fails. An active business stays as it is, without an audit record.
+- Do not change `businesses.status` with SQL: that leaves no audit record.
+
+It uses `DATABASE_URL`, the restricted role of the application, so Row-Level Security applies and the role gains no right it did not have. It sets the tenant of the business that the operator named, never of a request.
+
+**Why this way** (AD-24):
+
+| Option | Assessment |
+| --- | --- |
+| Operator command | **Chosen.** No new endpoint and no exception to the rule that an inactive business has no tenant context. The owner depends on the operator |
+| Endpoint for the owner | More convenient. But it needs access to an inactive business by a `businessId` in the request, and an owner could undo a deactivation made by the operator. Consider it once `SUSPENDED` separates the two |
+| Platform administration (Super Admin) | The right place in the long run. Not designed, and too large for this |
+| Manual SQL | No audit record, and easy to get wrong |
+
+**Impact:** the schema, permissions and endpoints do not change. Platform administration can call the same function, `reactivateBusiness`, later.
 
 ## Tenant isolation
 
@@ -87,27 +122,24 @@ A business is `ACTIVE` or `INACTIVE`. An inactive one cannot be selected, and al
 
 ## Audit trail
 
-`AuditService.record(tx, entry)` writes to `audit_logs` in the transaction of the change, so neither exists without the other. Business, user and request ID come from the request context. `before` and `after` hold only what changed. A request that changes nothing is not recorded.
+`AuditService.record(tx, entry)` writes to `audit_logs` in the transaction of the change, so neither exists without the other. Business, user and request ID come from the request context; only [reactivation](#reactivation) has none and writes its record itself. `before` and `after` hold only what changed. A request that changes nothing is not recorded.
 
 | Action | Entity type |
 | --- | --- |
-| `business.update`, `business.update-settings`, `business.deactivate` | `business` |
+| `business.update`, `business.update-settings`, `business.deactivate`, `business.reactivate` | `business` |
 | `member.add`, `member.change-role`, `member.activate`, `member.deactivate` | `business_membership` |
 
-There is no endpoint to read the trail yet.
+The application's database role can only add and read records, and only those of the current business. There is no endpoint to read the trail yet.
 
 ## Not implemented
 
 | What | Needs |
 | --- | --- |
 | Inviting people without an account, and creating users | A way to deliver a first password or invitation (email or SMS) |
-| Creating and reactivating businesses, `SUSPENDED` status | Platform administration, which is not designed |
+| Creating businesses, reactivating them through the API, `SUSPENDED` status | Platform administration, which is not designed |
 | Financial years, document numbering, payment methods | The `settings` module, [OQ-08](../requirements/open-questions.md#oq-08-document-numbering) and [OQ-09](../requirements/open-questions.md#oq-09-financial-year-and-backdating) |
 | Changing the currency | A rule for existing amounts. It is read-only |
 | Ownership-level settings | [Which settings these are](../requirements/open-questions.md#oq-03-staff-permissions) |
 | Legal name, contact person, city, country and postal code | Approved requirements. The schema has one address field and the state code |
 
-Two limits to know:
-
-- Adding a member takes effect without that person's consent, and shows their name, email and number to the business. An invitation should replace this before unrelated businesses share an installation.
-- The first two digits of `gstin` are not compared with `stateCode`, because special registrations may differ. The accountant should confirm ([OQ-05](../requirements/open-questions.md#oq-05-gst-registration-and-tax-treatment)).
+One limit to know: the first two digits of `gstin` are not compared with `stateCode`, because special registrations may differ. The accountant should confirm ([OQ-05](../requirements/open-questions.md#oq-05-gst-registration-and-tax-treatment)).

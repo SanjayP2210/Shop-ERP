@@ -111,6 +111,7 @@ src/
         ├── jobs/         # Only if the module has background work
         └── index.ts      # Public exports
 prisma/                   # Schema and migrations
+scripts/                  # Commands for operators
 test/                     # Integration tests
 ```
 

@@ -27,9 +27,11 @@ Technical decisions below are confirmed. Business requirements are **not** yet a
 | AD-19 | Sessions end after 7 days without use and 30 days after sign-in | Enforced by the server. Refreshing counts as use. Replaces the fixed 7 days. |
 | AD-20 | Permission catalogue in code, written to the database by an idempotent seed | The seed never changes what a business customized. Ownership permissions work only for the owner. |
 | AD-21 | Refresh cookie with `SameSite=Lax`; cookie endpoints also require `X-CSRF-Protection` and check `Origin` | Clients send one constant header. Works only on the same origin. |
-| AD-22 | Business endpoints act on the business selected in the session and take no business ID | Proposed in Task 4, awaiting approval with its pull request. Replaces the `/business/:businessId` routes suggested in the brief, because [the tenant never comes from the request](architecture/multi-tenancy-architecture.md#tenant-identification-and-context). |
+| AD-22 | Business endpoints act on the business selected in the session and take no business ID | [The tenant never comes from the request](architecture/multi-tenancy-architecture.md#tenant-identification-and-context). |
+| AD-23 | Owners and admins add registered users without an invitation, in the first release with a single business | A user who belongs to another business cannot be added, so no account information crosses businesses. An [invitation with acceptance](architecture/business-management.md#adding-members) must exist before unrelated businesses share users. |
+| AD-24 | A deactivated business is reactivated by an operator command, not by an endpoint | Proposed in Task 4, awaiting approval with its pull request. [Options and impact](architecture/business-management.md#reactivation). |
 
-AD-10 to AD-12 were approved by the project maintainer on 2026-12-24 (Task 1). AD-13 and AD-14 follow the maintainer's Task 2 brief of the same date; the error body also carries the `code` and request ID required by the [error handling rules](DEVELOPMENT_RULES.md#error-handling). AD-15 to AD-18 follow the maintainer's Task 3 brief of the same date. The brief does not say how the refresh token travels; the cookie comes from the [security architecture](architecture/security-architecture.md#authentication-and-sessions), and was approved with AD-19 to AD-21 by the maintainer on 2026-12-24. Details are in [Authentication](architecture/authentication.md).
+AD-10 to AD-12 were approved by the project maintainer on 2026-12-24 (Task 1). AD-13 and AD-14 follow the maintainer's Task 2 brief of the same date; the error body also carries the `code` and request ID required by the [error handling rules](DEVELOPMENT_RULES.md#error-handling). AD-15 to AD-18 follow the maintainer's Task 3 brief of the same date. The brief does not say how the refresh token travels; the cookie comes from the [security architecture](architecture/security-architecture.md#authentication-and-sessions), and was approved with AD-19 to AD-21 by the maintainer on 2026-12-24. Details are in [Authentication](architecture/authentication.md). AD-22 and AD-23 were approved by the maintainer on 2026-12-25 in the review of Task 4.
 
 GitHub Actions is the chosen CI/CD tool.
 
@@ -45,7 +47,7 @@ Design documents start at [system architecture](architecture/system-architecture
 ## Pending technical decisions
 
 - Delivery of password reset tokens (email or SMS), and multi-factor authentication.
-- How the first business and user of an installation are created, and who reactivates a business (platform administration).
+- How the first business and user of an installation are created.
 - Rounding rules.
 - Production Node.js, PostgreSQL and Redis versions. The schema needs PostgreSQL 15 or later.
 - Frontend test frameworks and tooling.

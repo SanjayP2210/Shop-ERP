@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Patch, Post } from "@nestjs/common";
 import { ApiSuccess } from "../../common/types/api-response.ts";
 import { Permissions } from "../access/index.ts";
+import { DeactivateBusinessDto } from "./dto/deactivate-business.dto.ts";
 import { UpdateBusinessDto } from "./dto/update-business.dto.ts";
 import { UpdateSettingsDto } from "./dto/update-settings.dto.ts";
 import { type BusinessProfile, type BusinessSettings, TenantsService } from "./tenants.service.ts";
@@ -37,7 +38,8 @@ export class BusinessController {
   @Permissions(["business:deactivate"])
   @Post("deactivate")
   @HttpCode(200)
-  async deactivate(): Promise<ApiSuccess<null>> {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- declared so that unknown fields are rejected
+  async deactivate(@Body() _body: DeactivateBusinessDto): Promise<ApiSuccess<null>> {
     await this.tenants.deactivate();
     return new ApiSuccess(null, { message: "Business deactivated" });
   }

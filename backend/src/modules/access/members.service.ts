@@ -11,6 +11,7 @@ import { DatabaseService } from "../../database/database.service.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { RecordStatus } from "../../generated/prisma/enums.ts";
 import { AuditService } from "../audit/index.ts";
+import { AccessService } from "./access.service.ts";
 import type { AddMemberDto } from "./dto/add-member.dto.ts";
 import type { ListMembersDto } from "./dto/list-members.dto.ts";
 import type { PermissionCode, RoleCode } from "./permission-catalogue.ts";
@@ -37,6 +38,7 @@ const MANAGE_OWNERS: PermissionCode = "ownership:manage-owners";
 export class MembersService {
   constructor(
     private readonly database: DatabaseService,
+    private readonly access: AccessService,
     private readonly audit: AuditService,
   ) {}
 
@@ -59,13 +61,20 @@ export class MembersService {
     return this.database.withTenant(tenantId, (tx) => this.find(tx, tenantId, id));
   }
 
-  /** Gives an existing user access. Creating users needs a way to deliver their first password. */
+  /**
+   * Gives an existing user access. Someone known only to other businesses counts as unknown, so that
+   * no business learns who has an account elsewhere. Sharing them needs an invitation they accept.
+   */
   async add({ emailOrPhone, role: code }: AddMemberDto): Promise<Member> {
-    return this.change(async (tx, tenantId) => {
+    return this.access.changeBusiness(async (tx, tenantId) => {
       this.assertMayManage(code);
       const role = await this.findRole(tx, tenantId, code);
       const user = await tx.user.findFirst({
-        where: { ...userByIdentifier(emailOrPhone), status: "ACTIVE" },
+        where: {
+          ...userByIdentifier(emailOrPhone),
+          status: "ACTIVE",
+          OR: [{ memberships: { some: { tenantId } } }, { memberships: { none: {} } }],
+        },
         select: { id: true },
       });
       if (!user) {
@@ -96,7 +105,7 @@ export class MembersService {
   }
 
   async changeRole(id: string, code: string): Promise<Member> {
-    return this.change(async (tx, tenantId) => {
+    return this.access.changeBusiness(async (tx, tenantId) => {
       const member = await this.findChangeable(tx, tenantId, id);
       this.assertMayManage(code);
       if (member.role.code === code) return member;
@@ -113,7 +122,7 @@ export class MembersService {
 
   /** Takes effect with the member's next request. Their account and other businesses are not affected. */
   async setStatus(id: string, status: RecordStatus): Promise<Member> {
-    return this.change(async (tx, tenantId) => {
+    return this.access.changeBusiness(async (tx, tenantId) => {
       const member = await this.findChangeable(tx, tenantId, id);
       if (member.status === status) return member;
       if (status === "INACTIVE") await this.assertOwnerRemains(tx, tenantId, member);
@@ -123,15 +132,6 @@ export class MembersService {
         before: { status: member.status },
         after: { status },
       });
-    });
-  }
-
-  /** One change of members at a time in each business, so that the checks still hold when it is saved. */
-  private async change<T>(work: (tx: Prisma.TransactionClient, tenantId: string) => Promise<T>): Promise<T> {
-    const tenantId = requireTenant().id;
-    return this.database.withTenant(tenantId, async (tx) => {
-      await tx.$queryRaw`SELECT 1 FROM businesses WHERE id = ${tenantId}::uuid FOR NO KEY UPDATE`;
-      return work(tx, tenantId);
     });
   }
 
@@ -173,7 +173,10 @@ export class MembersService {
     }
   }
 
-  /** Needed although nobody changes their own membership: two owners may remove each other. */
+  /**
+   * A backstop. Only an owner changes owners, and nobody their own membership, so the acting owner
+   * always remains. This still holds if one of those rules changes.
+   */
   private async assertOwnerRemains(tx: Prisma.TransactionClient, tenantId: string, leaving: Member): Promise<void> {
     if (leaving.role.code !== OWNER) return;
     const others = await tx.businessMembership.count({

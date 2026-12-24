@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { requireTenant } from "../../common/context/request-context.ts";
 import { DatabaseService } from "../../database/database.service.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
+import { AccessService } from "../access/index.ts";
 import { type AuditEntry, AuditService } from "../audit/index.ts";
 import type { UpdateBusinessDto } from "./dto/update-business.dto.ts";
 import type { UpdateSettingsDto } from "./dto/update-settings.dto.ts";
@@ -35,6 +36,7 @@ type Changes = Partial<Omit<BusinessProfile, "id" | "createdAt" | "updatedAt"> &
 export class TenantsService {
   constructor(
     private readonly database: DatabaseService,
+    private readonly access: AccessService,
     private readonly audit: AuditService,
   ) {}
 
@@ -56,17 +58,14 @@ export class TenantsService {
     return this.getSettings();
   }
 
-  /** Ends all access to the business at once and keeps its data. The API cannot undo it. */
+  /** Ends all access to the business at once and keeps its data. Undone by `npm run business:reactivate`. */
   async deactivate(): Promise<void> {
     await this.change("business.deactivate", { status: "INACTIVE" });
   }
 
   /** Saves and audits the values that really differ. */
   private async change(action: AuditEntry["action"], requested: Changes): Promise<void> {
-    const { id } = requireTenant();
-    await this.database.withTenant(id, async (tx) => {
-      // Simultaneous changes wait here, so that each is audited against the values it replaced.
-      await tx.$queryRaw`SELECT 1 FROM businesses WHERE id = ${id}::uuid FOR NO KEY UPDATE`;
+    await this.access.changeBusiness(async (tx, id) => {
       const current = await tx.business.findUniqueOrThrow({ where: { id }, select: { ...PROFILE, ...SETTINGS } });
 
       const before: Record<string, string | null> = {};

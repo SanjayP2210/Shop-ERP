@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "@jest/globals";
 import type { NestExpressApplication } from "@nestjs/platform-express";
+import { runInRequestContext } from "../../src/common/context/request-context.ts";
+import { MembersService } from "../../src/modules/access/members.service.ts";
 import { type Account, Browser, createAccount, joinBusiness } from "../support/accounts.ts";
 import { ApplicationDatabase, createApplication } from "../support/application.ts";
 import { databaseUrl } from "../support/database.ts";
 import { type Shop, createShop } from "../support/fixtures.ts";
+import { overlapping } from "../support/overlap.ts";
 import { runSeed } from "../support/seed.ts";
 
 const MEMBERS = "/api/v1/business/members";
@@ -123,17 +126,25 @@ describe("members", () => {
 
   it("hides and protects the members of another business", async () => {
     const outsider = await join(other, "STAFF");
-    const missing = await owner.browser.get(`${MEMBERS}/${randomUUID()}`);
     const path = `${MEMBERS}/${outsider.id}`;
-    for (const response of [
-      await owner.browser.get(path),
-      await owner.browser.get(`${path}?tenantId=${other.tenantId}`).set("X-Tenant-Id", other.tenantId),
-      await owner.browser.patch(path, { role: "BUSINESS_ADMIN" }),
-      await owner.browser.post(`${path}/deactivate`),
-      await owner.browser.post(`${path}/activate`),
-    ]) {
-      expect(response.status).toBe(404);
-      expect(response.body.code).toBe(missing.body.code);
+    /** Every answer, without what differs between any two requests. */
+    const answers = async (browser: Browser, id: string) => {
+      const target = `${MEMBERS}/${id}`;
+      const responses = [
+        await browser.get(target),
+        await browser.get(`${target}?tenantId=${other.tenantId}`).set("X-Tenant-Id", other.tenantId),
+        await browser.patch(target, { role: "BUSINESS_ADMIN" }),
+        await browser.patch(target, { role: "BUSINESS_OWNER" }),
+        await browser.patch(target, { role: "UNKNOWN" }),
+        await browser.post(`${target}/deactivate`),
+        await browser.post(`${target}/activate`),
+      ];
+      return responses.map(({ status, body }) => ({ status, ...body, requestId: "", timestamp: "", path: "" }));
+    };
+    for (const { browser } of [owner, admin]) {
+      const received = await answers(browser, outsider.id);
+      expect(received).toEqual(await answers(browser, randomUUID()));
+      expect(new Set(received.map(({ status }) => status))).toEqual(new Set([404]));
     }
     expect((await owner.browser.patch(path, { role: "STAFF", tenantId: other.tenantId })).status).toBe(400);
     expect(await membership(other.tenantId, outsider.account.id)).toMatchObject({ role: "STAFF", status: "ACTIVE" });
@@ -175,6 +186,27 @@ describe("members", () => {
       expect(await audits()).toEqual([]);
     });
 
+    it("does not tell a member of another business from an unknown person", async () => {
+      const outsider = await join(other, "STAFF");
+      const former = await join(other, "STAFF");
+      await sql("UPDATE business_memberships SET status = 'INACTIVE' WHERE id = $1", [former.id]);
+      const add = async (emailOrPhone: string) => {
+        const { status, body } = await owner.browser.post(MEMBERS, { emailOrPhone, role: "STAFF" });
+        return { status, ...body, requestId: "", timestamp: "" };
+      };
+      const unknown = await add("nobody@example.test");
+      expect(unknown).toMatchObject({ status: 404, code: "USER_NOT_FOUND" });
+      for (const { email, phone } of [outsider.account, former.account]) {
+        expect(await add(email)).toEqual(unknown);
+        expect(await add(phone)).toEqual(unknown);
+      }
+      expect(await state(outsider)).toBeUndefined();
+
+      // Someone who is a member here is known here, whatever else they belong to.
+      await joinBusiness(database.owner, staff.account.id, other.tenantId, "STAFF");
+      expect((await add(staff.account.email)).code).toBe("MEMBER_EXISTS");
+    });
+
     it("limits how often a user can look up accounts", async () => {
       const statuses: number[] = [];
       for (let n = 0; n < 11; n++) {
@@ -187,6 +219,12 @@ describe("members", () => {
   });
 
   describe("changing", () => {
+    it("refuses text that the database cannot store", async () => {
+      for (const role of ["\u0000", "STAFF\u0000", "\ud800"]) {
+        expect((await admin.browser.patch(`${MEMBERS}/${staff.id}`, { role })).body.code).toBe("VALIDATION_FAILED");
+      }
+    });
+
     it("changes a role with effect on the next request", async () => {
       expect((await staff.browser.get(MEMBERS)).status).toBe(403);
       const response = await admin.browser.patch(`${MEMBERS}/${staff.id}`, { role: "BUSINESS_ADMIN" });
@@ -273,40 +311,54 @@ describe("members", () => {
       expect(await state(owner)).toMatchObject({ role: "STAFF" });
     });
 
-    it.each(["demote", "deactivate"])("cannot %s each other at the same time and leave none", async (how) => {
-      const second = await join(shop, "BUSINESS_OWNER");
-      const remove = (by: Person, target: Person) =>
-        how === "demote"
-          ? by.browser.patch(`${MEMBERS}/${target.id}`, { role: "STAFF" })
-          : by.browser.post(`${MEMBERS}/${target.id}/deactivate`);
+    describe("whose requests overlap", () => {
+      const demote = (by: Person, target: Person) => () =>
+        by.browser.patch(`${MEMBERS}/${target.id}`, { role: "STAFF" });
+      const deactivate = (by: Person, target: Person) => () => by.browser.post(`${MEMBERS}/${target.id}/deactivate`);
 
-      // Holds both requests at the lock, after they have been authorized.
-      const blocker = await database.owner.pool.connect();
-      let responses;
-      try {
-        await blocker.query("BEGIN");
-        await blocker.query("SELECT 1 FROM businesses WHERE id = $1 FOR UPDATE", [shop.tenantId]);
-        const pending = Promise.all([remove(owner, second), remove(second, owner)]);
-        for (let waiting = 0, tries = 0; waiting < 2; tries++) {
-          if (tries > 400) throw new Error("The requests did not reach the lock");
-          await new Promise((resolve) => setTimeout(resolve, 25));
-          const { rows } = await sql(
-            "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
-          );
-          waiting = rows[0].n;
-        }
-        await blocker.query("COMMIT");
-        responses = await pending;
-      } finally {
-        blocker.release();
+      it.each([
+        ["demote", demote],
+        ["deactivate", deactivate],
+      ])("cannot %s each other and leave none", async (_how, remove) => {
+        const second = await join(shop, "BUSINESS_OWNER");
+        const responses = await overlapping(database.owner, shop.tenantId, [
+          remove(owner, second),
+          remove(second, owner),
+        ]);
+        expect(responses.map(({ status }) => status)).toEqual([200, 403]);
+        expect(await state(owner)).toMatchObject({ role: "BUSINESS_OWNER", status: "ACTIVE" });
+        expect(await audits()).toHaveLength(1);
+      });
+
+      it("lose their rights at once, even with another owner left", async () => {
+        const removed = await join(shop, "BUSINESS_OWNER");
+        await join(shop, "BUSINESS_OWNER");
+        const responses = await overlapping(database.owner, shop.tenantId, [
+          demote(owner, removed),
+          demote(removed, owner),
+          () => removed.browser.patch(`${MEMBERS}/${staff.id}`, { role: "BUSINESS_OWNER" }),
+        ]);
+        expect(responses.map(({ status }) => status)).toEqual([200, 403, 403]);
+        expect(await state(owner)).toMatchObject({ role: "BUSINESS_OWNER" });
+        expect(await state(staff)).toMatchObject({ role: "STAFF" });
+      });
+    });
+
+    it("keep the last one even if somebody else could manage owners", async () => {
+      // No request gets such a context. It stands for a mistake in the rules before this check.
+      const context = {
+        requestId: randomUUID(),
+        user: { id: admin.account.id, sessionId: randomUUID() },
+        tenant: { id: shop.tenantId, role: "BUSINESS_ADMIN", permissions: new Set(["ownership:manage-owners"]) },
+      };
+      const members = app.get(MembersService);
+      for (const remove of [
+        () => members.changeRole(owner.id, "STAFF"),
+        () => members.setStatus(owner.id, "INACTIVE"),
+      ]) {
+        await expect(runInRequestContext(context, remove)).rejects.toMatchObject({ response: { code: "LAST_OWNER" } });
       }
-
-      expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
-      expect(responses.find(({ status }) => status === 409)?.body.code).toBe("LAST_OWNER");
-      const owners = [await state(owner), await state(second)].filter(
-        ({ role, status }) => role === "BUSINESS_OWNER" && status === "ACTIVE",
-      );
-      expect(owners).toHaveLength(1);
+      expect(await state(owner)).toMatchObject({ role: "BUSINESS_OWNER", status: "ACTIVE" });
     });
   });
 });

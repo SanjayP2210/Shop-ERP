@@ -14,7 +14,19 @@ describe("UpdateBusinessDto", () => {
     expect(await parse(UpdateBusinessDto, body)).toEqual({ ...body, name: "Demo Shop" });
   });
 
+  it("accepts Indian scripts with their joiners, and an address of several lines", async () => {
+    const body = {
+      name: "\u0936\u094d\u200d\u0930\u0940 \u0ab8\u0ab0\u0acd\u0a9c\u0abf\u0a95\u0ab2",
+      address: "12 Station Road\r\nRajkot",
+    };
+    expect(await parse(UpdateBusinessDto, body)).toEqual(body);
+  });
+
   it.each([
+    ["a name with NUL", { name: "a\u0000b" }],
+    ["a name of two lines", { name: "a\nb" }],
+    ["a name with half a character", { name: "a\ud800b" }],
+    ["an address with NUL", { address: "a\u0000b" }],
     ["an empty name", { name: "  " }],
     ["no name", { name: null }],
     ["a long name", { name: "x".repeat(201) }],
