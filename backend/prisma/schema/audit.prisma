@@ -1,0 +1,22 @@
+/// Append-only trail of who changed what. Never store credentials or secrets here.
+model AuditLog {
+  id         String              @id @default(uuid(7)) @db.Uuid
+  tenantId   String              @map("tenant_id") @db.Uuid
+  tenant     Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Empty when the system itself acted.
+  userId     String?             @map("user_id") @db.Uuid
+  user       BusinessMembership? @relation("AuditLogUser", fields: [tenantId, userId], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  /// For example "sale.cancel".
+  action     String              @db.VarChar(100)
+  entityType String              @map("entity_type") @db.VarChar(100)
+  /// No foreign key: any entity can be audited.
+  entityId   String              @map("entity_id") @db.Uuid
+  before     Json?               @db.JsonB
+  after      Json?               @db.JsonB
+  requestId  String?             @map("request_id") @db.VarChar(100)
+  createdAt  DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([tenantId, entityType, entityId, createdAt])
+  @@index([tenantId, createdAt])
+  @@map("audit_logs")
+}

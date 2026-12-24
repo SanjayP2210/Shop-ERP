@@ -5,7 +5,7 @@
 | Phase | Name | Status |
 | --- | --- | --- |
 | 0 | Requirements and Architecture | IN PROGRESS |
-| 1 | Foundation, Authentication and Tenant Management | NOT STARTED |
+| 1 | Foundation, Authentication and Tenant Management | IN PROGRESS |
 | 2 | Master Data Management | NOT STARTED |
 | 3 | Purchase and Inventory | NOT STARTED |
 | 4 | Sales and Dispatch | NOT STARTED |
@@ -21,4 +21,5 @@ Task IDs use `<phase>.<sequence>`. Task statuses are `NOT STARTED`, `IN PROGRESS
 | --- | --- | --- | --- | --- | --- |
 | 0.1 | Project governance | `docs/project-governance` | DONE | None | Governance documents created. Merged (PR #1). |
 | 0.2 | System architecture documentation | `docs/system-architecture` | DONE | 0.1 | Architecture documents and ADR-001 to ADR-004 created. Merged (PR #2). |
-| 0.3 | Business requirements and workflows | `docs/business-requirements` | IN REVIEW | 0.1, 0.2 | [Specification](requirements/business-requirements.md) written. Awaiting review and merge; business owner answers to the [open questions](requirements/open-questions.md) pending. |
+| 0.3 | Business requirements and workflows | `docs/business-requirements` | DONE | 0.1, 0.2 | [Specification](requirements/business-requirements.md) written. Merged (PR #3). Business owner answers to the [open questions](requirements/open-questions.md) pending. |
+| 1 | Database design and data modeling | `feat/task-1-database-design` | IN REVIEW | 0.1, 0.2, 0.3 | [Schema](architecture/database-design.md), migrations and database tests implemented. Awaiting review and merge; [assumptions](architecture/database-design.md#assumptions-to-confirm) need business confirmation. |

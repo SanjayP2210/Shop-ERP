@@ -1,0 +1,193 @@
+import type { Row, Session, TestDatabase } from "./database.ts";
+
+const now = () => new Date();
+export const DAY = "2026-06-15";
+
+/** A business with one user, one product and one party of each kind. */
+export interface Shop {
+  tenantId: string;
+  userId: string;
+  roleId: string;
+  yearId: string;
+  categoryId: string;
+  unitId: string;
+  productId: string;
+  supplierId: string;
+  customerId: string;
+  cashId: string;
+}
+
+let counter = 0;
+export const next = (prefix: string) => `${prefix}-${++counter}`;
+
+export async function createShop(db: TestDatabase): Promise<Shop> {
+  return db.run(null, async (s) => {
+    const updated_at = now();
+    const tenantId = await s.insert("businesses", {
+      code: next("BIZ"), name: "Test Business", state_code: "24", timezone: "Asia/Kolkata", currency: "INR", updated_at,
+    });
+    await s.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
+    const t = { tenant_id: tenantId, updated_at };
+    const userId = await s.insert("users", { name: "Test User", email: `${next("user")}@example.test`, updated_at });
+    const roleId = await s.insert("roles", { ...t, code: "owner", name: "Owner" });
+    await s.insert("business_memberships", { ...t, user_id: userId, role_id: roleId });
+    const yearId = await s.insert("financial_years", {
+      ...t, name: "2026-27", start_date: "2026-04-01", end_date: "2027-03-31",
+    });
+    const categoryId = await s.insert("product_categories", { ...t, name: "Consumables" });
+    const unitId = await s.insert("units", { ...t, name: "Piece", symbol: "pc" });
+    const shop = { tenantId, userId, roleId, yearId, categoryId, unitId };
+    return {
+      ...shop,
+      productId: await insertProduct(s, shop, { product_code: "P-1" }),
+      supplierId: await s.insert("suppliers", {
+        ...t, supplier_code: "S-1", supplier_type: "COMPANY", name: "Test Supplier", state_code: "24",
+      }),
+      customerId: await insertCustomer(s, tenantId, "C-1"),
+      cashId: await s.insert("payment_methods", { ...t, name: "Cash", kind: "CASH" }),
+    };
+  });
+}
+
+export const insertProduct = (
+  s: Session, shop: Pick<Shop, "tenantId" | "categoryId" | "unitId">, values: Row = {},
+) => s.insert("products", {
+  tenant_id: shop.tenantId, product_code: next("P"), name: "Test Product", category_id: shop.categoryId,
+  unit_id: shop.unitId, gst_rate: "5", purchase_price: "80", selling_price: "125", updated_at: now(), ...values,
+});
+
+export const insertCustomer = (s: Session, tenantId: string, code = next("C")) =>
+  s.insert("customers", {
+    tenant_id: tenantId, customer_code: code, customer_type: "HOSPITAL", name: "Test Customer", state_code: "24",
+    updated_at: now(),
+  });
+
+// 10 x 125.00, 10% discount, 5% GST in the same state: the example in business-rules.md.
+const LINE_TAX = { taxable_amount: "1125.00", cgst_amount: "28.13", sgst_amount: "28.13" };
+const LINE = {
+  quantity: "10", unit_price: "125", gross_amount: "1250.00", line_discount_amount: "125.00", gst_rate: "5",
+  ...LINE_TAX, line_total: "1181.26",
+};
+const TOTALS = { ...LINE_TAX, total_tax: "56.26", round_off: "-0.26", grand_total: "1181.00" };
+export const TOTAL = "1181.00";
+
+export interface Document {
+  id: string;
+  itemId: string;
+}
+
+const product = { product_name: "Test Product", product_code: "P-1", unit_symbol: "pc" };
+
+export async function draftPurchase(s: Session, shop: Shop, values: Row = {}): Promise<Document> {
+  const t = { tenant_id: shop.tenantId, updated_at: now() };
+  const id = await s.insert("purchases", {
+    ...t, supplier_invoice_number: next("INV"), invoice_date: DAY, purchase_date: DAY, supplier_id: shop.supplierId,
+    supplier_name: "Test Supplier", supplier_state_code: "24", supply_type: "INTRA_STATE", subtotal: "1250.00",
+    discount_amount: "125.00", ...TOTALS, created_by_id: shop.userId, ...values,
+  });
+  const itemId = await s.insert("purchase_items", {
+    ...t, purchase_id: id, line_number: 1, product_id: shop.productId, ...product, ...LINE,
+  });
+  return { id, itemId };
+}
+
+export async function draftSale(s: Session, shop: Shop, header: Row = {}, line: Row = {}): Promise<Document> {
+  const t = { tenant_id: shop.tenantId, updated_at: now() };
+  const id = await s.insert("sales", {
+    ...t, invoice_date: DAY, customer_id: shop.customerId, seller_name: "Test Business", seller_state_code: "24",
+    customer_name: "Test Customer", place_of_supply: "24", supply_type: "INTRA_STATE", subtotal: "1250.00",
+    discount_amount: "125.00", ...TOTALS, created_by_id: shop.userId, ...header,
+  });
+  const itemId = await s.insert("sale_items", {
+    ...t, sale_id: id, line_number: 1, product_id: shop.productId, ...product, ...LINE, ...line,
+  });
+  return { id, itemId };
+}
+
+/** Return of the whole original line. */
+export async function draftSalesReturn(s: Session, shop: Shop, sale: Document, values: Row = {}): Promise<Document> {
+  const t = { tenant_id: shop.tenantId, updated_at: now() };
+  const id = await s.insert("sales_returns", {
+    ...t, return_date: DAY, sale_id: sale.id, customer_id: shop.customerId, reason: "Wrong size",
+    supply_type: "INTRA_STATE", ...TOTALS, created_by_id: shop.userId, ...values,
+  });
+  const itemId = await s.insert("sales_return_items", {
+    ...t, sale_id: sale.id, sales_return_id: id, sale_item_id: sale.itemId, is_sellable: true, quantity: "10",
+    ...LINE_TAX, line_total: "1181.26",
+  });
+  return { id, itemId };
+}
+
+const confirmed = (shop: Shop) => ({
+  status: "CONFIRMED", financial_year_id: shop.yearId, confirmed_at: now(), confirmed_by_id: shop.userId,
+});
+
+export const confirmPurchase = (s: Session, shop: Shop, id: string, values: Row = {}) =>
+  s.update("purchases", id, {
+    ...confirmed(shop), purchase_number: next("PUR"), outstanding_amount: TOTAL, ...values,
+  });
+
+export const confirmSale = (s: Session, shop: Shop, id: string, values: Row = {}) =>
+  s.update("sales", id, { ...confirmed(shop), invoice_number: next("SAL"), outstanding_amount: TOTAL, ...values });
+
+export const confirmSalesReturn = (s: Session, shop: Shop, id: string, values: Row = {}) =>
+  s.update("sales_returns", id, { ...confirmed(shop), return_number: next("CN"), ...values });
+
+export async function confirmedSale(s: Session, shop: Shop, header: Row = {}): Promise<Document> {
+  const sale = await draftSale(s, shop, header);
+  await confirmSale(s, shop, sale.id);
+  return sale;
+}
+
+export const cancelled = (shop: Shop) => ({
+  status: "CANCELLED", cancelled_at: now(), cancelled_by_id: shop.userId, cancellation_reason: "Entered in error",
+});
+
+export const insertPayment = (s: Session, shop: Shop, values: Row = {}) =>
+  s.insert("payments", {
+    tenant_id: shop.tenantId, payment_number: next("PAY"), financial_year_id: shop.yearId,
+    payment_type: "CUSTOMER_RECEIPT", payment_date: DAY, customer_id: shop.customerId, amount: "700.00",
+    payment_method_id: shop.cashId, created_by_id: shop.userId, updated_at: now(), ...values,
+  });
+
+export const insertAllocation = (s: Session, shop: Shop, values: Row) =>
+  s.insert("payment_allocations", {
+    tenant_id: shop.tenantId, amount: "100.00", allocation_date: DAY, created_by_id: shop.userId, ...values,
+  });
+
+/** Opening stock: adjustment, movement and balance, as the inventory service will write them. */
+export async function openStock(
+  s: Session, shop: Shop, quantity: string, productId = shop.productId, batchId: string | null = null,
+): Promise<{ adjustmentId: string; movementId: string }> {
+  const common = {
+    tenant_id: shop.tenantId, product_id: productId, batch_id: batchId, quantity, unit_cost: "80",
+    created_by_id: shop.userId,
+  };
+  const adjustmentId = await s.insert("stock_adjustments", {
+    ...common, adjustment_number: next("ADJ"), financial_year_id: shop.yearId, adjustment_type: "OPENING_STOCK",
+    adjustment_date: DAY,
+  });
+  const movementId = await s.insert("stock_movements", {
+    ...common, movement_type: "OPENING_STOCK", previous_quantity: "0", new_quantity: quantity, movement_date: DAY,
+    stock_adjustment_id: adjustmentId,
+  });
+  await s.insert("inventory", {
+    tenant_id: shop.tenantId, product_id: productId, batch_id: batchId, quantity, updated_at: now(),
+  });
+  return { adjustmentId, movementId };
+}
+
+/** Locks the balance, then writes the movement and the new balance. */
+export async function issueStock(s: Session, shop: Shop, saleItemId: string, quantity: number): Promise<void> {
+  const [row] = await s.query<{ id: string; quantity: string }>(
+    "SELECT id, quantity FROM inventory WHERE product_id = $1 AND batch_id IS NULL FOR UPDATE", [shop.productId],
+  );
+  if (!row) throw new Error("no stock row");
+  const previous = Number(row.quantity); // Whole numbers in tests only.
+  await s.insert("stock_movements", {
+    tenant_id: shop.tenantId, product_id: shop.productId, movement_type: "SALE", quantity: -quantity,
+    previous_quantity: previous, new_quantity: previous - quantity, unit_cost: "80", movement_date: DAY,
+    sale_item_id: saleItemId, created_by_id: shop.userId,
+  });
+  await s.update("inventory", row.id, { quantity: previous - quantity, updated_at: now() });
+}

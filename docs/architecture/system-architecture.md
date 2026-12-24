@@ -1,6 +1,6 @@
 # System Architecture
 
-Entry point for the Shop ERP architecture. No application code exists yet; these documents describe the intended design.
+Entry point for the Shop ERP architecture. Only the database schema is implemented; the other documents describe the intended design.
 
 ## Status labels
 
@@ -19,6 +19,8 @@ Used across `docs/architecture/` and `docs/decisions/`:
 | [Frontend](frontend-architecture.md) | React application structure and patterns |
 | [Backend](backend-architecture.md) | NestJS modules, layers and communication |
 | [Database](database-architecture.md) | PostgreSQL and Prisma rules |
+| [Database design](database-design.md) | Implemented schema: tenancy, integrity, financial modelling |
+| [Database entities](database-entities.md) | Every table, with ER diagrams |
 | [Multi-tenancy](multi-tenancy-architecture.md) | Tenant context and isolation |
 | [Security](security-architecture.md) | Authentication, authorization, hardening |
 | [Transactions](transaction-architecture.md) | Financial and stock consistency |

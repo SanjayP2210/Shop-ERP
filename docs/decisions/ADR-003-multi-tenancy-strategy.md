@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed.** The multi-tenant direction (AD-09) is Accepted; the isolation model is still pending approval.
+**Accepted** (AD-10, 2026-12-24), including Row-Level Security from the first migration.
 
 ## Context
 
@@ -42,7 +42,7 @@ Shared database and shared schema with `tenant_id` on tenant-owned tables, tenan
 
 ## Open questions
 
-- Can one user belong to several businesses? (Pending confirmation)
+- Will one user belong to several businesses? The schema allows it; whether the product offers it is Pending confirmation.
 - Is platform-level administration needed, and who performs it? (Pending confirmation)
 - Which reference data is shared and which is per business? (Pending confirmation)
 - Is RLS overhead acceptable? Measure in Phase 1.

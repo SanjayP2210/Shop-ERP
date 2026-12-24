@@ -1,0 +1,107 @@
+enum PaymentType {
+  CUSTOMER_RECEIPT
+  SUPPLIER_PAYMENT
+  CUSTOMER_REFUND
+  SUPPLIER_REFUND
+}
+
+/// Which side of the ledger an opening balance is on.
+enum BalanceSide {
+  DEBIT
+  CREDIT
+}
+
+/// Money in or out. Never deleted: a wrong payment is REVERSED and entered again.
+/// amount - allocatedAmount is the advance still available.
+model Payment {
+  id              String              @id @default(uuid(7)) @db.Uuid
+  tenantId        String              @map("tenant_id") @db.Uuid
+  tenant          Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  paymentNumber   String              @map("payment_number") @db.VarChar(50)
+  financialYearId String              @map("financial_year_id") @db.Uuid
+  financialYear   FinancialYear       @relation(fields: [tenantId, financialYearId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  paymentType     PaymentType         @map("payment_type")
+  paymentDate     DateTime            @map("payment_date") @db.Date
+  customerId      String?             @map("customer_id") @db.Uuid
+  customer        Customer?           @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  supplierId      String?             @map("supplier_id") @db.Uuid
+  supplier        Supplier?           @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  amount          Decimal             @db.Decimal(18, 2)
+  allocatedAmount Decimal             @default(0) @map("allocated_amount") @db.Decimal(18, 2)
+  paymentMethodId String              @map("payment_method_id") @db.Uuid
+  paymentMethod   PaymentMethod       @relation(fields: [tenantId, paymentMethodId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  /// UPI or bank transaction ID, or cheque number.
+  referenceNumber String?             @map("reference_number") @db.VarChar(100)
+  chequeDate      DateTime?           @map("cheque_date") @db.Date
+  notes           String?             @db.Text
+  status          PostingStatus       @default(POSTED)
+  reversedAt      DateTime?           @map("reversed_at") @db.Timestamptz(3)
+  reversedById    String?             @map("reversed_by_id") @db.Uuid
+  reversedBy      BusinessMembership? @relation("PaymentReversedBy", fields: [tenantId, reversedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  reversalReason  String?             @map("reversal_reason") @db.Text
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById     String              @map("created_by_id") @db.Uuid
+  createdBy       BusinessMembership  @relation("PaymentCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // Relations from other models
+  allocations         PaymentAllocation[]  @relation("AllocationSourcePayment")
+  refundedFrom        PaymentAllocation[]  @relation("AllocationTargetRefund")
+  customerLedgerEntry CustomerLedgerEntry?
+  supplierLedgerEntry SupplierLedgerEntry?
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, customerId, id])
+  @@unique([tenantId, supplierId, id])
+  @@unique([tenantId, paymentType, paymentNumber])
+  @@index([tenantId, financialYearId])
+  @@index([tenantId, paymentMethodId])
+  @@index([tenantId, paymentDate])
+  @@index([tenantId, customerId, paymentDate])
+  @@index([tenantId, supplierId, paymentDate])
+  @@index([tenantId, referenceNumber])
+  @@map("payments")
+}
+
+/// Matches one source of credit to one target. Exactly one source and one target
+/// are set, and both belong to the same party. Released rows stay as history.
+model PaymentAllocation {
+  id                     String              @id @default(uuid(7)) @db.Uuid
+  tenantId               String              @map("tenant_id") @db.Uuid
+  tenant                 Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sourcePaymentId        String?             @map("source_payment_id") @db.Uuid
+  sourcePayment          Payment?            @relation("AllocationSourcePayment", fields: [tenantId, sourcePaymentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  sourceSalesReturnId    String?             @map("source_sales_return_id") @db.Uuid
+  sourceSalesReturn      SalesReturn?        @relation(fields: [tenantId, sourceSalesReturnId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  sourcePurchaseReturnId String?             @map("source_purchase_return_id") @db.Uuid
+  sourcePurchaseReturn   PurchaseReturn?     @relation(fields: [tenantId, sourcePurchaseReturnId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  sourceOpeningBalanceId String?             @map("source_opening_balance_id") @db.Uuid
+  sourceOpeningBalance   OpeningBalance?     @relation("AllocationSourceOpeningBalance", fields: [tenantId, sourceOpeningBalanceId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  targetSaleId           String?             @map("target_sale_id") @db.Uuid
+  targetSale             Sale?               @relation(fields: [tenantId, targetSaleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  targetPurchaseId       String?             @map("target_purchase_id") @db.Uuid
+  targetPurchase         Purchase?           @relation(fields: [tenantId, targetPurchaseId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  targetRefundId         String?             @map("target_refund_id") @db.Uuid
+  targetRefund           Payment?            @relation("AllocationTargetRefund", fields: [tenantId, targetRefundId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  targetOpeningBalanceId String?             @map("target_opening_balance_id") @db.Uuid
+  targetOpeningBalance   OpeningBalance?     @relation("AllocationTargetOpeningBalance", fields: [tenantId, targetOpeningBalanceId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  amount                 Decimal             @db.Decimal(18, 2)
+  allocationDate         DateTime            @map("allocation_date") @db.Date
+  releasedAt             DateTime?           @map("released_at") @db.Timestamptz(3)
+  releasedById           String?             @map("released_by_id") @db.Uuid
+  releasedBy             BusinessMembership? @relation("PaymentAllocationReleasedBy", fields: [tenantId, releasedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  releaseReason          String?             @map("release_reason") @db.Text
+  createdAt              DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById            String              @map("created_by_id") @db.Uuid
+  createdBy              BusinessMembership  @relation("PaymentAllocationCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([tenantId, sourcePaymentId])
+  @@index([tenantId, sourceSalesReturnId])
+  @@index([tenantId, sourcePurchaseReturnId])
+  @@index([tenantId, sourceOpeningBalanceId])
+  @@index([tenantId, targetSaleId])
+  @@index([tenantId, targetPurchaseId])
+  @@index([tenantId, targetRefundId])
+  @@index([tenantId, targetOpeningBalanceId])
+  @@map("payment_allocations")
+}

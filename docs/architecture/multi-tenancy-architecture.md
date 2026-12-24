@@ -1,8 +1,8 @@
 # Multi-Tenancy Architecture
 
-A tenant is one independent business. The multi-tenant direction is Accepted (AD-09). The isolation model below is **Proposed** ([ADR-003](../decisions/ADR-003-multi-tenancy-strategy.md)).
+A tenant is one independent business. The multi-tenant direction is Accepted (AD-09). The isolation model below is Accepted ([ADR-003](../decisions/ADR-003-multi-tenancy-strategy.md)).
 
-**Proposal:** one PostgreSQL database and one schema, a `tenant_id` column on every tenant-owned table, application-level scoping, composite tenant-aware constraints, and Row-Level Security (RLS) as a second line of defence.
+**Model:** one PostgreSQL database and one schema, a `tenant_id` column on every tenant-owned table, application-level scoping, composite tenant-aware constraints, and Row-Level Security (RLS) as a second line of defence.
 
 ## Data ownership
 

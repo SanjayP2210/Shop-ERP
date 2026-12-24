@@ -1,0 +1,46 @@
+// Shop ERP database schema. One file per backend module.
+//
+// Rules that Prisma cannot express (CHECK constraints, partial unique indexes,
+// Row-Level Security, grants, immutability triggers) live in the migration
+// "integrity_and_tenant_isolation". See docs/architecture/database-design.md.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Lifecycle of master data. Referenced records are deactivated, never deleted.
+enum RecordStatus {
+  ACTIVE
+  INACTIVE
+}
+
+/// Lifecycle of purchases, sales and returns. Only DRAFT is editable.
+enum DocumentStatus {
+  DRAFT
+  CONFIRMED
+  CANCELLED
+}
+
+/// Lifecycle of records that take effect as soon as they are saved.
+enum PostingStatus {
+  POSTED
+  REVERSED
+}
+
+/// Derived from the outstanding amount; a CHECK constraint keeps it consistent.
+enum PaymentStatus {
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+}
+
+/// INTRA_STATE carries CGST and SGST, INTER_STATE carries IGST.
+enum SupplyType {
+  INTRA_STATE
+  INTER_STATE
+}

@@ -1,0 +1,156 @@
+enum StockMovementType {
+  OPENING_STOCK
+  PURCHASE
+  SALE
+  PURCHASE_RETURN
+  SALES_RETURN
+  ADJUSTMENT
+  REVERSAL
+}
+
+enum StockAdjustmentType {
+  OPENING_STOCK
+  ADJUSTMENT
+}
+
+enum StockAdjustmentReason {
+  COUNT_DIFFERENCE
+  DAMAGED
+  EXPIRED
+  LOST
+  OTHER
+}
+
+model ProductBatch {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  tenantId    String              @map("tenant_id") @db.Uuid
+  tenant      Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  productId   String              @map("product_id") @db.Uuid
+  product     Product             @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  batchNumber String              @map("batch_number") @db.VarChar(100)
+  expiryDate  DateTime?           @map("expiry_date") @db.Date
+  /// Set when this batch is printed with its own MRP.
+  mrp         Decimal?            @db.Decimal(18, 4)
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById String?             @map("created_by_id") @db.Uuid
+  createdBy   BusinessMembership? @relation("ProductBatchCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById String?             @map("updated_by_id") @db.Uuid
+  updatedBy   BusinessMembership? @relation("ProductBatchUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Relations from other models
+  inventory        Inventory[]
+  stockMovements   StockMovement[]
+  stockAdjustments StockAdjustment[]
+  purchaseItems    PurchaseItem[]
+  saleItems        SaleItem[]
+
+  @@unique([tenantId, productId, id])
+  @@unique([tenantId, productId, batchNumber])
+  @@index([tenantId, expiryDate])
+  @@map("product_batches")
+}
+
+/// Current stock per product and batch (no batch for untracked products).
+/// Always equals the latest movement; a deferred trigger rejects any other value.
+model Inventory {
+  id        String        @id @default(uuid(7)) @db.Uuid
+  tenantId  String        @map("tenant_id") @db.Uuid
+  tenant    Business      @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  productId String        @map("product_id") @db.Uuid
+  product   Product       @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  batchId   String?       @map("batch_id") @db.Uuid
+  batch     ProductBatch? @relation(fields: [tenantId, productId, batchId], references: [tenantId, productId, id], onDelete: Restrict, onUpdate: Restrict)
+  quantity  Decimal       @default(0) @db.Decimal(18, 3)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  // The migration makes this NULLS NOT DISTINCT, so there is one row without a batch.
+
+  @@unique([tenantId, productId, batchId])
+  @@map("inventory")
+}
+
+/// Append-only stock history and the source of truth for quantities.
+/// Exactly one source column is set, matching the movement type.
+model StockMovement {
+  id                   String              @id @default(uuid(7)) @db.Uuid
+  tenantId             String              @map("tenant_id") @db.Uuid
+  tenant               Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Posting order. Cost and running quantities follow this, not the business date.
+  postingSeq           BigInt              @default(autoincrement()) @map("posting_seq")
+  productId            String              @map("product_id") @db.Uuid
+  product              Product             @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  batchId              String?             @map("batch_id") @db.Uuid
+  batch                ProductBatch?       @relation(fields: [tenantId, productId, batchId], references: [tenantId, productId, id], onDelete: Restrict, onUpdate: Restrict)
+  movementType         StockMovementType   @map("movement_type")
+  /// Signed: positive for stock in, negative for stock out.
+  quantity             Decimal             @db.Decimal(18, 3)
+  previousQuantity     Decimal             @map("previous_quantity") @db.Decimal(18, 3)
+  newQuantity          Decimal             @map("new_quantity") @db.Decimal(18, 3)
+  unitCost             Decimal             @map("unit_cost") @db.Decimal(18, 4)
+  movementDate         DateTime            @map("movement_date") @db.Date
+  reason               String?             @db.Text
+  purchaseItemId       String?             @map("purchase_item_id") @db.Uuid
+  purchaseItem         PurchaseItem?       @relation(fields: [tenantId, purchaseItemId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  saleItemId           String?             @map("sale_item_id") @db.Uuid
+  saleItem             SaleItem?           @relation(fields: [tenantId, saleItemId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  purchaseReturnItemId String?             @map("purchase_return_item_id") @db.Uuid
+  purchaseReturnItem   PurchaseReturnItem? @relation(fields: [tenantId, purchaseReturnItemId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  salesReturnItemId    String?             @map("sales_return_item_id") @db.Uuid
+  salesReturnItem      SalesReturnItem?    @relation(fields: [tenantId, salesReturnItemId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  stockAdjustmentId    String?             @map("stock_adjustment_id") @db.Uuid
+  stockAdjustment      StockAdjustment?    @relation(fields: [tenantId, stockAdjustmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  reversesMovementId   String?             @map("reverses_movement_id") @db.Uuid
+  reversesMovement     StockMovement?      @relation("StockMovementReversal", fields: [tenantId, reversesMovementId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById          String              @map("created_by_id") @db.Uuid
+  createdBy            BusinessMembership  @relation("StockMovementCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Relations from other models
+  reversedByMovement StockMovement? @relation("StockMovementReversal")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, purchaseItemId])
+  @@unique([tenantId, saleItemId])
+  @@unique([tenantId, purchaseReturnItemId])
+  @@unique([tenantId, salesReturnItemId])
+  @@unique([tenantId, stockAdjustmentId])
+  @@unique([tenantId, reversesMovementId])
+  @@index([tenantId, productId, postingSeq])
+  @@index([tenantId, movementDate])
+  @@map("stock_movements")
+}
+
+/// Opening stock or a manual correction. Append-only: fix a wrong one with another.
+model StockAdjustment {
+  id               String                 @id @default(uuid(7)) @db.Uuid
+  tenantId         String                 @map("tenant_id") @db.Uuid
+  tenant           Business               @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  adjustmentNumber String                 @map("adjustment_number") @db.VarChar(50)
+  financialYearId  String                 @map("financial_year_id") @db.Uuid
+  financialYear    FinancialYear          @relation(fields: [tenantId, financialYearId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  adjustmentType   StockAdjustmentType    @map("adjustment_type")
+  adjustmentDate   DateTime               @map("adjustment_date") @db.Date
+  productId        String                 @map("product_id") @db.Uuid
+  product          Product                @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  batchId          String?                @map("batch_id") @db.Uuid
+  batch            ProductBatch?          @relation(fields: [tenantId, productId, batchId], references: [tenantId, productId, id], onDelete: Restrict, onUpdate: Restrict)
+  /// Signed change in stock.
+  quantity         Decimal                @db.Decimal(18, 3)
+  unitCost         Decimal                @map("unit_cost") @db.Decimal(18, 4)
+  reason           StockAdjustmentReason?
+  notes            String?                @db.Text
+  createdAt        DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById      String                 @map("created_by_id") @db.Uuid
+  createdBy        BusinessMembership     @relation("StockAdjustmentCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Relations from other models
+  stockMovement StockMovement?
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, adjustmentNumber])
+  @@index([tenantId, financialYearId])
+  @@index([tenantId, productId])
+  @@index([tenantId, adjustmentDate])
+  @@map("stock_adjustments")
+}

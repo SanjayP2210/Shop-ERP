@@ -1,6 +1,6 @@
 # Database Architecture
 
-PostgreSQL with Prisma (Accepted, [ADR-002](../decisions/ADR-002-postgresql-and-prisma.md)). This document sets rules; it is **not** a schema. Status labels are defined in [System Architecture](system-architecture.md#status-labels).
+PostgreSQL with Prisma (Accepted, [ADR-002](../decisions/ADR-002-postgresql-and-prisma.md)). This document sets rules. The implemented schema is described in [Database design](database-design.md). Status labels are defined in [System Architecture](system-architecture.md#status-labels).
 
 ## Principles
 

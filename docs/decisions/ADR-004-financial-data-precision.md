@@ -5,7 +5,7 @@
 | Part | Status |
 | --- | --- |
 | No floating-point arithmetic for money; precise representation | **Accepted** ([CLAUDE.md](../../CLAUDE.md#financial-correctness)) |
-| `NUMERIC` with decimal arithmetic, and the scales below | **Proposed** |
+| `NUMERIC` with decimal arithmetic, and the scales below | **Accepted** (AD-11, 2026-12-24) |
 | Rounding rules, tax rounding, currency | **Pending confirmation** |
 
 ## Context
@@ -56,5 +56,4 @@ Totals, tax, discounts, allocations and balances must be exact and reproducible.
 - Round per line or per document total? Is there invoice round-off to whole rupees?
 - GST calculation and rounding rules, to be confirmed with an accountant.
 - Is INR the only currency?
-- How many decimals do unit prices and quantities need?
 - Is an inventory valuation method needing higher precision (such as weighted average) used?
