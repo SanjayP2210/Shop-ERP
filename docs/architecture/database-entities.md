@@ -142,7 +142,8 @@ These tables have no RLS policy, because they are read before the tenant is know
 | --- | --- | --- | --- |
 | `user_id` | uuid | No | FK `users` |
 | `tenant_id` | uuid | Yes | The selected business. FK `business_memberships (tenant_id, user_id)` |
-| `expires_at` | timestamptz(3) | No | Fixed at sign-in |
+| `expires_at` | timestamptz(3) | No | End however much it is used. Fixed at sign-in |
+| `idle_expires_at` | timestamptz(3) | No | End if it is not used. Every refresh moves it forward |
 | `revoked_at` | timestamptz(3) | Yes | |
 
 - **Indexes:** `user_id, expires_at` *(all tenants)*

@@ -1,6 +1,6 @@
 # Authentication and Authorization
 
-What Task 3 implemented. The threat model and the parts not built yet are in [Security architecture](security-architecture.md), settings in [Backend environment](backend-environment.md).
+What Tasks 3 and 3.1 implemented. The threat model and the parts not built yet are in [Security architecture](security-architecture.md), settings in [Backend environment](backend-environment.md).
 
 | Question | Module | Answer |
 | --- | --- | --- |
@@ -14,8 +14,8 @@ There is no way to create users or businesses through the API yet, and no user i
 | | Access token | Refresh token |
 | --- | --- | --- |
 | Form | JWT, HS256 | 256 random bits |
-| Lifetime | 15 minutes | Until the session ends, 7 days after sign-in |
-| Client keeps it in | Memory | `HttpOnly`, `SameSite=Strict` cookie `shop_erp_refresh`, limited to `/api/v1/auth`, `Secure` in production |
+| Lifetime | 15 minutes | Works once, within 7 days and while the session lasts |
+| Client keeps it in | Memory | `HttpOnly`, `SameSite=Lax` cookie `shop_erp_refresh`, limited to `/api/v1/auth`, `Secure` in production |
 | Server stores | Nothing | SHA-256 hash in `refresh_tokens` |
 | Contains | User (`sub`), session (`sid`), selected business (`tid`) | Nothing |
 
@@ -45,13 +45,26 @@ sequenceDiagram
 
 A used token never returns new tokens. Of several simultaneous requests, exactly one succeeds.
 
-**Expiry.** A session ends 7 days after sign-in, and refreshing does not extend it. Sessions that expired more than a day ago are deleted at the user's next sign-in.
+**Expiry.** The server ends a session at whichever comes first, and then neither token works:
+
+| Limit | Default | Column of `sessions` | Setting |
+| --- | --- | --- | --- |
+| Inactivity | 7 days after sign-in or the last refresh | `idle_expires_at`, moved forward by each refresh | `JWT_REFRESH_EXPIRES_IN` |
+| Absolute | 30 days after sign-in | `expires_at`, never changed | `SESSION_ABSOLUTE_EXPIRES_IN` |
+
+Refreshing counts as activity, single API calls do not. A client in use refreshes at least every 15 minutes, so this makes no practical difference and saves a write on every request. The cookie expires together with the session. Sessions that ended this way more than a day ago are deleted at the user's next sign-in.
+
+**Revocation.** Signing out ends the session at once. Changing the password ends all the user's other sessions, and resetting it ends all of them.
 
 **Changing the signing secret** ends no session: access tokens become invalid and clients refresh.
 
 ### Rules for clients
 
-- Call the API on the same origin; in development, proxy `/api` through Vite. The sign-in, refresh and sign-out endpoints reject other origins, and CORS never allows credentials.
+- Call the API on the same origin. The sign-in, refresh and sign-out endpoints reject other origins, and CORS never allows credentials.
+- In development, proxy `/api` through Vite with `{ target: "http://localhost:3000", changeOrigin: false }`. The short form with only a URL changes the `Host` header, and the origin check then refuses sign-in.
+- Send `X-CSRF-Protection: 1` with `refresh` and `logout`. Sending it with every request is fine.
+- The browser stores and sends the cookie by itself: the default `credentials: "same-origin"` of `fetch` is enough, and scripts cannot read the cookie. Keep the access token in memory and send it as `Authorization: Bearer`.
+- After a page reload, call `refresh` to get an access token.
 - On `401`, refresh once and repeat the request. If the refresh also returns `401`, go to sign-in.
 - On `409 REFRESH_CONFLICT`, wait briefly and refresh again.
 - After a refresh, compare `activeBusinessId` with the business on screen before repeating a request. Tabs share a session, so another tab may have switched the business.
@@ -79,7 +92,7 @@ Roles and permissions are read from the database on each request and never taken
 | Decorator | Admits |
 | --- | --- |
 | `@Permissions(["sales:cancel"])` | Users whose role in the selected business has **every** listed permission. The normal choice |
-| `@Roles(["BUSINESS_OWNER"])` | Users with **one of** the listed roles. Only for rules that are really about the role |
+| `@Roles(["BUSINESS_OWNER"])` | Users with **one of** the listed roles. Avoid it: ownership, too, has permissions |
 | `@AuthenticatedOnly()` | Any signed-in user, even without a selected business |
 | `@Public()` | Everyone |
 
@@ -96,9 +109,27 @@ export class SalesController {
 
 ### Roles and permissions data
 
-The initial role codes are `BUSINESS_OWNER`, `BUSINESS_ADMIN` and `STAFF`. Each business has its own role rows, so a permission set can differ between businesses.
+The initial role codes are `BUSINESS_OWNER`, `BUSINESS_ADMIN` and `STAFF`. Each business has its own role rows, so a permission set can differ between businesses. What each role may do is in the [permission matrix](../requirements/business-requirements.md#permission-matrix).
 
-The `permissions` table is still empty. The [permission matrix](../requirements/business-requirements.md#permission-matrix) is a proposal awaiting the business owner ([OQ-03](../requirements/open-questions.md#oq-03-staff-permissions)), and it does not distinguish owner from admin. Each business module adds its `resource:action` codes in its own migration, because the application role can only read this table.
+[permission-catalogue.ts](../../backend/src/modules/access/permission-catalogue.ts) lists every permission and the default roles. `@Permissions` accepts only codes from it, so a typing error does not compile. **The catalogue grants nothing by itself:** requests are decided by the rows in `role_permissions`, and a permission without a row is denied, even to the owner.
+
+**Ownership.** `ownership:transfer`, `ownership:manage-owners`, `ownership:manage-settings` and `business:deactivate` work only for `BUSINESS_OWNER`. `AccessService` ignores them on every other role, even if a row assigns them. The future `users` endpoints must require `ownership:manage-owners` whenever the owner role or a user who has it is involved, because `users:update` alone would let an admin become owner.
+
+**Seed.** `npm run db:seed` writes the catalogue to the database, using `MIGRATION_DATABASE_URL` because the application can only read `permissions`. Run it after the migrations of each release, and after creating a business. It runs in one transaction and only adds what is missing:
+
+| | Behaviour |
+| --- | --- |
+| Permissions | Missing codes are created. Existing and custom ones, and their descriptions, stay as they are |
+| Roles | The three default roles are created in every business that lacks them. Their names and status, and other roles, are not touched |
+| Owner | Always gets every permission of the catalogue |
+| Admin and staff | A role without any permission gets its defaults. Any other gets only permissions that are new in this run, so what a business added or removed stays that way |
+
+Two consequences:
+
+- To take everything away from a role, deactivate it. If it is only emptied, the next seed fills it again.
+- Changing the defaults of an *existing* permission affects only roles created later. Existing roles need a migration.
+
+To add a permission, add it to the catalogue and to the staff defaults if staff should have it. Owner and admin get it automatically, so also add it to `OWNERSHIP_PERMISSIONS` if it is reserved for the owner.
 
 ## Businesses and tenant context
 
@@ -138,7 +169,7 @@ export class ProductsService {
 | --- | --- |
 | Password guessing | Sign-in and password change: 10 attempts per account in 15 minutes. These, refresh and sign-out: 60 requests per address and minute, for each endpoint. Then `429` with `Retry-After` |
 | Finding accounts | One answer, after the same hashing work, for a wrong password, an unknown user, a disabled user and one without a password |
-| Requests from other sites | `SameSite=Strict`, plus an `Origin` check on endpoints that set or use the cookie |
+| Requests from other sites (CSRF) | `refresh` and `logout`, which the browser authenticates with the cookie: the `X-CSRF-Protection` header, an `Origin` check and `SameSite=Lax`. Forms cannot send the header, and CORS allows it to no origin. Sign-in: the `Origin` check. All other endpoints need the access token, which browsers never add by themselves |
 | Signing in with an old password during its change | The two transactions lock the credential, so no session of the old password survives |
 | Secrets in logs | Sign-ins, failures, token reuse and password changes are logged with user and request ID, without identifiers, passwords or tokens |
 | Plaintext in the database | `CHECK` constraints accept only an Argon2id hash or a SHA-256 value |
@@ -157,8 +188,8 @@ All under `/api/v1/auth`. Bodies and responses are JSON in the [standard envelop
 | Endpoint | Authentication | Body | `data` |
 | --- | --- | --- | --- |
 | `POST /login` | None | `identifier`, `password` | Grant, and sets the cookie |
-| `POST /refresh` | Refresh cookie | | Grant, and replaces the cookie |
-| `POST /logout` | Refresh cookie, optional | | `null`, and clears the cookie |
+| `POST /refresh` | Refresh cookie and `X-CSRF-Protection: 1` | | Grant, and replaces the cookie |
+| `POST /logout` | `X-CSRF-Protection: 1`. Refresh cookie, optional | | `null`, and clears the cookie |
 | `POST /logout-all` | Access token | | `null`, and clears the cookie |
 | `GET /me` | Access token | | Profile |
 | `POST /select-business` | Access token | `businessId` | Grant |
@@ -202,5 +233,6 @@ None needs a role or permission. `identifier` is an email address in any case, o
 | `403 BUSINESS_NOT_SELECTED` | Business routes | Select a business first |
 | `403 FORBIDDEN` | Business routes | Role or permission missing |
 | `403 ORIGIN_NOT_ALLOWED` | `login`, `refresh`, `logout` | Sent by a page on another origin |
+| `403 CSRF_HEADER_REQUIRED` | `refresh`, `logout` | `X-CSRF-Protection: 1` is missing |
 | `409 REFRESH_CONFLICT` | `refresh` | Another request has just refreshed. Try again |
 | `429 TOO_MANY_REQUESTS` | `login`, `refresh`, `logout`, `change-password` | Wait for `Retry-After` seconds |

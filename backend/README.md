@@ -30,10 +30,11 @@ Run everything from `backend/`.
 
 2. Copy `.env.example` to `.env` and replace the placeholders. The application does not start with the placeholder of `JWT_ACCESS_SECRET`.
 
-3. Create the database, then apply the migrations. This uses `MIGRATION_DATABASE_URL`, and creates the `shop_erp_app` group role.
+3. Create the database, then apply the migrations and create the permissions. Both use `MIGRATION_DATABASE_URL`. The migrations also create the `shop_erp_app` group role. Repeat both after pulling changes.
 
    ```bash
    npm run db:migrate:deploy
+   npm run db:seed
    ```
 
 4. Create the login role the application uses in `DATABASE_URL`, as a PostgreSQL administrator:
@@ -79,7 +80,7 @@ INSERT INTO business_memberships (id, tenant_id, user_id, role_id, updated_at)
 COMMIT;
 ```
 
-and sign in:
+Run `npm run db:seed` again. It gives the owner role its permissions, and adds the admin and staff roles. Then sign in:
 
 ```bash
 curl -X POST http://localhost:3000/api/v1/auth/login -H "Content-Type: application/json" -d '{"identifier":"owner@example.test","password":"<password>"}'
@@ -102,6 +103,7 @@ curl -X POST http://localhost:3000/api/v1/auth/login -H "Content-Type: applicati
 | `npm run test:db`                                                     | Database schema tests                                                    |
 | `npm run db:generate`                                                 | Generate the Prisma Client                                               |
 | `npm run db:migrate:dev`, `npm run db:migrate:deploy`                 | Create a migration, apply migrations                                     |
+| `npm run db:seed`                                                     | Create missing permissions and default roles. Safe to repeat             |
 | `npm run db:validate`, `npm run db:format`, `npm run db:format:check` | Check or format the Prisma schema                                        |
 | `npm run db:drift`                                                    | Compare migrations with the schema. Needs an empty `SHADOW_DATABASE_URL` |
 

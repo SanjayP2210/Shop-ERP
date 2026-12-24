@@ -16,7 +16,8 @@ Validated at startup by [environment.ts](../../backend/src/config/environment.ts
 | `TRUST_PROXY_HOPS` | No | `0` | 0 to 5. Reverse proxies in front of the application that add to `X-Forwarded-For` |
 | `JWT_ACCESS_SECRET` | Yes | | At least 32 characters, random. Signs access tokens |
 | `JWT_ACCESS_EXPIRES_IN` | No | `15m` | Duration, at most `1h` |
-| `JWT_REFRESH_EXPIRES_IN` | No | `7d` | Duration, at most `30d`. How long a session lasts after sign-in |
+| `JWT_REFRESH_EXPIRES_IN` | No | `7d` | Duration, at most `30d`. A session ends when it is not used for this long |
+| `SESSION_ABSOLUTE_EXPIRES_IN` | No | `30d` | Duration, at most `30d`. A session ends this long after sign-in, however much it is used |
 | `PASSWORD_RESET_EXPIRES_IN` | No | `30m` | Duration, at most `24h`. Not used until resets can be delivered |
 | `LOG_LEVEL` | No | `log` | `fatal`, `error`, `warn`, `log`, `debug` or `verbose`. Includes everything more severe |
 
@@ -36,7 +37,7 @@ Read by the Prisma CLI and the tests, never by the application.
 
 | Variable | Used by |
 | --- | --- |
-| `MIGRATION_DATABASE_URL` | Prisma CLI. The role that owns the schema and may create roles |
+| `MIGRATION_DATABASE_URL` | Prisma CLI, for migrations and `db:seed`. The role that owns the schema and may create roles |
 | `SHADOW_DATABASE_URL` | `db:migrate:dev` and `db:drift`. An empty database |
 | `TEST_DATABASE_URL` | `test:e2e` and `test:db`. A disposable server whose user may create databases and roles |
 
@@ -54,7 +55,7 @@ Variables already set in the process win over `.env`.
 
 ## Production
 
-- Give the running application `DATABASE_URL` only. `MIGRATION_DATABASE_URL` belongs to the separate migration step.
+- Give the running application `DATABASE_URL` only. `MIGRATION_DATABASE_URL` belongs to the separate step that runs the migrations and then `db:seed`.
 - Use a different `JWT_ACCESS_SECRET` in every environment. Changing it signs nobody out; clients refresh.
 - The reverse proxy must pass the original `Host`, or `X-Forwarded-Host` with `TRUST_PROXY_HOPS` set. Otherwise the origin check refuses sign-in.
 - Use different credentials in every environment, and TLS for a database on another host (`sslmode` in the URL).

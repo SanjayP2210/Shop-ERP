@@ -96,38 +96,40 @@ Other independent businesses will later use the same application with complete d
 
 ## User roles and responsibilities
 
-The two initial roles are Required. The permissions assigned to them are Proposed ([OQ-03](open-questions.md#oq-03-staff-permissions)).
+The three roles and their permissions are Decided ([OQ-03](open-questions.md#oq-03-staff-permissions)). They replace the earlier proposal with one role for owner and admin.
 
 | Role | Responsibilities |
 | --- | --- |
-| Business Owner / Admin | Business settings, users, prices and master data, supplier payments, corrections (cancellations, reversals, stock adjustments), reports including cost and profit |
-| Staff | Daily operation: customers, products, purchase entry, billing, customer receipts, stock enquiries |
+| Owner (`BUSINESS_OWNER`) | Everything, including ownership of the business |
+| Admin (`BUSINESS_ADMIN`) | Runs the business: settings, users, prices and master data, purchases, supplier payments, corrections (cancellations, reversals, stock adjustments), reports including cost and profit |
+| Staff (`STAFF`) | Daily operation: customers, sales entry, customer receipts, and looking up products, stock, purchases and ledgers |
 
 ### Permission matrix
 
-| Capability | Owner | Staff |
-| --- | --- | --- |
-| **View** master data, stock, sales, purchases, customer ledgers | Yes | Yes |
-| View supplier ledgers and payables | Yes | No |
-| View stock cost, stock value and margin | Yes | No |
-| **Create** customers, suppliers, products | Yes | Yes |
-| Create sales, purchase and return drafts | Yes | Yes |
-| **Edit** master data (excluding prices and opening values) | Yes | Yes |
-| Edit product prices and tax rate | Yes | No |
-| Edit drafts | Yes | Own and others' |
-| **Delete** drafts | Yes | Own only |
-| **Deactivate** master data | Yes | No |
-| **Approve** (confirm) sales | Yes | Yes |
-| Approve purchases and returns | Yes | No |
-| Cancel or reverse confirmed records | Yes | No |
-| Post stock adjustments and opening values | Yes | No |
-| **Payments:** record customer receipts | Yes | Yes |
-| Record supplier payments and refunds | Yes | No |
-| Reverse or reallocate payments | Yes | No |
-| **Reports:** sales, stock quantities, customer outstanding | Yes | Yes |
-| Reports: purchase, supplier outstanding, payment, profit | Yes | No |
-| **Settings:** business profile, numbering, payment methods | Yes | No |
-| Manage users and roles, view audit log | Yes | No |
+These are the defaults of a new business. The permission code of each capability is in the [permission catalogue](../../backend/src/modules/access/permission-catalogue.ts).
+
+| Capability | Owner | Admin | Staff |
+| --- | --- | --- | --- |
+| **Ownership:** transfer it, deactivate the business, change or remove an owner, ownership-level settings | Yes | No | No |
+| **Settings:** business profile, financial years, numbering, payment methods | Yes | Yes | No |
+| Manage users and roles, view audit log | Yes | Yes | No |
+| **View** suppliers, customers, products, categories, stock quantities, purchases, sales | Yes | Yes | Yes |
+| View customer and supplier ledgers | Yes | Yes | Yes |
+| View returns, and the list of payments | Yes | Yes | No |
+| View stock cost, stock value and margin | Yes | Yes | No |
+| **Create and edit** customers | Yes | Yes | Yes |
+| Create and edit suppliers, products, categories | Yes | Yes | No |
+| Edit product prices and tax rate | Yes | Yes | No |
+| **Deactivate** master data | Yes | Yes | No |
+| **Sales:** create | Yes | Yes | Yes |
+| Edit or delete draft sales, confirm sales | Yes | Yes | No |
+| **Purchases and returns:** create, edit, delete drafts, confirm | Yes | Yes | No |
+| **Correct:** cancel or reverse confirmed records | Yes | Yes | No |
+| Post stock adjustments and opening values | Yes | Yes | No |
+| **Payments:** record customer receipts | Yes | Yes | Yes |
+| Record supplier payments and refunds, reverse or reallocate payments | Yes | Yes | No |
+| **Reports:** sales, stock quantities, customer outstanding | Yes | Yes | Yes |
+| Reports: purchase, supplier outstanding, payment, stock value, profit | Yes | Yes | No |
 
 No role may edit or delete a confirmed financial transaction, a stock movement, a ledger entry or an audit record (Required).
 

@@ -2,7 +2,7 @@
 
 Status labels are defined in [System Architecture](system-architecture.md#status-labels). Baseline rules are in [Development rules](../DEVELOPMENT_RULES.md#security-standards).
 
-**Accepted:** backend-enforced authorization, tenant isolation, tenant never trusted from the client, protected secrets, OWASP practices. The authentication and session mechanism is Accepted and implemented (AD-15 to AD-18); [Authentication](authentication.md) describes what exists. **Everything else here is Proposed.**
+**Accepted:** backend-enforced authorization, tenant isolation, tenant never trusted from the client, protected secrets, OWASP practices. The authentication and session mechanism is Accepted and implemented (AD-15 to AD-21); [Authentication](authentication.md) describes what exists. **Everything else here is Proposed.**
 
 ## Authentication and sessions
 
@@ -12,7 +12,7 @@ Status labels are defined in [System Architecture](system-architecture.md#status
 | Password hashing | Argon2id, at least 19 MiB memory, 2 iterations, parallelism 1; tune upward on real hardware |
 | Password rules | Minimum length, block common passwords, no forced periodic change |
 | Access token | Signed JWT, about 15 minutes, held in memory; identifies user, session and tenant |
-| Refresh token | Random opaque value in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie scoped to the auth path; only its hash is stored |
+| Refresh token | Random opaque value in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie scoped to the auth path; only its hash is stored |
 | Session record | In PostgreSQL: user, tenant, expiry, revocation. Device metadata is not stored |
 
 ```mermaid
@@ -31,7 +31,7 @@ sequenceDiagram
 ```
 
 - Each refresh rotates the token. A short grace window avoids signing users out when two tabs refresh at once.
-- Sessions end a fixed time after sign-in, 7 days by default. A shorter idle expiry is Pending confirmation. Sign-out, password change and deactivation end them at once.
+- Sessions end after 7 days without use, and 30 days after sign-in in any case. Sign-out, password change and deactivation end them at once.
 - The auth guard checks that the session and membership are still active, so revocation takes effect immediately.
 - Password reset and invitation flows need single-use, expiring, hashed tokens. Delivery channel is Pending confirmation.
 
@@ -40,7 +40,7 @@ sequenceDiagram
 - Permissions are named `resource:action` (for example `sales:cancel`). Roles are sets of permissions; code checks permissions, not role names.
 - Every route requires authentication and a declared permission unless explicitly marked public.
 - Guards check permissions; services check rules that depend on the record (state, amount limits).
-- The actual roles and what the owner and staff may do are **Pending confirmation**.
+- The roles and what each may do are decided: see the [permission matrix](../requirements/business-requirements.md#permission-matrix).
 - Tenant isolation: [Multi-tenancy](multi-tenancy-architecture.md).
 
 ## Request hardening
@@ -53,7 +53,7 @@ sequenceDiagram
 | Exports and uploads | Neutralize spreadsheet formulas in CSV; validate uploaded type and size, store outside the web root |
 | Rate limiting | Strict limits per account and per IP on sign-in, refresh and reset; general limit elsewhere; counters in Redis. Configure trusted proxy so client IPs are correct |
 | CORS | Not needed with a same-origin deployment. If origins differ, an explicit allow-list, never `*` with credentials |
-| CSRF | Normal endpoints use the `Authorization` header and are not exposed. Cookie endpoints (refresh, sign-out) rely on `SameSite=Strict` plus an `Origin` check |
+| CSRF | Normal endpoints use the `Authorization` header and are not exposed. Cookie endpoints (refresh, sign-out) require a custom header and check `Origin`, besides `SameSite=Lax` |
 | Headers | `helmet` on the API; on the SPA host: Content Security Policy, HSTS, `X-Content-Type-Options`, `frame-ancestors 'none'`, `Referrer-Policy` |
 | Errors | No stack traces, SQL or internal details to clients; sign-in failures do not reveal whether an account exists |
 

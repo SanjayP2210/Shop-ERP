@@ -95,9 +95,13 @@ export class Environment {
   @Duration("JWT_ACCESS_EXPIRES_IN", "1h")
   readonly JWT_ACCESS_EXPIRES_IN: number = 15 * SECONDS.m;
 
-  /** Lifetime of a session and all its refresh tokens, counted from sign-in. */
+  /** Lifetime of a refresh token, and so how long a session may stay unused. */
   @Duration("JWT_REFRESH_EXPIRES_IN", "30d")
   readonly JWT_REFRESH_EXPIRES_IN: number = 7 * SECONDS.d;
+
+  /** Lifetime of a session however much it is used, counted from sign-in. */
+  @Duration("SESSION_ABSOLUTE_EXPIRES_IN", "30d")
+  readonly SESSION_ABSOLUTE_EXPIRES_IN: number = 30 * SECONDS.d;
 
   @Duration("PASSWORD_RESET_EXPIRES_IN", "24h")
   readonly PASSWORD_RESET_EXPIRES_IN: number = 30 * SECONDS.m;

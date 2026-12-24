@@ -13,7 +13,7 @@ export class RefreshCookie {
   constructor({ API_PREFIX, NODE_ENV }: Environment) {
     // Local development uses http, where browsers may refuse Secure cookies.
     const secure = NODE_ENV === "production";
-    this.options = { httpOnly: true, secure, sameSite: "strict", path: `/${API_PREFIX}/v1/auth` };
+    this.options = { httpOnly: true, secure, sameSite: "lax", path: `/${API_PREFIX}/v1/auth` };
   }
 
   read(request: Request): string | undefined {

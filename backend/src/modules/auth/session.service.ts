@@ -14,27 +14,31 @@ export interface OpenSession {
   id: string;
   userId: string;
   tenantId: string | null;
-  expiresAt: Date;
 }
 
 export interface IssuedSession {
   session: OpenSession;
   refreshToken: string;
+  /** When the refresh token stops working if it is not used. */
+  expiresAt: Date;
 }
 
+const OPEN_SESSION = { id: true, userId: true, tenantId: true } satisfies Prisma.SessionSelect;
+
 const SESSION_STATE = {
-  id: true,
-  userId: true,
-  tenantId: true,
+  ...OPEN_SESSION,
   expiresAt: true,
+  idleExpiresAt: true,
   revokedAt: true,
   user: { select: { status: true } },
 } satisfies Prisma.SessionSelect;
 
 type SessionState = Prisma.SessionGetPayload<{ select: typeof SESSION_STATE }>;
 
-const isOpen = ({ expiresAt, revokedAt, user }: SessionState): boolean =>
-  revokedAt === null && expiresAt > new Date() && user.status === "ACTIVE";
+const earlier = (a: Date, b: Date): Date => (a < b ? a : b);
+
+const isOpen = ({ expiresAt, idleExpiresAt, revokedAt, user }: SessionState): boolean =>
+  revokedAt === null && earlier(expiresAt, idleExpiresAt) > new Date() && user.status === "ACTIVE";
 
 /** Sessions and their refresh tokens. Only token hashes reach the database. */
 @Injectable()
@@ -48,18 +52,21 @@ export class SessionService {
 
   /** Opens a session in the caller's transaction, and deletes the user's long expired ones. */
   async open(tx: Prisma.TransactionClient, userId: string, tenantId: string | null): Promise<IssuedSession> {
-    const now = Date.now();
-    const expired = { userId, expiresAt: { lt: new Date(now - EXPIRED_SESSION_RETENTION_MS) } };
+    const now = new Date();
+    const lapsed = { lt: new Date(now.getTime() - EXPIRED_SESSION_RETENTION_MS) };
+    const expired = { userId, OR: [{ expiresAt: lapsed }, { idleExpiresAt: lapsed }] };
     await tx.refreshToken.deleteMany({ where: { session: expired } });
     await tx.session.deleteMany({ where: expired });
 
     const refreshToken = createToken();
+    const expiresAt = new Date(now.getTime() + this.environment.SESSION_ABSOLUTE_EXPIRES_IN * 1_000);
+    const idleExpiresAt = this.idleExpiry(now);
     const session = await tx.session.create({
-      data: { userId, tenantId, expiresAt: new Date(now + this.environment.JWT_REFRESH_EXPIRES_IN * 1_000) },
-      select: { id: true, userId: true, tenantId: true, expiresAt: true },
+      data: { userId, tenantId, expiresAt, idleExpiresAt },
+      select: OPEN_SESSION,
     });
     await tx.refreshToken.create({ data: { sessionId: session.id, tokenHash: hashToken(refreshToken) } });
-    return { session, refreshToken };
+    return { session, refreshToken, expiresAt: earlier(expiresAt, idleExpiresAt) };
   }
 
   /** Whether an access token of this session may still be used. */
@@ -72,8 +79,9 @@ export class SessionService {
   }
 
   /**
-   * Exchanges a refresh token for the next one. A token works once: of several simultaneous
-   * requests one succeeds. Using it again later means that it was copied, and ends the session.
+   * Exchanges a refresh token for the next one, which counts as using the session. A token works
+   * once: of several simultaneous requests one succeeds. Using it again later means that it was
+   * copied, and ends the session.
    */
   async refresh(token: string): Promise<IssuedSession> {
     const presented = await this.database.unscoped.refreshToken.findUnique({
@@ -84,6 +92,7 @@ export class SessionService {
     const { session } = presented;
 
     const now = new Date();
+    const idleExpiresAt = this.idleExpiry(now);
     const refreshToken = createToken();
     const exchanged = await this.database.unscoped.$transaction(async (tx) => {
       // Simultaneous requests wait here for the first one, and then no longer match.
@@ -92,10 +101,16 @@ export class SessionService {
         data: { usedAt: now },
       });
       if (count === 0) return false;
+      // Signing out or changing the password may have ended the session since it was read above.
+      const used = await tx.session.updateMany({
+        where: { id: session.id, revokedAt: null },
+        data: { idleExpiresAt },
+      });
+      if (used.count === 0) throw this.ended();
       await tx.refreshToken.create({ data: { sessionId: session.id, tokenHash: hashToken(refreshToken) } });
       return true;
     });
-    if (exchanged) return { session, refreshToken };
+    if (exchanged) return { session, refreshToken, expiresAt: earlier(session.expiresAt, idleExpiresAt) };
 
     const age = now.getTime() - (presented.usedAt ?? now).getTime();
     if (age < CONCURRENT_REFRESH_MS) {
@@ -113,7 +128,7 @@ export class SessionService {
     return this.database.unscoped.session.update({
       where: { id: sessionId },
       data: { tenantId },
-      select: { id: true, userId: true, tenantId: true, expiresAt: true },
+      select: OPEN_SESSION,
     });
   }
 
@@ -127,6 +142,10 @@ export class SessionService {
     { tx, except }: { tx?: Prisma.TransactionClient; except?: string } = {},
   ): Promise<void> {
     await this.revoke({ userId, ...(except && { id: { not: except } }) }, tx);
+  }
+
+  private idleExpiry(now: Date): Date {
+    return new Date(now.getTime() + this.environment.JWT_REFRESH_EXPIRES_IN * 1_000);
   }
 
   private async revoke(

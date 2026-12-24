@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { DatabaseService } from "../../database/database.service.ts";
 import type { RecordStatus } from "../../generated/prisma/enums.ts";
+import { effectivePermissions } from "./permission-catalogue.ts";
 
 export interface UserProfile {
   id: string;
@@ -68,7 +69,10 @@ export class AccessService {
         businessName: tenant.name,
         status,
         role: { code: role.code, name: role.name },
-        permissions: role.rolePermissions.map(({ permission }) => permission.code).sort(),
+        permissions: effectivePermissions(
+          role.code,
+          role.rolePermissions.map(({ permission }) => permission.code),
+        ).sort(),
       });
     }
     return active;

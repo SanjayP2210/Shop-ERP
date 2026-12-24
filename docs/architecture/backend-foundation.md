@@ -123,8 +123,8 @@ Rules for future services:
 
 | Suite | Covers |
 | --- | --- |
-| Unit (Jest, `src/**/*.spec.ts`) | Configuration, validation, log level, health, access guards, password rules, cookie and origin checks |
-| End-to-end (Jest and Supertest, `test/e2e/`) | The real application on real PostgreSQL, as a restricted login role: startup, shutdown, outage, responses, errors, CORS, authentication, authorization, tenant isolation |
+| Unit (Jest, `src/**/*.spec.ts`) | Configuration, validation, log level, health, access guards, permission catalogue, password rules, cookie, origin and CSRF checks |
+| End-to-end (Jest and Supertest, `test/e2e/`) | The real application on real PostgreSQL, as a restricted login role: startup, shutdown, outage, responses, errors, CORS, authentication, authorization, the permissions of each role, the permission seed, tenant isolation |
 | Database (Node.js runner, `test/*.test.ts`) | Schema rules from Task 1 |
 
 `createApplication` in `test/support/application.ts` starts the application for a test, optionally with test-only controllers.

@@ -2,8 +2,8 @@ import { type CanActivate, type ExecutionContext, ForbiddenException, Injectable
 import type { Request } from "express";
 
 /**
- * For endpoints that set or use the refresh cookie. Together with SameSite=Strict it stops other
- * sites from acting with a user's cookie. Clients that are not browsers send no Origin header.
+ * For sign-in, so that another site cannot sign a visitor in to an account of its choice. Clients
+ * that are not browsers send no Origin header. Endpoints that act on the cookie use CsrfGuard.
  */
 @Injectable()
 export class SameOriginGuard implements CanActivate {

@@ -16,16 +16,18 @@ model UserCredential {
 
 /// One sign-in on one device. Revoking it ends its access and refresh tokens at once.
 model Session {
-  id         String              @id @default(uuid(7)) @db.Uuid
-  userId     String              @map("user_id") @db.Uuid
-  user       User                @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  id            String              @id @default(uuid(7)) @db.Uuid
+  userId        String              @map("user_id") @db.Uuid
+  user          User                @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   /// The business selected in this session. The foreign key requires a membership of the user.
-  tenantId   String?             @map("tenant_id") @db.Uuid
-  membership BusinessMembership? @relation(fields: [tenantId, userId], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
-  /// Fixed at sign-in. Refreshing does not extend it.
-  expiresAt  DateTime            @map("expires_at") @db.Timestamptz(3)
-  revokedAt  DateTime?           @map("revoked_at") @db.Timestamptz(3)
-  createdAt  DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  tenantId      String?             @map("tenant_id") @db.Uuid
+  membership    BusinessMembership? @relation(fields: [tenantId, userId], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  /// The end of the session however much it is used. Fixed at sign-in.
+  expiresAt     DateTime            @map("expires_at") @db.Timestamptz(3)
+  /// The end of the session if it is not used. Every refresh moves it forward.
+  idleExpiresAt DateTime            @map("idle_expires_at") @db.Timestamptz(3)
+  revokedAt     DateTime?           @map("revoked_at") @db.Timestamptz(3)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
 
   refreshTokens RefreshToken[]
 

@@ -9,7 +9,7 @@ try {
 
 export default defineConfig({
   schema: "prisma/schema",
-  migrations: { path: "prisma/migrations" },
+  migrations: { path: "prisma/migrations", seed: "tsx prisma/seed.ts" },
   datasource: {
     // The schema owner. The application itself connects with the restricted DATABASE_URL.
     // Optional here because validate, format and generate need no database.

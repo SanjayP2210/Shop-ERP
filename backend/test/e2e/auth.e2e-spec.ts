@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "@jest/globals";
 import { JwtService } from "@nestjs/jwt";
 import type { NestExpressApplication } from "@nestjs/platform-express";
+import request from "supertest";
 import { type Account, Browser, PASSWORD, createAccount, joinBusiness, refreshCookie } from "../support/accounts.ts";
 import { ApplicationDatabase, LogRecorder, TEST_JWT_SECRET, createApplication } from "../support/application.ts";
 import { type Shop, createShop } from "../support/fixtures.ts";
@@ -65,7 +66,7 @@ describe("authentication", () => {
       });
       expect(response.headers["set-cookie"]).toEqual([
         expect.stringMatching(
-          /^shop_erp_refresh=[\w-]{43}; Path=\/api\/v1\/auth; Expires=[^;]+; HttpOnly; SameSite=Strict$/,
+          /^shop_erp_refresh=[\w-]{43}; Path=\/api\/v1\/auth; Expires=[^;]+; HttpOnly; SameSite=Lax$/,
         ),
       ]);
       expect(response.headers["cache-control"]).toBe("no-store");
@@ -184,11 +185,11 @@ describe("authentication", () => {
       expect(attempts.map((r) => r.status).sort()).toEqual([...Array<number>(60).fill(401), 429]);
     });
 
-    it("deletes the user's long expired sessions", async () => {
+    it.each(["expires_at", "idle_expires_at"])("deletes the user's sessions long past %s", async (limit) => {
       await browser.login(account.email);
-      await sql("UPDATE sessions SET expires_at = now() - interval '2 days' WHERE user_id = $1", [account.id]);
+      await sql(`UPDATE sessions SET ${limit} = now() - interval '2 days' WHERE user_id = $1`, [account.id]);
       await browser.login(account.email);
-      const { rows } = await sql("SELECT expires_at > now() AS open FROM sessions WHERE user_id = $1", [account.id]);
+      const { rows } = await sql(`SELECT ${limit} > now() AS open FROM sessions WHERE user_id = $1`, [account.id]);
       expect(rows).toEqual([{ open: true }]);
     });
   });
@@ -273,13 +274,6 @@ describe("authentication", () => {
       expect((await browser.refresh()).status).toBe(200);
     });
 
-    it("does not extend the session", async () => {
-      const expiry = () => sql("SELECT expires_at FROM sessions WHERE user_id = $1", [account.id]);
-      const before = (await expiry()).rows;
-      await browser.refresh();
-      expect((await expiry()).rows).toEqual(before);
-    });
-
     it("rejects a missing, malformed or unknown token and clears the cookie", async () => {
       for (const cookie of ["", "shop_erp_refresh=x", `shop_erp_refresh=${"A".repeat(43)}`]) {
         const response = await useToken(cookie);
@@ -289,15 +283,27 @@ describe("authentication", () => {
       }
     });
 
-    it("rejects the token of an expired session", async () => {
-      await sql("UPDATE sessions SET expires_at = now() WHERE user_id = $1", [account.id]);
-      expect((await browser.refresh()).status).toBe(401);
-      expect((await browser.get(ME)).status).toBe(401);
-    });
-
     it("rejects the token of a revoked session", async () => {
       await sql("UPDATE sessions SET revoked_at = now() WHERE user_id = $1", [account.id]);
       expect((await browser.refresh()).status).toBe(401);
+    });
+
+    it("gives no new token when the session is revoked meanwhile", async () => {
+      const other = await database.owner.pool.connect();
+      try {
+        await other.query("BEGIN");
+        await other.query("UPDATE sessions SET revoked_at = now() WHERE user_id = $1", [account.id]);
+        const refreshing = browser.refresh();
+        // The refresh has read the open session and now waits for the row.
+        const waiting = "SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'";
+        while ((await sql(waiting)).rowCount === 0) await new Promise((resolve) => setTimeout(resolve, 10));
+        await other.query("COMMIT");
+        const response = await refreshing;
+        expect(response.status).toBe(401);
+        expect(response.body.code).toBe("SESSION_ENDED");
+      } finally {
+        other.release();
+      }
     });
 
     it("gives simultaneous requests one new token and keeps the session", async () => {
@@ -335,10 +341,89 @@ describe("authentication", () => {
       expect((await browser.refresh()).status).toBe(401);
       expect(logger.lines.some((l) => l.includes("Refresh token reused") && l.includes(account.id))).toBe(true);
     });
+  });
 
-    it("refuses a browser on another site and keeps the session", async () => {
-      const response = await browser.http.post("/api/v1/auth/refresh").set("Origin", "https://evil.example.com");
-      expect(response.status).toBe(403);
+  describe("session lifetime", () => {
+    const set = (column: string, value: string) =>
+      sql(`UPDATE sessions SET ${column} = ${value} WHERE user_id = $1`, [account.id]);
+    /** Days until each limit. */
+    const limits = async () => {
+      const days = (column: string) => `round(extract(epoch FROM ${column} - now()) / 86400)::int`;
+      const { rows } = await sql(
+        `SELECT ${days("idle_expires_at")} AS idle, ${days("expires_at")} AS absolute FROM sessions WHERE user_id = $1`,
+        [account.id],
+      );
+      return rows[0];
+    };
+    const cookieDays = (response: request.Response) => {
+      const [cookie] = response.headers["set-cookie"] as unknown as string[];
+      return (Date.parse(/Expires=([^;]+)/.exec(cookie!)![1]!) - Date.now()) / 86_400_000;
+    };
+
+    it("is 7 days without use and 30 days in total", async () => {
+      const response = await browser.login(account.email);
+      expect(await limits()).toEqual({ idle: 7, absolute: 30 });
+      expect(cookieDays(response)).toBeCloseTo(7, 2);
+    });
+
+    it("restarts the 7 days with every refresh, but never the 30", async () => {
+      await browser.login(account.email);
+      await set("idle_expires_at", "now() + interval '1 day'");
+      await set("expires_at", "now() + interval '20 days'");
+      const response = await browser.refresh();
+      expect(response.status).toBe(200);
+      expect(await limits()).toEqual({ idle: 7, absolute: 20 });
+      expect(cookieDays(response)).toBeCloseTo(7, 2);
+    });
+
+    it("lets the cookie end with the session", async () => {
+      await browser.login(account.email);
+      await set("expires_at", "now() + interval '2 days'");
+      expect(cookieDays(await browser.refresh())).toBeCloseTo(2, 2);
+    });
+
+    it.each([
+      ["7 days without use", "idle_expires_at"],
+      ["30 days, even in constant use", "expires_at"],
+    ])("ends after %s, for both tokens", async (_what, column) => {
+      await browser.login(account.email);
+      await browser.refresh();
+      expect((await browser.get(ME)).status).toBe(200);
+
+      await set(column, "now()");
+      expect((await browser.get(ME)).status).toBe(401);
+      const response = await browser.refresh();
+      expect(response.status).toBe(401);
+      expect(response.body.code).toBe("SESSION_ENDED");
+      expect(response.headers["set-cookie"]).toEqual([expect.stringMatching(/^shop_erp_refresh=;.*1970/)]);
+    });
+  });
+
+  describe("cross-site requests", () => {
+    it.each(["refresh", "logout"])("cannot %s with the user's cookie", async (action) => {
+      const cookie = refreshCookie(await browser.login(account.email));
+      const forge = (headers: Record<string, string>) =>
+        request(app.getHttpServer()).post(`/api/v1/auth/${action}`).set("Cookie", cookie).set(headers);
+
+      const responses = {
+        // What a form or link can cause, if the browser sent the cookie and hid the origin.
+        form: await forge({ "Content-Type": "application/x-www-form-urlencoded" }),
+        sameOriginWithoutHeader: await forge({}),
+        otherSite: await forge({ Origin: "https://evil.example.com", "X-CSRF-Protection": "1" }),
+        hiddenOrigin: await forge({ Origin: "null", "X-CSRF-Protection": "1" }),
+      };
+      expect(Object.fromEntries(Object.entries(responses).map(([name, { body }]) => [name, body.code]))).toEqual({
+        form: "CSRF_HEADER_REQUIRED",
+        sameOriginWithoutHeader: "CSRF_HEADER_REQUIRED",
+        otherSite: "ORIGIN_NOT_ALLOWED",
+        hiddenOrigin: "ORIGIN_NOT_ALLOWED",
+      });
+      for (const response of Object.values(responses)) {
+        expect(response.status).toBe(403);
+        expect(response.headers).not.toHaveProperty("set-cookie");
+      }
+      // The session and its token are untouched.
+      expect((await browser.get(ME)).status).toBe(200);
       expect((await browser.refresh()).status).toBe(200);
     });
   });

@@ -39,7 +39,7 @@ NestJS application (modules)
 ├── CLAUDE.md
 ├── README.md
 ├── backend/
-│   ├── prisma/          # Database schema and migrations
+│   ├── prisma/          # Database schema, migrations and seed
 │   ├── src/             # NestJS application
 │   └── test/            # Database and end-to-end tests
 └── docs/

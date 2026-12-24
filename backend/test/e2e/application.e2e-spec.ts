@@ -192,5 +192,15 @@ describe("application", () => {
       const denied = await preflight("https://evil.example.com");
       expect(denied.headers).not.toHaveProperty("access-control-allow-origin");
     });
+
+    it("does not let even a listed origin send the header that cookie endpoints require", async () => {
+      const { headers } = await client()
+        .options("/api/v1/auth/refresh")
+        .set("Origin", "https://app.example.com")
+        .set("Access-Control-Request-Method", "POST")
+        .set("Access-Control-Request-Headers", "x-csrf-protection");
+      expect(headers["access-control-allow-headers"]).toMatch(/authorization/i);
+      expect(headers["access-control-allow-headers"]).not.toMatch(/csrf/i);
+    });
   });
 });
