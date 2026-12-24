@@ -7,7 +7,7 @@ import { DatabaseService } from "../../database/database.service.ts";
 import { AccessService, type Membership, type UserProfile } from "../access/index.ts";
 import { userByIdentifier } from "./identifier.ts";
 import { PasswordService, passwordError } from "./password.service.ts";
-import { type OpenSession, SessionService } from "./session.service.ts";
+import { type IssuedSession, type OpenSession, SessionService } from "./session.service.ts";
 
 /** Claims of an access token. They identify; permissions are read from the database. */
 interface AccessClaims {
@@ -75,7 +75,7 @@ export class AuthService {
     if (!issued) throw this.invalidCredentials(userId);
 
     this.logger.log(`Signed in: user ${userId}, session ${issued.session.id} [${requestContext().requestId}]`);
-    return this.signedIn(issued.session, issued.refreshToken, memberships);
+    return this.signedIn(issued, memberships);
   }
 
   async refresh(refreshToken: string | undefined): Promise<SignedIn> {
@@ -83,11 +83,7 @@ export class AuthService {
       throw new UnauthorizedException({ code: "SESSION_ENDED", message: "Your session has ended. Sign in again" });
     }
     const issued = await this.sessions.refresh(refreshToken);
-    return this.signedIn(
-      issued.session,
-      issued.refreshToken,
-      await this.access.listActiveMemberships(issued.session.userId),
-    );
+    return this.signedIn(issued, await this.access.listActiveMemberships(issued.session.userId));
   }
 
   async logout(refreshToken: string | undefined): Promise<void> {
@@ -160,8 +156,8 @@ export class AuthService {
     this.logger.log(`Password changed: user ${user.id} [${requestContext().requestId}]`);
   }
 
-  private async signedIn(session: OpenSession, refreshToken: string, memberships: Membership[]): Promise<SignedIn> {
-    return { grant: await this.grant(session, memberships), refreshToken, expiresAt: session.expiresAt };
+  private async signedIn({ session, ...token }: IssuedSession, memberships: Membership[]): Promise<SignedIn> {
+    return { grant: await this.grant(session, memberships), ...token };
   }
 
   private async grant(session: OpenSession, memberships: Membership[]): Promise<AccessGrant> {

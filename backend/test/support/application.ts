@@ -87,6 +87,7 @@ export async function createApplication(
     JWT_ACCESS_SECRET: TEST_JWT_SECRET,
     JWT_ACCESS_EXPIRES_IN: "15m",
     JWT_REFRESH_EXPIRES_IN: "7d",
+    SESSION_ABSOLUTE_EXPIRES_IN: "30d",
     PASSWORD_RESET_EXPIRES_IN: "30m",
     ...variables,
   });

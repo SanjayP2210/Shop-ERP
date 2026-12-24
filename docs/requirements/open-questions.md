@@ -12,7 +12,7 @@ When an item is decided, record it here with the date and approver, update the a
 | --- | --- | --- |
 | OQ-01 | Expenses, cash and bank accounts | Phase 3 |
 | OQ-02 | Dispatch | Phase 4 |
-| OQ-03 | Staff permissions | Phase 1 |
+| OQ-03 | Staff permissions | Decided |
 | OQ-04 | Transaction approval | Phase 3 |
 | OQ-05 | GST registration and tax treatment | Phase 2 |
 | OQ-06 | GST-inclusive or exclusive pricing | Phase 2 |
@@ -54,7 +54,9 @@ When an item is decided, record it here with the date and approver, update the a
 ### OQ-03 Staff permissions
 
 - **Why it matters:** controls fraud and error risk, and who sees cost and profit.
-- **Recommended default:** the [permission matrix](business-requirements.md#permission-matrix).
+- **Decided:** three roles, owner, admin and staff, with the [permission matrix](business-requirements.md#permission-matrix). Approved by the project maintainer on 2026-12-24 (Task 3), without waiting for the business owner.
+- **Still open, needed by Phase 4:** the decision lets staff create sales, but does not mention confirming them or editing a draft. They cannot do either until this is decided, so an admin must confirm every sale.
+- **Still open, needed with the settings module:** which settings are ownership-level.
 
 ### OQ-04 Transaction approval
 

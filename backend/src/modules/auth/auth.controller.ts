@@ -4,6 +4,7 @@ import { type AuthenticatedUser, requestContext } from "../../common/context/req
 import { ApiSuccess } from "../../common/types/api-response.ts";
 import { AuthenticatedOnly, Public } from "../access/index.ts";
 import { type AccessGrant, AuthService, type Profile, type SignedIn } from "./auth.service.ts";
+import { CsrfGuard } from "./csrf.guard.ts";
 import { CurrentUser } from "./current-user.decorator.ts";
 import { ChangePasswordDto } from "./dto/change-password.dto.ts";
 import { LoginDto } from "./dto/login.dto.ts";
@@ -33,7 +34,7 @@ export class AuthController {
   }
 
   @Public()
-  @UseGuards(SameOriginGuard, RateLimitGuard)
+  @UseGuards(CsrfGuard, RateLimitGuard)
   @Post("refresh")
   @HttpCode(200)
   @Header("Cache-Control", "no-store")
@@ -52,7 +53,7 @@ export class AuthController {
 
   /** Works without an access token, which may have expired. Repeating it is harmless. */
   @Public()
-  @UseGuards(SameOriginGuard, RateLimitGuard)
+  @UseGuards(CsrfGuard, RateLimitGuard)
   @Post("logout")
   @HttpCode(200)
   async logout(@Req() request: Request, @Res({ passthrough: true }) response: Response): Promise<ApiSuccess<null>> {

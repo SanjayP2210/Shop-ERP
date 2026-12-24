@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import type { ExecutionContext } from "@nestjs/common";
 import type { Request, Response } from "express";
 import type { Environment } from "../../config/environment.ts";
+import { CsrfGuard } from "./csrf.guard.ts";
 import { clientNetwork } from "./rate-limit.guard.ts";
 import { RefreshCookie } from "./refresh-cookie.ts";
 import { SameOriginGuard } from "./same-origin.guard.ts";
@@ -20,7 +21,7 @@ describe("RefreshCookie", () => {
       expect(cookie).toHaveBeenLastCalledWith("shop_erp_refresh", token, {
         httpOnly: true,
         secure: environment === "production",
-        sameSite: "strict",
+        sameSite: "lax",
         path: "/api/v1/auth",
         expires,
       });
@@ -57,11 +58,30 @@ describe("tokens", () => {
   });
 });
 
+const contextWith = (headers: Record<string, string | undefined>) =>
+  ({
+    switchToHttp: () => ({ getRequest: () => ({ headers, host: "erp.example.com" }) }),
+  }) as unknown as ExecutionContext;
+
+describe("CsrfGuard", () => {
+  const check = (headers: Record<string, string | undefined>) => new CsrfGuard().canActivate(contextWith(headers));
+  const header = { "x-csrf-protection": "1" };
+
+  it("needs the header, from browsers and other clients", () => {
+    expect(check(header)).toBe(true);
+    expect(check({ ...header, origin: "https://erp.example.com" })).toBe(true);
+    for (const headers of [{}, { origin: "https://erp.example.com" }, { "x-csrf-protection": "" }]) {
+      expect(() => check(headers)).toThrow("The X-CSRF-Protection header is required");
+    }
+  });
+
+  it.each(["https://evil.example.com", "null"])("rejects %s even with the header", (origin) => {
+    expect(() => check({ ...header, origin })).toThrow("Requests from this origin are not allowed");
+  });
+});
+
 describe("SameOriginGuard", () => {
-  const check = (origin?: string) =>
-    new SameOriginGuard().canActivate({
-      switchToHttp: () => ({ getRequest: () => ({ headers: { origin }, host: "erp.example.com" }) }),
-    } as unknown as ExecutionContext);
+  const check = (origin?: string) => new SameOriginGuard().canActivate(contextWith({ origin }));
 
   it("allows the application's own origin and clients that send none", () => {
     expect(check("https://erp.example.com")).toBe(true);

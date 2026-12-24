@@ -29,6 +29,7 @@ describe("parseEnvironment", () => {
       TRUST_PROXY_HOPS: 0,
       JWT_ACCESS_EXPIRES_IN: 900,
       JWT_REFRESH_EXPIRES_IN: 604_800,
+      SESSION_ABSOLUTE_EXPIRES_IN: 2_592_000,
       PASSWORD_RESET_EXPIRES_IN: 1_800,
       LOG_LEVEL: "log",
     });
@@ -74,6 +75,7 @@ describe("parseEnvironment", () => {
     ["JWT_ACCESS_EXPIRES_IN", "0m"],
     ["JWT_ACCESS_EXPIRES_IN", "2h"],
     ["JWT_REFRESH_EXPIRES_IN", "31d"],
+    ["SESSION_ABSOLUTE_EXPIRES_IN", "31d"],
     ["PASSWORD_RESET_EXPIRES_IN", "soon"],
     ["TRUST_PROXY_HOPS", "all"],
     ["CORS_ORIGIN", "*"],

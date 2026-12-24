@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["prisma.config.ts", "src", "test"]
+  "include": ["prisma.config.ts", "prisma/seed.ts", "src", "test"]
 }

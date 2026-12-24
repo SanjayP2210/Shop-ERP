@@ -45,7 +45,7 @@ Dependency direction: `app` → `features` → `components` and `lib`. Shared co
 
 ## API service layer
 
-- One API client in `lib/` wraps `fetch`: base path `/api/v1`, access token, `Idempotency-Key`, error normalization and a single refresh-and-retry on `401`.
+- One API client in `lib/` wraps `fetch`: base path `/api/v1`, access token, `X-CSRF-Protection`, `Idempotency-Key`, error normalization and a single refresh-and-retry on `401`.
 - Feature `api/` folders are the only callers of the client. Components never call `fetch`.
 - Responses are validated with Zod at this boundary.
 - Money and quantities stay as decimal strings. They are never converted with `Number()` or `parseFloat()`.

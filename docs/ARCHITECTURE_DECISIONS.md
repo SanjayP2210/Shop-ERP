@@ -24,8 +24,11 @@ Technical decisions below are confirmed. Business requirements are **not** yet a
 | AD-16 | Argon2id password hashing with `@node-rs/argon2` | Prebuilt binaries for Windows, Linux and macOS. |
 | AD-17 | A user may belong to several businesses and selects one per session | The access token names the business. Membership and permissions are read from the database on every request. |
 | AD-18 | Business modules reach the database only through `TenantDatabase` | The tenant comes from the request context. The unrestricted client is limited to identity modules. |
+| AD-19 | Sessions end after 7 days without use and 30 days after sign-in | Enforced by the server. Refreshing counts as use. Replaces the fixed 7 days. |
+| AD-20 | Permission catalogue in code, written to the database by an idempotent seed | The seed never changes what a business customized. Ownership permissions work only for the owner. |
+| AD-21 | Refresh cookie with `SameSite=Lax`; cookie endpoints also require `X-CSRF-Protection` and check `Origin` | Clients send one constant header. Works only on the same origin. |
 
-AD-10 to AD-12 were approved by the project maintainer on 2026-12-24 (Task 1). AD-13 and AD-14 follow the maintainer's Task 2 brief of the same date; the error body also carries the `code` and request ID required by the [error handling rules](DEVELOPMENT_RULES.md#error-handling). AD-15 to AD-18 follow the maintainer's Task 3 brief of the same date. The brief does not say how the refresh token travels; the cookie comes from the [security architecture](architecture/security-architecture.md#authentication-and-sessions). Details are in [Authentication](architecture/authentication.md).
+AD-10 to AD-12 were approved by the project maintainer on 2026-12-24 (Task 1). AD-13 and AD-14 follow the maintainer's Task 2 brief of the same date; the error body also carries the `code` and request ID required by the [error handling rules](DEVELOPMENT_RULES.md#error-handling). AD-15 to AD-18 follow the maintainer's Task 3 brief of the same date. The brief does not say how the refresh token travels; the cookie comes from the [security architecture](architecture/security-architecture.md#authentication-and-sessions), and was approved with AD-19 to AD-21 by the maintainer on 2026-12-24. Details are in [Authentication](architecture/authentication.md).
 
 GitHub Actions is the chosen CI/CD tool.
 
@@ -52,7 +55,7 @@ Design documents start at [system architecture](architecture/system-architecture
 These are open questions for the business owner, not agreed requirements. Recommended defaults are in [Open questions](requirements/open-questions.md), which also lists [architecture gaps](requirements/open-questions.md#architecture-gaps) to resolve.
 
 - Full scope and priority of features for the first release.
-- User roles and permissions, including what the owner and staff may each do.
+- Whether staff may confirm sales ([OQ-03](requirements/open-questions.md#oq-03-staff-permissions)). The other permissions are decided.
 - Tax and GST handling, invoice format and numbering.
 - Product details, units of measure and which products need batch or expiry tracking.
 - Purchase, sales, return and cancellation workflows.

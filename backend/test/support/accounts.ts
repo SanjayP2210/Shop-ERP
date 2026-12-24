@@ -73,7 +73,10 @@ export class Browser {
 
   constructor(app: NestExpressApplication) {
     const n = ++counter;
-    this.http = request.agent(app.getHttpServer()).set("X-Forwarded-For", `10.${n >> 16}.${(n >> 8) & 255}.${n & 255}`);
+    this.http = request
+      .agent(app.getHttpServer())
+      .set("X-Forwarded-For", `10.${n >> 16}.${(n >> 8) & 255}.${n & 255}`)
+      .set("X-CSRF-Protection", "1");
   }
 
   async login(identifier: string, password = PASSWORD): Promise<request.Response> {
