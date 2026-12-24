@@ -55,7 +55,7 @@ Design documents start at [system architecture](architecture/system-architecture
 These are open questions for the business owner, not agreed requirements. Recommended defaults are in [Open questions](requirements/open-questions.md), which also lists [architecture gaps](requirements/open-questions.md#architecture-gaps) to resolve.
 
 - Full scope and priority of features for the first release.
-- Whether staff may confirm sales ([OQ-03](requirements/open-questions.md#oq-03-staff-permissions)). The other permissions are decided.
+- Which discounts are exceptional and need an owner or admin ([OQ-29](requirements/open-questions.md#oq-29-exceptional-discounts)).
 - Tax and GST handling, invoice format and numbering.
 - Product details, units of measure and which products need batch or expiry tracking.
 - Purchase, sales, return and cancellation workflows.

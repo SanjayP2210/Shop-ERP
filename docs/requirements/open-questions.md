@@ -38,6 +38,7 @@ When an item is decided, record it here with the date and approver, update the a
 | OQ-26 | Existing data and opening balances | Phase 2 |
 | OQ-27 | Regulatory requirements | Phase 2 |
 | OQ-28 | Service targets | Phase 7 |
+| OQ-29 | Exceptional discounts | Phase 4 |
 
 ## Business questions
 
@@ -55,13 +56,13 @@ When an item is decided, record it here with the date and approver, update the a
 
 - **Why it matters:** controls fraud and error risk, and who sees cost and profit.
 - **Decided:** three roles, owner, admin and staff, with the [permission matrix](business-requirements.md#permission-matrix). Approved by the project maintainer on 2026-12-24 (Task 3), without waiting for the business owner.
-- **Still open, needed by Phase 4:** the decision lets staff create sales, but does not mention confirming them or editing a draft. They cannot do either until this is decided, so an admin must confirm every sale.
+- **Decided:** staff edit draft sales and confirm sales without approval by an admin. They cannot change or cancel a confirmed sale, or authorize an [exceptional discount](#oq-29-exceptional-discounts). Approved by the project maintainer on 2026-12-24 (Task 3). The rules for the sales module are in [Sales management](module-requirements.md#sales-management).
 - **Still open, needed with the settings module:** which settings are ownership-level.
 
 ### OQ-04 Transaction approval
 
 - **Why it matters:** a second-person approval adds control but slows billing.
-- **Recommended default:** no separate approval step. Confirmation by a permitted user is the approval.
+- **Recommended default:** no separate approval step. Confirmation by a permitted user is the approval. Already decided for sales ([OQ-03](#oq-03-staff-permissions)).
 
 ### OQ-05 GST registration and tax treatment
 
@@ -184,6 +185,13 @@ When an item is decided, record it here with the date and approver, update the a
 
 - **Why it matters:** sets hosting cost and test criteria.
 - **Recommended default:** the figures in [Non-functional requirements](business-requirements.md#non-functional-requirements).
+
+### OQ-29 Exceptional discounts
+
+- **Why it matters:** staff confirm sales on their own, so the limit on discounts is the main control on what they give away.
+- **Decided:** an exceptional discount needs an owner or admin, through the permission `sales:authorize-discount`. Approved by the project maintainer on 2026-12-24 (Task 3).
+- **Still open:** from which discount on it is exceptional; whether a unit price below the product's selling price counts as a discount; and whether the owner or admin approves staff's draft or confirms the sale themselves.
+- **Recommended default:** one percentage limit per business in its settings, measured on the whole invoice against the selling prices, so that a lowered unit price counts. Above it, only a user with the permission can confirm the sale.
 
 ## Architecture gaps
 

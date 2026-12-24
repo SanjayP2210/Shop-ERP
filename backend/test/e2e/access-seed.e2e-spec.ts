@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "@jest/globals";
+import pg from "pg";
 import { DEFAULT_ROLES, PERMISSIONS, type RoleCode } from "../../src/modules/access/permission-catalogue.ts";
 import { TestDatabase, databaseUrl, withServer } from "../support/database.ts";
 import { type Shop, createShop } from "../support/fixtures.ts";
@@ -123,7 +125,7 @@ describe("access seed", () => {
   it("keeps what one business changed for its admins and staff, and does not apply it to others", async () => {
     await seed();
     await revoke(a, "STAFF", "sales:create");
-    await grant(a, "STAFF", "sales:confirm");
+    await grant(a, "STAFF", "sales:cancel");
     await revoke(a, "BUSINESS_ADMIN", "payments:reverse");
     await sql("UPDATE roles SET name = 'Counter', status = 'INACTIVE' WHERE tenant_id = $1 AND code = 'STAFF'", [
       a.tenantId,
@@ -133,7 +135,7 @@ describe("access seed", () => {
     await seed();
     expect(await snapshot()).toEqual(before);
     const changed = await roles(a);
-    expect(changed.STAFF).toContain("sales:confirm");
+    expect(changed.STAFF).toContain("sales:cancel");
     expect(changed.STAFF).not.toContain("sales:create");
     expect(changed.BUSINESS_ADMIN).not.toContain("payments:reverse");
     expect(await roles(b)).toEqual(DEFAULTS);
@@ -168,5 +170,89 @@ describe("access seed", () => {
     const later = await createShop(db);
     expect(await seed()).toMatchObject({ permissionsCreated: 0, rolesCreated: 3 });
     expect(await roles(later)).toEqual(DEFAULTS);
+  });
+
+  describe("migration that lets existing staff confirm sales", () => {
+    const APPROVED = ["sales:update", "sales:confirm"];
+    /** Runs the migration as the owner of the schema, as a deployment does. */
+    const migrate = async () => {
+      const file = "prisma/migrations/20261224000400_staff_sales_confirmation/migration.sql";
+      const client = new pg.Client({ connectionString: url });
+      await client.connect();
+      try {
+        await client.query(await readFile(file, "utf8"));
+      } finally {
+        await client.end();
+      }
+    };
+
+    /** Both shops as the previous release left them: seeded, before staff had these permissions. */
+    beforeEach(async () => {
+      await seed();
+      for (const shop of [a, b]) for (const code of APPROVED) await revoke(shop, "STAFF", code);
+      await sql(
+        "DELETE FROM role_permissions rp USING permissions p WHERE p.id = rp.permission_id AND p.code = 'sales:authorize-discount'",
+      );
+      await sql("DELETE FROM permissions WHERE code = 'sales:authorize-discount'");
+    });
+
+    it("is needed, because the seed leaves existing roles alone", async () => {
+      await seed();
+      expect((await roles(a)).STAFF).toEqual(DEFAULTS.STAFF.filter((code) => !APPROVED.includes(code)));
+    });
+
+    it("brings every business to the new defaults, together with the seed", async () => {
+      await migrate();
+      expect(await seed()).toMatchObject({ permissionsCreated: 1, rolesCreated: 0 });
+      expect(await roles(a)).toEqual(DEFAULTS);
+      expect(await roles(b)).toEqual(DEFAULTS);
+    });
+
+    it("only adds the two permissions, and only to staff", async () => {
+      await revoke(a, "STAFF", "customers:create");
+      await grant(a, "STAFF", "purchases:create");
+      await grant(a, "STAFF", "sales:confirm");
+      await revoke(a, "BUSINESS_ADMIN", "sales:confirm");
+      await grant(a, "owner", "sales:view");
+      const [before, rows] = [await roles(a), await snapshot()];
+
+      await migrate();
+      expect(await roles(a)).toEqual({ ...before, STAFF: [...before.STAFF!, "sales:update"].sort() });
+      const after = await snapshot();
+      expect(after).toMatchObject({ permissions: rows.permissions, roles: rows.roles });
+      expect(after.assigned).toEqual(expect.arrayContaining(rows.assigned));
+      expect(after.assigned).toHaveLength(rows.assigned.length + 3); // One in shop a, two in shop b.
+    });
+
+    it("changes nothing when it is repeated", async () => {
+      await migrate();
+      const before = await snapshot();
+      await migrate();
+      expect(await snapshot()).toEqual(before);
+    });
+
+    it("lets a business take the permission away again", async () => {
+      await migrate();
+      await revoke(a, "STAFF", "sales:confirm");
+      await seed();
+      expect((await roles(a)).STAFF).not.toContain("sales:confirm");
+      expect((await roles(b)).STAFF).toContain("sales:confirm");
+    });
+
+    it("leaves a role without permissions to the seed, which gives it all defaults", async () => {
+      await sql("DELETE FROM role_permissions WHERE tenant_id = $1", [a.tenantId]);
+      await migrate();
+      expect(await roles(a)).toEqual({ BUSINESS_OWNER: [], BUSINESS_ADMIN: [], STAFF: [], owner: [] });
+      await seed();
+      expect(await roles(a)).toEqual(DEFAULTS);
+    });
+
+    it("does nothing in a new installation, where the seed has not run", async () => {
+      await sql("TRUNCATE permissions, role_permissions");
+      await migrate();
+      expect((await snapshot()).assigned).toEqual([]);
+      await seed();
+      expect(await roles(a)).toEqual(DEFAULTS);
+    });
   });
 });

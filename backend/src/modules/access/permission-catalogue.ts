@@ -3,7 +3,7 @@
  * matrix is in docs/requirements/business-requirements.md.
  *
  * A module that needs another permission adds it here and to the default roles below. `npm run
- * db:seed` then creates it. There is deliberately none to delete a confirmed financial record.
+ * db:seed` then creates it. There is deliberately none to edit or delete a confirmed financial record.
  */
 export const PERMISSIONS = {
   "ownership:transfer": "Transfer the ownership of the business",
@@ -66,6 +66,7 @@ export const PERMISSIONS = {
   "sales:delete-draft": "Delete draft sales",
   "sales:confirm": "Confirm sales",
   "sales:cancel": "Cancel confirmed sales",
+  "sales:authorize-discount": "Authorize an exceptional discount on a sale",
   "sales-returns:view": "View sales returns",
   "sales-returns:create": "Create draft sales returns",
   "sales-returns:update": "Edit draft sales returns",
@@ -120,6 +121,8 @@ export const DEFAULT_ROLES: Record<RoleCode, { name: string; permissions: readon
       "inventory:view",
       "sales:view",
       "sales:create",
+      "sales:update",
+      "sales:confirm",
       "customer-receipts:create",
       "customer-ledgers:view",
       "supplier-ledgers:view",

@@ -135,7 +135,7 @@ flowchart TD
 | --- | --- |
 | Starting condition | Active customer; products in stock |
 | User action | Create invoice, add lines, apply price and discount, enter receipts equalling the total (one or more methods); confirm |
-| Validation | Active customer and products; quantity above zero and available; batch not expired; price within MRP; discount within limits; receipts equal total |
+| Validation | Active customer and products; quantity above zero and available; batch not expired; price within MRP; discount not exceptional, or authorized by an owner or admin ([OQ-29](open-questions.md#oq-29-exceptional-discounts)); receipts equal total |
 | State changes | Invoice numbered and confirmed, status Paid; cost recorded per line; receipts and allocations created |
 | Stock impact | Decrease per line and batch |
 | Ledger impact | Customer debit (total) and credit (receipts); net balance unchanged |

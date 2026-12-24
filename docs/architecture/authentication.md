@@ -127,7 +127,7 @@ The initial role codes are `BUSINESS_OWNER`, `BUSINESS_ADMIN` and `STAFF`. Each 
 Two consequences:
 
 - To take everything away from a role, deactivate it. If it is only emptied, the next seed fills it again.
-- Changing the defaults of an *existing* permission affects only roles created later. Existing roles need a migration.
+- Changing the defaults of an *existing* permission affects only roles created later. Existing roles need a migration that adds the missing rows, as `staff_sales_confirmation` does for `sales:update` and `sales:confirm`. It must skip roles without any permission, because the seed fills only empty ones.
 
 To add a permission, add it to the catalogue and to the staff defaults if staff should have it. Owner and admin get it automatically, so also add it to `OWNERSHIP_PERMISSIONS` if it is reserved for the owner.
 

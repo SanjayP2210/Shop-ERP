@@ -102,7 +102,7 @@ The three roles and their permissions are Decided ([OQ-03](open-questions.md#oq-
 | --- | --- |
 | Owner (`BUSINESS_OWNER`) | Everything, including ownership of the business |
 | Admin (`BUSINESS_ADMIN`) | Runs the business: settings, users, prices and master data, purchases, supplier payments, corrections (cancellations, reversals, stock adjustments), reports including cost and profit |
-| Staff (`STAFF`) | Daily operation: customers, sales entry, customer receipts, and looking up products, stock, purchases and ledgers |
+| Staff (`STAFF`) | Daily operation: customers, sales from draft to confirmed invoice, customer receipts, and looking up products, stock, purchases and ledgers |
 
 ### Permission matrix
 
@@ -121,8 +121,9 @@ These are the defaults of a new business. The permission code of each capability
 | Create and edit suppliers, products, categories | Yes | Yes | No |
 | Edit product prices and tax rate | Yes | Yes | No |
 | **Deactivate** master data | Yes | Yes | No |
-| **Sales:** create | Yes | Yes | Yes |
-| Edit or delete draft sales, confirm sales | Yes | Yes | No |
+| **Sales:** create, edit drafts, confirm | Yes | Yes | Yes |
+| Delete draft sales | Yes | Yes | No |
+| Authorize an exceptional discount on a sale ([OQ-29](open-questions.md#oq-29-exceptional-discounts)) | Yes | Yes | No |
 | **Purchases and returns:** create, edit, delete drafts, confirm | Yes | Yes | No |
 | **Correct:** cancel or reverse confirmed records | Yes | Yes | No |
 | Post stock adjustments and opening values | Yes | Yes | No |

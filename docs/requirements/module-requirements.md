@@ -190,6 +190,14 @@ Effect timing:
 
 Stock leaves at invoice confirmation (Proposed, [OQ-02](open-questions.md#oq-02-dispatch)).
 
+Who may do what (Decided, [OQ-03](open-questions.md#oq-03-staff-permissions)):
+
+- Staff create and edit drafts, and confirm them without approval by an admin.
+- Confirmation checks stock, and saves the stock movements, balances and customer ledger entry in the same transaction as the invoice, or saves nothing.
+- Every confirmation records the signed-in user, taken from the session and never from the request.
+- Nobody edits or deletes a confirmed sale. Only an owner or admin cancels it.
+- An exceptional discount needs an owner or admin. What counts as exceptional is Pending ([OQ-29](open-questions.md#oq-29-exceptional-discounts)).
+
 | Scenario | At confirmation | Payment status |
 | --- | --- | --- |
 | Cash sale | Receipt equal to total | Paid |
