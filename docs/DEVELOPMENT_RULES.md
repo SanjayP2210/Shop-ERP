@@ -20,7 +20,7 @@ Detailed standards that support the mandatory rules in [CLAUDE.md](../CLAUDE.md)
 
 - `main` is the integration branch and changes only through pull requests.
 - Name branches `<prefix>/<short-kebab-description>`, for example `docs/project-governance`.
-- One branch per task. Do not reuse a branch for another task.
+- Do not reuse a branch for another task.
 - Before branching, confirm the working tree is clean and fetch the remote.
 
 ## Commit messages
@@ -37,8 +37,6 @@ Use [Conventional Commits](https://www.conventionalcommits.org/): `<type>: <impe
 - Describe what changed, why, and how it was verified.
 - Link the task ID from [PROJECT_STATUS.md](PROJECT_STATUS.md).
 - All available checks must pass before merge.
-- Merging requires explicit approval.
-
 ## Testing standards
 
 - Unit tests cover business logic in services.
@@ -72,11 +70,11 @@ Use [Conventional Commits](https://www.conventionalcommits.org/): `<type>: <impe
 - Never edit a migration that has been applied to a shared environment; add a new one.
 - Review the generated SQL, especially for dropped columns or tables.
 - Plan and back up before any destructive production change.
-- Tenant-owned tables carry the tenant key, with indexes and unique constraints scoped to it.
+- If the chosen tenant isolation model shares tables, tenant-owned tables carry the tenant key, with indexes and unique constraints scoped to it.
 
 ## Security standards
 
-- Derive the tenant from the authenticated session on the server.
+- Derive the tenant on the server from the authenticated identity.
 - Deny access by default and apply least privilege.
 - Store passwords only as salted hashes from a suitable password-hashing algorithm.
 - Keep secrets out of the repository. Commit only example environment files with no real values.
