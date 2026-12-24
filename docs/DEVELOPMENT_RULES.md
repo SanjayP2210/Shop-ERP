@@ -37,6 +37,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/): `<type>: <impe
 - Describe what changed, why, and how it was verified.
 - Link the task ID from [PROJECT_STATUS.md](PROJECT_STATUS.md).
 - All available checks must pass before merge.
+
 ## Testing standards
 
 - Unit tests cover business logic in services.
