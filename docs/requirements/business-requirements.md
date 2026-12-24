@@ -1,0 +1,171 @@
+# Business Requirements
+
+Entry point for the Shop ERP business requirements and workflow specification (Task 0.3). No application code exists yet.
+
+**Approval:** this specification is awaiting review by the business owner (Vipul). Nothing labelled Proposed or Pending is an agreed requirement.
+
+## Documents
+
+| Document | Covers |
+| --- | --- |
+| This document | Business overview, roles and permissions, non-functional requirements, scope |
+| [Module requirements](module-requirements.md) | Each business module |
+| [Workflows](workflows.md) | End-to-end workflows with validations, effects and failures |
+| [Business rules](business-rules.md) | Calculations, validations and consistency rules (`BR-nn`) |
+| [Open questions](open-questions.md) | Decisions awaiting confirmation (`OQ-nn`) and architecture gaps (`AG-nn`) |
+
+## Status labels
+
+| Label | Meaning |
+| --- | --- |
+| **Required** | Stated in the Task 0.3 brief or [CLAUDE.md](../../CLAUDE.md). |
+| **Proposed** | Recommended default, awaiting business confirmation. Unlabelled design detail is Proposed. |
+| **Pending** | Depends on an [open question](open-questions.md). Do not implement on an assumption. |
+
+A recommended default is not permission to build. Confirm the related `OQ-nn` before implementing the affected part.
+
+## Business overview
+
+### Introduction
+
+Shop ERP is a shop management system. The first business to use it, VD Surgical, trades surgical products: it buys from suppliers and manufacturers and sells to individuals, hospitals, clinics, doctors and other businesses.
+
+The business name is data held in company settings. It never appears in application code.
+
+### Objectives
+
+| Objective | Why it matters |
+| --- | --- |
+| One record of products, parties and transactions | Removes repeated entry and conflicting figures |
+| Stock that matches the shelves | Avoids selling what is not available and running out unnoticed |
+| Known amounts to collect and to pay | Supports collection follow-up and supplier settlement |
+| Correct, reproducible invoices | Tax and totals must be defensible later |
+| Traceable history | Every change to money or stock can be explained |
+| Useful reports without manual compilation | Supports purchasing and pricing decisions |
+
+### Current business challenges
+
+These are assumptions typical of a shop without an integrated system. They have **not** been confirmed with VD Surgical ([OQ-26](open-questions.md#oq-26-existing-data-and-opening-balances)).
+
+- Stock, sales and purchases are recorded separately, so stock figures drift.
+- Outstanding balances need manual calculation.
+- Expiring or low stock is noticed late.
+- Past transactions are hard to trace or verify.
+- Profit is difficult to separate from sales turnover.
+
+### Proposed solution
+
+A web application in which a confirmed business document (purchase, sale, return, payment, adjustment) updates stock, ledgers and audit history together. Technical design is in [System architecture](../architecture/system-architecture.md).
+
+### Business scope
+
+| Area | Needed for |
+| --- | --- |
+| Suppliers and manufacturers | Knowing who goods come from and what is owed |
+| Products and categories | A single price, tax and stock identity for each item |
+| Purchases and purchase returns | Recording goods received and the resulting liability |
+| Inventory | Knowing what is available and why it changed |
+| Customers | Knowing who buys and what they owe |
+| Sales and sales returns | Invoicing, and reducing stock and recording receivables |
+| Payments | Recording money in and out and settling invoices |
+| Customer and supplier ledgers | An explainable balance for every party |
+| Reports and dashboard | Acting on the recorded data |
+
+### Initial implementation scope
+
+One business, one stock location, INR, used by the owner and staff in a web browser, covering the areas above. Delivery order follows the [roadmap](../PROJECT_STATUS.md#roadmap).
+
+Cash and bank accounts and expenses appear in the [backend module map](../architecture/backend-architecture.md#module-boundaries), and dispatch appears in the roadmap, but the Task 0.3 brief specifies none of them. Their first-release scope is Pending ([OQ-01](open-questions.md#oq-01-expenses-cash-and-bank-accounts), [OQ-02](open-questions.md#oq-02-dispatch)).
+
+### Future SaaS vision
+
+Other independent businesses will later use the same application with complete data isolation (AD-09). The first release therefore keeps every record owned by a business and keeps business-specific values (name, tax details, numbering, payment methods) in settings. Self-service onboarding, subscriptions and billing are not part of the first release. See [Multi-tenancy](../architecture/multi-tenancy-architecture.md).
+
+### Assumptions
+
+- The business operates in India and records GST. Registration type is Pending ([OQ-05](open-questions.md#oq-05-gst-registration-and-tax-treatment)).
+- Users work online with a reliable connection ([OQ-25](open-questions.md#oq-25-printing-hardware-language-and-offline-use)).
+- A small number of users work at the same time.
+- GST returns are prepared outside the system, using its reports.
+
+### Constraints
+
+- Technology and architecture follow the [confirmed decisions](../ARCHITECTURE_DECISIONS.md).
+- No floating-point money, no deletion of confirmed financial records, no unexplained stock changes, no overselling (Required).
+- Applicable tax and trade rules take priority over preferences here and must be confirmed with the business's accountant.
+
+## User roles and responsibilities
+
+The two initial roles are Required. The permissions assigned to them are Proposed ([OQ-03](open-questions.md#oq-03-staff-permissions)).
+
+| Role | Responsibilities |
+| --- | --- |
+| Business Owner / Admin | Business settings, users, prices and master data, supplier payments, corrections (cancellations, reversals, stock adjustments), reports including cost and profit |
+| Staff | Daily operation: customers, products, purchase entry, billing, customer receipts, stock enquiries |
+
+### Permission matrix
+
+| Capability | Owner | Staff |
+| --- | --- | --- |
+| **View** master data, stock, sales, purchases, customer ledgers | Yes | Yes |
+| View supplier ledgers and payables | Yes | No |
+| View stock cost, stock value and margin | Yes | No |
+| **Create** customers, suppliers, products | Yes | Yes |
+| Create sales, purchase and return drafts | Yes | Yes |
+| **Edit** master data (excluding prices and opening values) | Yes | Yes |
+| Edit product prices and tax rate | Yes | No |
+| Edit drafts | Yes | Own and others' |
+| **Delete** drafts | Yes | Own only |
+| **Deactivate** master data | Yes | No |
+| **Approve** (confirm) sales | Yes | Yes |
+| Approve purchases and returns | Yes | No |
+| Cancel or reverse confirmed records | Yes | No |
+| Post stock adjustments and opening values | Yes | No |
+| **Payments:** record customer receipts | Yes | Yes |
+| Record supplier payments and refunds | Yes | No |
+| Reverse or reallocate payments | Yes | No |
+| **Reports:** sales, stock quantities, customer outstanding | Yes | Yes |
+| Reports: purchase, supplier outstanding, payment, profit | Yes | No |
+| **Settings:** business profile, numbering, payment methods | Yes | No |
+| Manage users and roles, view audit log | Yes | No |
+
+No role may edit or delete a confirmed financial transaction, a stock movement, a ledger entry or an audit record (Required).
+
+### Extensibility
+
+Each capability maps to `resource:action` permissions, and roles are sets of permissions, as described in [Security](../architecture/security-architecture.md#authorization-and-rbac). New roles (for example accountant or storekeeper) are added by defining a permission set, without code that checks role names. A user-facing role editor is not in the first release.
+
+## Non-functional requirements
+
+Numeric targets are Proposed ([OQ-28](open-questions.md#oq-28-service-targets)).
+
+| Area | Expectation | Design reference |
+| --- | --- | --- |
+| Security | OWASP practices; secrets protected; input treated as untrusted | [Security](../architecture/security-architecture.md) |
+| Authentication and authorization | Named user accounts, no shared sign-in; the backend enforces every permission | [Security](../architecture/security-architecture.md#authentication-and-sessions) |
+| Data isolation | No business can read or change another's data | [Multi-tenancy](../architecture/multi-tenancy-architecture.md) |
+| Auditability | Who did what and when for every confirmation, cancellation, reversal, adjustment, price and permission change | [Audit data](../architecture/database-architecture.md#audit-data) |
+| Performance | With 10,000 products, 100,000 invoices and 10 concurrent users: search and lists within 2 s, confirmation within 3 s, standard reports within 10 s | |
+| Data validation | Every rule enforced on the server; the browser checks only for convenience | [Business rules](business-rules.md) |
+| Reliability | A failed operation leaves no partial data; retrying never duplicates it | [Transactions](../architecture/transaction-architecture.md) |
+| Backup and recovery | At least daily encrypted backups held off the server; lose at most 24 hours of data; restore within one business day; restores tested | Hosting is [Pending](../ARCHITECTURE_DECISIONS.md#pending-technical-decisions) |
+| Scalability | More businesses and volume without redesign; no speculative infrastructure | [Deployment](../architecture/system-architecture.md#deployment) |
+| Maintainability | Modular boundaries, tests for money and stock, documentation kept current | [Development rules](../DEVELOPMENT_RULES.md) |
+
+## Out of scope
+
+Not part of the first release. Adding any of these needs explicit approval.
+
+| Feature | Note |
+| --- | --- |
+| Multiple warehouses or branches | One stock location |
+| Advanced accounting | No chart of accounts, journals, trial balance or balance sheet; party ledgers only |
+| Payroll and HR | |
+| Manufacturing | |
+| E-commerce | |
+| Mobile applications | The web application is used in a browser |
+| Third-party integrations | Includes payment gateways, messaging and bank feeds |
+| Automated GST filing, e-invoicing, e-way bills | If legally required for the business, scope must be revisited ([OQ-27](open-questions.md#oq-27-regulatory-requirements)) |
+| Purchase orders, quotations, delivery challans | Pending ([OQ-24](open-questions.md#oq-24-orders-quotations-and-challans)) |
+| Multiple currencies, price lists, loyalty schemes, serial-number tracking | |
+| SaaS subscription billing and self-service onboarding | |

@@ -19,5 +19,6 @@ Task IDs use `<phase>.<sequence>`. Task statuses are `NOT STARTED`, `IN PROGRESS
 
 | Task ID | Task name | Branch | Status | Dependencies | Completion notes |
 | --- | --- | --- | --- | --- | --- |
-| 0.1 | Project governance | `docs/project-governance` | IN REVIEW | None | Governance documents created. Awaiting review and merge approval. |
-| 0.2 | System architecture documentation | `docs/system-architecture` | IN REVIEW | 0.1 | Architecture documents and ADR-001 to ADR-004 created. Branched from `docs/project-governance`; merge after 0.1. |
+| 0.1 | Project governance | `docs/project-governance` | DONE | None | Governance documents created. Merged (PR #1). |
+| 0.2 | System architecture documentation | `docs/system-architecture` | DONE | 0.1 | Architecture documents and ADR-001 to ADR-004 created. Merged (PR #2). |
+| 0.3 | Business requirements and workflows | `docs/business-requirements` | IN REVIEW | 0.1, 0.2 | [Specification](requirements/business-requirements.md) written. Awaiting review and merge; business owner answers to the [open questions](requirements/open-questions.md) pending. |
