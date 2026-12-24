@@ -41,6 +41,8 @@ The repository currently contains documentation only. The application folder lay
 ├── CLAUDE.md
 ├── README.md
 └── docs/
+    ├── architecture/
+    ├── decisions/
     ├── ARCHITECTURE_DECISIONS.md
     ├── DEVELOPMENT_RULES.md
     └── PROJECT_STATUS.md
@@ -68,6 +70,7 @@ There is no application to install or run yet. Setup steps and environment varia
 - [Project status](docs/PROJECT_STATUS.md)
 - [Development rules](docs/DEVELOPMENT_RULES.md)
 - [Architecture decisions](docs/ARCHITECTURE_DECISIONS.md)
+- [System architecture](docs/architecture/system-architecture.md)
 - [Claude Code instructions](CLAUDE.md)
 
 ## Development status

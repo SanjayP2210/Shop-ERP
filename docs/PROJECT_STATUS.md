@@ -20,3 +20,4 @@ Task IDs use `<phase>.<sequence>`. Task statuses are `NOT STARTED`, `IN PROGRESS
 | Task ID | Task name | Branch | Status | Dependencies | Completion notes |
 | --- | --- | --- | --- | --- | --- |
 | 0.1 | Project governance | `docs/project-governance` | IN REVIEW | None | Governance documents created. Awaiting review and merge approval. |
+| 0.2 | System architecture documentation | `docs/system-architecture` | IN REVIEW | 0.1 | Architecture documents and ADR-001 to ADR-004 created. Branched from `docs/project-governance`; merge after 0.1. |

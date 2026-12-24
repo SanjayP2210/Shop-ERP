@@ -1,0 +1,117 @@
+# Backend Architecture
+
+NestJS modular monolith on Node.js with TypeScript (strict), REST and Prisma (Accepted, [ADR-001](../decisions/ADR-001-modular-monolith.md)). Status labels are defined in [System Architecture](system-architecture.md#status-labels).
+
+## Module boundaries
+
+A module owns its tables. Only the owner writes them; others go through its exported service. Workflows inside a module are Pending confirmation.
+
+| Area requested | Module | Owns | Boundary decision |
+| --- | --- | --- | --- |
+| Authentication | `auth` | Credentials, sessions, tokens | Separate: security-sensitive and runs before tenant context |
+| Users and permissions | `access` | Users, memberships, roles, permissions | Separate from `auth`: who you are versus what you may do |
+| Tenant management | `tenants` | Business registry and lifecycle | Separate: platform-level data |
+| Company settings, financial year | `settings` | Business profile, preferences, financial years, document number series | Merged: small, related configuration |
+| Suppliers | `suppliers` | Supplier master data | Separate. Whether one party can be both supplier and customer is Pending confirmation |
+| Customers | `customers` | Customer master data | Separate, as above |
+| Products, categories, brands | `catalog` | Products, categories, brands, units | Merged: categories and brands have no independent behaviour |
+| Purchases | `purchases` | Purchase documents, purchase returns | Returns share the document's rules |
+| Sales | `sales` | Sales documents, sales returns | As above |
+| Inventory, batch management | `inventory` | Stock movements, balances, batches | Merged: batch rules cannot be enforced apart from stock |
+| Receipts, payments | `payments` | Receipts, supplier payments, allocations | Merged: one set of allocation rules for both directions |
+| Accounting | `accounting` | Ledger entries, party balances, outstanding queries | Separate: the single place that posts to ledgers. Scope is Pending confirmation |
+| Cash and bank | `cash-bank` | Cash and bank accounts and their transactions | Separate |
+| Expenses | `expenses` | Expense records and categories | Separate |
+| Reports, dashboard | `reporting` | No tables; read-only queries | Merged: both are read models |
+| Audit logs | `audit` | Audit trail | Separate, used by all |
+
+Dispatch appears in the roadmap but not in this list. It is not designed until its process is confirmed.
+
+## Dependencies
+
+Arrows mean "calls the exported service of". The graph must stay acyclic. Every business module also uses `audit`, `settings` and the database layer; those arrows are omitted.
+
+```mermaid
+flowchart TD
+    payments --> sales
+    payments --> purchases
+    payments --> accounting
+    payments --> cashbank["cash-bank"]
+    expenses --> accounting
+    expenses --> cashbank
+    sales --> inventory
+    sales --> accounting
+    sales --> customers
+    sales --> catalog
+    purchases --> inventory
+    purchases --> accounting
+    purchases --> suppliers
+    purchases --> catalog
+    inventory --> catalog
+    auth --> access
+    access --> tenants
+```
+
+- `sales` and `purchases` never call `payments`. Each document keeps its settled amount, which `payments` updates through an exported method.
+- `accounting` and `inventory` receive the source document type and ID; they never call back into the source module.
+- `reporting` may read other modules' tables, through read-only queries or views. This is the one exception to table ownership.
+
+## Layers
+
+| Element | Responsibility |
+| --- | --- |
+| Module | Declares the boundary; exports only its public services |
+| Controller | Route, DTO, permission metadata; calls one service method. No business logic |
+| Service | Business rules and transaction boundary |
+| Data access | Prisma queries, inside the service or a module-private repository when queries are reused or complex |
+| DTO | Request and response shapes; Prisma models are never returned directly |
+| Pipe | Validation and parsing: global `ValidationPipe` with whitelist and rejection of unknown fields (`class-validator`, Proposed) |
+| Guard | Authentication, then tenant membership, then permission |
+| Interceptor | Request logging, response serialization |
+| Exception filter | Maps domain errors to the standard error body |
+
+Request pipeline:
+
+```mermaid
+flowchart LR
+    Req["Request"] --> MW["Middleware: request ID, context"] --> G["Guards: auth, tenant, permission"] --> I["Interceptors"] --> P["Pipes"] --> C["Controller"] --> S["Service"] --> DB[("PostgreSQL")]
+    S -.->|"domain error"| F["Exception filter"]
+```
+
+Request context (request ID, user, tenant) uses Node's `AsyncLocalStorage`: middleware opens the context and the auth guard fills it.
+
+## Dependency injection and cross-module communication
+
+- Constructor injection. Providers are singletons; avoid request-scoped providers.
+- Interfaces and tokens are introduced only for real variation, such as an external provider.
+- Modules communicate by direct method calls on exported services. No `forwardRef`; a cycle means the boundary is wrong.
+- A method that takes part in a caller's transaction receives the transaction client as an explicit parameter. It does not open its own.
+- Effects that must be consistent (stock, ledger, audit) are direct calls in the same transaction, not events.
+- Asynchronous follow-up work goes through BullMQ. No in-process event bus until a concrete need exists.
+
+## Folder structure
+
+Relative to the backend root (repository location Pending).
+
+```text
+src/
+├── main.ts               # API entry point
+├── worker.ts             # Job worker entry point
+├── app.module.ts
+├── common/               # Guards, filters, interceptors, pipes, decorators, context, decimal helpers
+├── config/               # Environment loading, validated at startup
+├── database/             # Prisma client and the tenant-scoped transaction helper
+├── queue/                # BullMQ connection and registration
+└── modules/
+    └── <module>/
+        ├── <module>.module.ts
+        ├── <module>.controller.ts
+        ├── <module>.service.ts
+        ├── dto/
+        ├── jobs/         # Only if the module has background work
+        └── index.ts      # Public exports
+prisma/                   # Schema and migrations
+test/                     # Integration tests
+```
+
+`common/` holds technical code only, never business rules. Each rule is implemented once, in its owning module. Test tooling is Pending; testing requirements are in [Development rules](../DEVELOPMENT_RULES.md#testing-standards).

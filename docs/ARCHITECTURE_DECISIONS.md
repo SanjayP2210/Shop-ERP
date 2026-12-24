@@ -18,6 +18,15 @@ Technical decisions below are confirmed. Business requirements are **not** yet a
 
 GitHub Actions is the chosen CI/CD tool.
 
+## Detailed records
+
+Design documents start at [system architecture](architecture/system-architecture.md). They contain proposals that do not change the pending items below until approved.
+
+- [ADR-001 Modular monolith](decisions/ADR-001-modular-monolith.md): accepted (AD-08)
+- [ADR-002 PostgreSQL and Prisma](decisions/ADR-002-postgresql-and-prisma.md): accepted (AD-04, AD-05)
+- [ADR-003 Multi-tenancy strategy](decisions/ADR-003-multi-tenancy-strategy.md): proposed
+- [ADR-004 Financial data precision](decisions/ADR-004-financial-data-precision.md): proposed representation
+
 ## Pending technical decisions
 
 - Tenant isolation model (for example shared tables with a tenant key, or separate schemas or databases).
