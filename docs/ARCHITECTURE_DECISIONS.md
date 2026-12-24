@@ -20,8 +20,12 @@ Technical decisions below are confirmed. Business requirements are **not** yet a
 | AD-12 | `backend/` folder managed with npm | Self-contained backend; the frontend is added beside it. No workspace tooling. |
 | AD-13 | Jest and Supertest for backend unit and API tests, `class-validator` for DTOs | Database schema tests from Task 1 stay on the Node.js built-in runner. |
 | AD-14 | One response envelope for success and errors | Format in [Backend foundation](architecture/backend-foundation.md#requests-and-responses). |
+| AD-15 | JWT access tokens of 15 minutes, with rotating refresh tokens in an `HttpOnly` cookie | Sessions are stored in PostgreSQL and checked on every request, so revocation is immediate. Needs a same-origin deployment. |
+| AD-16 | Argon2id password hashing with `@node-rs/argon2` | Prebuilt binaries for Windows, Linux and macOS. |
+| AD-17 | A user may belong to several businesses and selects one per session | The access token names the business. Membership and permissions are read from the database on every request. |
+| AD-18 | Business modules reach the database only through `TenantDatabase` | The tenant comes from the request context. The unrestricted client is limited to identity modules. |
 
-AD-10 to AD-12 were approved by the project maintainer on 2026-12-24 (Task 1). AD-13 and AD-14 follow the maintainer's Task 2 brief of the same date; the error body also carries the `code` and request ID required by the [error handling rules](DEVELOPMENT_RULES.md#error-handling).
+AD-10 to AD-12 were approved by the project maintainer on 2026-12-24 (Task 1). AD-13 and AD-14 follow the maintainer's Task 2 brief of the same date; the error body also carries the `code` and request ID required by the [error handling rules](DEVELOPMENT_RULES.md#error-handling). AD-15 to AD-18 follow the maintainer's Task 3 brief of the same date. The brief does not say how the refresh token travels; the cookie comes from the [security architecture](architecture/security-architecture.md#authentication-and-sessions). Details are in [Authentication](architecture/authentication.md).
 
 GitHub Actions is the chosen CI/CD tool.
 
@@ -36,7 +40,8 @@ Design documents start at [system architecture](architecture/system-architecture
 
 ## Pending technical decisions
 
-- Authentication and session mechanism.
+- Delivery of password reset tokens (email or SMS), and multi-factor authentication.
+- How the first business and user of an installation are created.
 - Rounding rules.
 - Production Node.js, PostgreSQL and Redis versions. The schema needs PostgreSQL 15 or later.
 - Frontend test frameworks and tooling.

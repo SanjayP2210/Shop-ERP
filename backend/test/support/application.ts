@@ -4,6 +4,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { Test } from "@nestjs/testing";
 import { AppModule } from "../../src/app.module.ts";
 import { configureApp } from "../../src/configure-app.ts";
+import { DatabaseModule } from "../../src/database/database.module.ts";
 import { TestDatabase, databaseUrl, withServer } from "./database.ts";
 
 /** A migrated database with a login role like the one the deployed application uses. */
@@ -68,6 +69,8 @@ export class LogRecorder implements LoggerService {
   readonly error = this.record;
 }
 
+export const TEST_JWT_SECRET = "test-only-secret-that-is-long-enough";
+
 /** The real application, set up as in main.ts, with optional test-only controllers. */
 export async function createApplication(
   variables: { DATABASE_URL: string } & NodeJS.ProcessEnv,
@@ -80,9 +83,18 @@ export async function createApplication(
     API_PREFIX: "api",
     CORS_ORIGIN: "",
     LOG_LEVEL: "log",
+    TRUST_PROXY_HOPS: "0",
+    JWT_ACCESS_SECRET: TEST_JWT_SECRET,
+    JWT_ACCESS_EXPIRES_IN: "15m",
+    JWT_REFRESH_EXPIRES_IN: "7d",
+    PASSWORD_RESET_EXPIRES_IN: "30m",
     ...variables,
   });
-  const module = await Test.createTestingModule({ imports: [AppModule], controllers: options.controllers ?? [] })
+  // DatabaseModule only for test controllers that query without a tenant.
+  const module = await Test.createTestingModule({
+    imports: [AppModule, DatabaseModule],
+    controllers: options.controllers ?? [],
+  })
     .setLogger(options.logger ?? new LogRecorder())
     .compile();
   const app = module.createNestApplication<NestExpressApplication>();

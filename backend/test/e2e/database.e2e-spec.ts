@@ -3,11 +3,13 @@ import { Controller, Get } from "@nestjs/common";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import request from "supertest";
 import { DatabaseService } from "../../src/database/database.service.ts";
+import { Public } from "../../src/modules/access/index.ts";
 import { ApplicationDatabase, LogRecorder, createApplication } from "../support/application.ts";
 import { databaseUrl } from "../support/database.ts";
 import { type Shop, createShop } from "../support/fixtures.ts";
 
 /** Queries the database some time after the request arrived. */
+@Public()
 @Controller("slow")
 class SlowController {
   static onRequest = (): void => undefined;
@@ -52,6 +54,17 @@ describe("database integration", () => {
       await app.close();
       expect((await response).status).toBe(200);
       expect(Date.now() - closing).toBeLessThan(3_000);
+    });
+
+    it("reads and writes instants correctly when the server is not in UTC", async () => {
+      await database.owner.pool.query(`ALTER DATABASE ${database.owner.name} SET TimeZone = 'Asia/Kolkata'`);
+      const app = await createApplication({ DATABASE_URL: database.url });
+      const sent = new Date();
+      const [row] = await app.get(DatabaseService).unscoped.$queryRaw<{ now: Date; written: number }[]>`
+        SELECT now(), extract(epoch FROM ${sent}::timestamptz)::float8 AS written`;
+      expect(Math.abs(row!.now.getTime() - sent.getTime())).toBeLessThan(60_000);
+      expect(row!.written).toBeCloseTo(sent.getTime() / 1_000, 2);
+      await app.close();
     });
 
     it("refuses to start when the server is unreachable, without revealing the password", async () => {

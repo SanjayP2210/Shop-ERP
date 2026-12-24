@@ -1,15 +1,21 @@
 import { type BeforeApplicationShutdown, Logger, Module } from "@nestjs/common";
-import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from "@nestjs/core";
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from "@nestjs/core";
 import { ApiExceptionFilter } from "./common/filters/api-exception.filter.ts";
 import { SuccessResponseInterceptor } from "./common/interceptors/success-response.interceptor.ts";
 import { createValidationPipe } from "./common/pipes/validation.pipe.ts";
 import { ConfigModule } from "./config/config.module.ts";
-import { DatabaseModule } from "./database/database.module.ts";
+import { TenantDatabaseModule } from "./database/database.module.ts";
 import { HealthModule } from "./health/health.module.ts";
+import { AccessModule, PermissionsGuard, RolesGuard } from "./modules/access/index.ts";
+import { AuthModule, JwtAuthGuard } from "./modules/auth/index.ts";
 
 @Module({
-  imports: [ConfigModule, DatabaseModule, HealthModule],
+  imports: [ConfigModule, TenantDatabaseModule, HealthModule, AccessModule, AuthModule],
   providers: [
+    // In this order: who the user is, then what they may do.
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard },
     { provide: APP_PIPE, useFactory: createValidationPipe },
     { provide: APP_INTERCEPTOR, useClass: SuccessResponseInterceptor },
     { provide: APP_FILTER, useClass: ApiExceptionFilter },

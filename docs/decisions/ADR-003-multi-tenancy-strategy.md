@@ -42,7 +42,7 @@ Shared database and shared schema with `tenant_id` on tenant-owned tables, tenan
 
 ## Open questions
 
-- Will one user belong to several businesses? The schema allows it; whether the product offers it is Pending confirmation.
+- Will one user belong to several businesses? Yes (AD-17, 2026-12-24).
 - Is platform-level administration needed, and who performs it? (Pending confirmation)
 - Which reference data is shared and which is per business? (Pending confirmation)
 - Is RLS overhead acceptable? Measure in Phase 1.

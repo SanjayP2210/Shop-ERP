@@ -1,0 +1,206 @@
+# Authentication and Authorization
+
+What Task 3 implemented. The threat model and the parts not built yet are in [Security architecture](security-architecture.md), settings in [Backend environment](backend-environment.md).
+
+| Question | Module | Answer |
+| --- | --- | --- |
+| Who is it? | `auth` | Passwords, sessions, tokens, `JwtAuthGuard` |
+| What may they do? | `access` | Memberships, roles, permissions, `RolesGuard`, `PermissionsGuard` |
+
+There is no way to create users or businesses through the API yet, and no user interface. The [backend README](../../backend/README.md#first-user) shows how to create a user for local development.
+
+## Tokens and sessions
+
+| | Access token | Refresh token |
+| --- | --- | --- |
+| Form | JWT, HS256 | 256 random bits |
+| Lifetime | 15 minutes | Until the session ends, 7 days after sign-in |
+| Client keeps it in | Memory | `HttpOnly`, `SameSite=Strict` cookie `shop_erp_refresh`, limited to `/api/v1/auth`, `Secure` in production |
+| Server stores | Nothing | SHA-256 hash in `refresh_tokens` |
+| Contains | User (`sub`), session (`sid`), selected business (`tid`) | Nothing |
+
+A row in `sessions` represents one sign-in. **Every authenticated request checks that the session is open and the user is active**, so signing out, changing the password or disabling a user takes effect immediately, not when the access token expires.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant A as API
+    participant D as PostgreSQL
+    C->>A: POST /auth/login
+    A->>D: Verify password, open session, store token hash
+    A-->>C: Access token, refresh cookie 1
+    C->>A: API calls with the access token
+    A->>D: Session open? Membership active? Permissions?
+    C->>A: POST /auth/refresh with cookie 1
+    A->>D: Mark token 1 used, store token 2
+    A-->>C: New access token, refresh cookie 2
+```
+
+**Rotation.** Each refresh token works once. Using one again has two outcomes:
+
+| When | Result | Reason |
+| --- | --- | --- |
+| Within 10 seconds of its exchange | `409 REFRESH_CONFLICT`, session continues | Two tabs refreshed at the same time. The browser already has, or is about to receive, the next cookie |
+| Later | `401 SESSION_ENDED`, session revoked | The token was copied, and it is unknown whose copy is the thief's |
+
+A used token never returns new tokens. Of several simultaneous requests, exactly one succeeds.
+
+**Expiry.** A session ends 7 days after sign-in, and refreshing does not extend it. Sessions that expired more than a day ago are deleted at the user's next sign-in.
+
+**Changing the signing secret** ends no session: access tokens become invalid and clients refresh.
+
+### Rules for clients
+
+- Call the API on the same origin; in development, proxy `/api` through Vite. The sign-in, refresh and sign-out endpoints reject other origins, and CORS never allows credentials.
+- On `401`, refresh once and repeat the request. If the refresh also returns `401`, go to sign-in.
+- On `409 REFRESH_CONFLICT`, wait briefly and refresh again.
+- After a refresh, compare `activeBusinessId` with the business on screen before repeating a request. Tabs share a session, so another tab may have switched the business.
+
+## Passwords
+
+- Argon2id through `@node-rs/argon2`: 19 MiB, 2 iterations, parallelism 1, and a random salt per password. The package ships prebuilt binaries, so it needs no compiler.
+- The hash is in `user_credentials`, not in `users`, so loading a user never loads it. A user without a row there cannot sign in.
+- New passwords have 12 to 128 characters. Common ones, and ones containing the user's email name or mobile number, are refused. There are no composition rules and no forced change.
+
+**Reset.** `PasswordResetService` can issue and redeem tokens: single use, 30 minutes, stored as a hash, one per user. **No endpoint uses it, because there is no channel to deliver the token.** When email or SMS is available, add:
+
+1. `POST /auth/forgot-password`: call `issue`, and send the token only to the address on the account. Always give the same answer, before sending, so that neither the content nor the time reveals whether the account exists. Use `RateLimitGuard`.
+2. `POST /auth/reset-password`: call `redeem`, which also ends every session of the user. Use `RateLimitGuard`.
+
+## Authorization
+
+Guards run on every route in this order:
+
+1. `JwtAuthGuard` verifies the access token and session. It then loads the membership in the selected business, and fills the request context.
+2. `RolesGuard` and `PermissionsGuard` compare that with what the route declares.
+
+Roles and permissions are read from the database on each request and never taken from the token or the client, so a change applies to the next request.
+
+| Decorator | Admits |
+| --- | --- |
+| `@Permissions(["sales:cancel"])` | Users whose role in the selected business has **every** listed permission. The normal choice |
+| `@Roles(["BUSINESS_OWNER"])` | Users with **one of** the listed roles. Only for rules that are really about the role |
+| `@AuthenticatedOnly()` | Any signed-in user, even without a selected business |
+| `@Public()` | Everyone |
+
+**A route without any of these is closed** to everybody, and the attempt is logged as an error. A decorator on a handler replaces the same decorator on its controller. `@Roles` and `@Permissions` together must both be satisfied.
+
+```ts
+@Controller("sales")
+export class SalesController {
+  @Permissions(["sales:cancel"])
+  @Post(":id/cancel")
+  cancel(@Param("id", ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser) { ... }
+}
+```
+
+### Roles and permissions data
+
+The initial role codes are `BUSINESS_OWNER`, `BUSINESS_ADMIN` and `STAFF`. Each business has its own role rows, so a permission set can differ between businesses.
+
+The `permissions` table is still empty. The [permission matrix](../requirements/business-requirements.md#permission-matrix) is a proposal awaiting the business owner ([OQ-03](../requirements/open-questions.md#oq-03-staff-permissions)), and it does not distinguish owner from admin. Each business module adds its `resource:action` codes in its own migration, because the application role can only read this table.
+
+## Businesses and tenant context
+
+A user may belong to several businesses, with a different role in each.
+
+- With exactly one active membership, sign-in selects it. Otherwise `activeBusinessId` is `null` until the client calls `select-business`.
+- Selecting verifies the membership, stores the business in the session and returns an access token for it. The database also refuses a session whose user is not a member of its business.
+- The membership is verified again on every request. If the membership, business or role is deactivated, business routes return `403 BUSINESS_NOT_SELECTED`, and the user stays signed in to choose another.
+- A tenant ID in a header, query, path or body is never used as the tenant.
+- An access token for the previous business works until it expires, so requests in progress during a switch finish where they started.
+
+### Database access in business modules
+
+Inject `TenantDatabase`. It takes the tenant from the request context, so the caller cannot choose or forget it:
+
+```ts
+@Injectable()
+export class ProductsService {
+  constructor(private readonly database: TenantDatabase) {}
+
+  find(id: string) {
+    return this.database.run((tx, { tenantId }) => tx.product.findFirst({ where: { tenantId, id } }));
+  }
+}
+```
+
+- `run` is one transaction through [`withTenant`](backend-foundation.md#tenant-context), so Row-Level Security applies. The setting ends with the transaction and never stays on a pooled connection.
+- `scope.userId` is the value for `createdById` and similar columns.
+- `tx` has no `user`, `session`, `business` or other identity models, which have no Row-Level Security.
+- `DatabaseService`, with its unrestricted client, is available only to modules that import `DatabaseModule`: `auth`, `access` and `health`. ESLint rejects it in business modules.
+
+`AccessService` is the one place that opens a tenant transaction before the request has a tenant, because roles are protected by Row-Level Security. It does so only for businesses where it has just found an active membership of the user.
+
+## Request protection
+
+| Risk | Protection |
+| --- | --- |
+| Password guessing | Sign-in and password change: 10 attempts per account in 15 minutes. These, refresh and sign-out: 60 requests per address and minute, for each endpoint. Then `429` with `Retry-After` |
+| Finding accounts | One answer, after the same hashing work, for a wrong password, an unknown user, a disabled user and one without a password |
+| Requests from other sites | `SameSite=Strict`, plus an `Origin` check on endpoints that set or use the cookie |
+| Signing in with an old password during its change | The two transactions lock the credential, so no session of the old password survives |
+| Secrets in logs | Sign-ins, failures, token reuse and password changes are logged with user and request ID, without identifiers, passwords or tokens |
+| Plaintext in the database | `CHECK` constraints accept only an Argon2id hash or a SHA-256 value |
+
+Limits:
+
+- Attempts are counted in memory, so they reset on restart and are per instance. Use the shared store planned with Redis before running several instances.
+- Anyone can block sign-in to an account for up to 15 minutes by using up its attempts. Sessions that are already open continue.
+- Security events go to the application log. The audit trail starts with the `audit` module.
+- There is no multi-factor authentication.
+
+## Endpoints
+
+All under `/api/v1/auth`. Bodies and responses are JSON in the [standard envelope](backend-foundation.md#requests-and-responses); the tables show `data`. Every endpoint can also return `400 VALIDATION_FAILED` for invalid input.
+
+| Endpoint | Authentication | Body | `data` |
+| --- | --- | --- | --- |
+| `POST /login` | None | `identifier`, `password` | Grant, and sets the cookie |
+| `POST /refresh` | Refresh cookie | | Grant, and replaces the cookie |
+| `POST /logout` | Refresh cookie, optional | | `null`, and clears the cookie |
+| `POST /logout-all` | Access token | | `null`, and clears the cookie |
+| `GET /me` | Access token | | Profile |
+| `POST /select-business` | Access token | `businessId` | Grant |
+| `POST /change-password` | Access token | `currentPassword`, `newPassword` | `null` |
+
+None needs a role or permission. `identifier` is an email address in any case, or a mobile number as stored, with or without spaces, hyphens and parentheses. `logout` succeeds even without a session. `change-password` keeps the current session and ends the others.
+
+**Profile** has `user`, `memberships` (active ones only) and `activeBusinessId`. **Grant** is a profile with an access token:
+
+```json
+{
+  "accessToken": "<jwt>",
+  "tokenType": "Bearer",
+  "expiresIn": 900,
+  "user": {
+    "id": "0197f6a0-0000-7000-8000-000000000001",
+    "name": "Demo Owner",
+    "email": "owner@example.test",
+    "phone": null,
+    "status": "ACTIVE"
+  },
+  "memberships": [
+    {
+      "businessId": "0197f6a0-0000-7000-8000-000000000002",
+      "businessName": "Demo Shop",
+      "status": "ACTIVE",
+      "role": { "code": "BUSINESS_OWNER", "name": "Owner" },
+      "permissions": ["sales:cancel"]
+    }
+  ],
+  "activeBusinessId": "0197f6a0-0000-7000-8000-000000000002"
+}
+```
+
+| Status and code | Returned by | Meaning |
+| --- | --- | --- |
+| `401 INVALID_CREDENTIALS` | `login` | Sign-in failed, for any reason |
+| `401 SESSION_ENDED` | `refresh` | Sign in again. The cookie is cleared |
+| `401 UNAUTHORIZED` | Protected routes | Access token missing, invalid or expired, or its session ended |
+| `403 BUSINESS_ACCESS_DENIED` | `select-business` | No active membership, or no such business |
+| `403 BUSINESS_NOT_SELECTED` | Business routes | Select a business first |
+| `403 FORBIDDEN` | Business routes | Role or permission missing |
+| `403 ORIGIN_NOT_ALLOWED` | `login`, `refresh`, `logout` | Sent by a page on another origin |
+| `409 REFRESH_CONFLICT` | `refresh` | Another request has just refreshed. Try again |
+| `429 TOO_MANY_REQUESTS` | `login`, `refresh`, `logout`, `change-password` | Wait for `Retry-After` seconds |

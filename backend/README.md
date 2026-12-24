@@ -1,8 +1,8 @@
 # Shop ERP Backend
 
-NestJS API for Shop ERP. It currently contains the application foundation (configuration, database access, error handling, health checks) and the database schema. No business module or authentication exists yet.
+NestJS API for Shop ERP. It currently contains the application foundation, authentication, authorization and the database schema. No business module exists yet.
 
-How it works is described in [Backend foundation](../docs/architecture/backend-foundation.md), and every setting in [Backend environment](../docs/architecture/backend-environment.md).
+How it works is described in [Backend foundation](../docs/architecture/backend-foundation.md) and [Authentication](../docs/architecture/authentication.md), and every setting in [Backend environment](../docs/architecture/backend-environment.md).
 
 ## Technology
 
@@ -28,7 +28,7 @@ Run everything from `backend/`.
    npm run db:generate
    ```
 
-2. Copy `.env.example` to `.env` and replace the placeholders.
+2. Copy `.env.example` to `.env` and replace the placeholders. The application does not start with the placeholder of `JWT_ACCESS_SECRET`.
 
 3. Create the database, then apply the migrations. This uses `MIGRATION_DATABASE_URL`, and creates the `shop_erp_app` group role.
 
@@ -50,6 +50,40 @@ Run everything from `backend/`.
    ```
 
 > **Coming from Task 1?** `DATABASE_URL` used to be the migration connection. Rename it to `MIGRATION_DATABASE_URL` in your `.env`, and point `DATABASE_URL` at the role from step 4.
+
+### First user
+
+There is no endpoint yet to create a business or user. For local development, create the hash of a password:
+
+```bash
+node -e "require('@node-rs/argon2').hash(process.argv[1], { memoryCost: 19456, timeCost: 2, parallelism: 1 }).then(console.log)" "<password>"
+```
+
+Then run this with the migration user, replacing `<hash>`:
+
+```sql
+BEGIN;
+SELECT set_config('app.tenant_id', gen_random_uuid()::text, true);
+INSERT INTO businesses (id, code, name, timezone, currency, updated_at)
+  VALUES (current_setting('app.tenant_id')::uuid, 'DEMO', 'Demo Shop', 'Asia/Kolkata', 'INR', now());
+INSERT INTO roles (id, tenant_id, code, name, updated_at)
+  VALUES (gen_random_uuid(), current_setting('app.tenant_id')::uuid, 'BUSINESS_OWNER', 'Owner', now());
+INSERT INTO users (id, name, email, updated_at)
+  VALUES (gen_random_uuid(), 'Demo Owner', 'owner@example.test', now());
+INSERT INTO user_credentials (user_id, password_hash, updated_at)
+  SELECT id, '<hash>', now() FROM users WHERE email = 'owner@example.test';
+INSERT INTO business_memberships (id, tenant_id, user_id, role_id, updated_at)
+  SELECT gen_random_uuid(), r.tenant_id, u.id, r.id, now()
+  FROM users u, roles r
+  WHERE u.email = 'owner@example.test' AND r.tenant_id = current_setting('app.tenant_id')::uuid;
+COMMIT;
+```
+
+and sign in:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/auth/login -H "Content-Type: application/json" -d '{"identifier":"owner@example.test","password":"<password>"}'
+```
 
 ## Commands
 

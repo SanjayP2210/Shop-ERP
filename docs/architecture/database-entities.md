@@ -59,7 +59,7 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 
 ### User
 
-`users` (*global*). A person who can sign in. Global: one user may belong to several businesses. Credentials and sessions belong to the authentication task.
+`users` (*global*). A person who can sign in. Global: one user may belong to several businesses. Credentials and sessions are under [Auth](#auth).
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
@@ -69,7 +69,7 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | `status` | RecordStatus | No | Default `ACTIVE` |
 
 - **Unique:** `email`; `phone`
-- **Referenced by:** `business_memberships`
+- **Referenced by:** `business_memberships`, `user_credentials`, `sessions`, `password_reset_tokens`
 
 ### BusinessMembership
 
@@ -120,6 +120,58 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 
 - **Unique:** `role_id, permission_id`
 - **Indexes:** `permission_id` *(all tenants)*
+
+## Auth
+
+These tables have no RLS policy, because they are read before the tenant is known. Only the `auth` module uses them. See [Authentication](authentication.md).
+
+### UserCredential
+
+`user_credentials` (*global*). The password of a user. The primary key is `user_id`. A user without a row cannot sign in.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `user_id` | uuid | No | Primary key, FK `users` |
+| `password_hash` | varchar(255) | No | Argon2id in PHC format, checked by the database |
+
+### Session
+
+`sessions`. One sign-in on one device. It has no `updated_at`.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `user_id` | uuid | No | FK `users` |
+| `tenant_id` | uuid | Yes | The selected business. FK `business_memberships (tenant_id, user_id)` |
+| `expires_at` | timestamptz(3) | No | Fixed at sign-in |
+| `revoked_at` | timestamptz(3) | Yes | |
+
+- **Indexes:** `user_id, expires_at` *(all tenants)*
+- **Referenced by:** `refresh_tokens`
+
+### RefreshToken
+
+`refresh_tokens` (*global*). Every refresh token of a session. Used ones are kept until the session is deleted, to detect reuse. It has no `updated_at`.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `session_id` | uuid | No | FK `sessions` |
+| `token_hash` | char(64) | No | SHA-256 in hexadecimal, checked by the database |
+| `used_at` | timestamptz(3) | Yes | When it was exchanged for the next token |
+
+- **Unique:** `token_hash`
+- **Indexes:** `session_id`
+
+### PasswordResetToken
+
+`password_reset_tokens` (*global*). The outstanding password reset of a user, deleted when used. The primary key is `user_id`. It has no `updated_at`.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `user_id` | uuid | No | Primary key, FK `users` |
+| `token_hash` | char(64) | No | SHA-256 in hexadecimal, checked by the database |
+| `expires_at` | timestamptz(3) | No | |
+
+- **Unique:** `token_hash`
 
 ## Settings
 
@@ -821,6 +873,11 @@ Relationships match the Prisma schema. Two sets are left out because every table
 erDiagram
     Business ||--o{ BusinessMembership : "tenant_id"
     User ||--o{ BusinessMembership : "user_id"
+    User ||--o| UserCredential : "user_id"
+    User ||--o{ Session : "user_id"
+    User ||--o| PasswordResetToken : "user_id"
+    BusinessMembership |o--o{ Session : "tenant_id, user_id"
+    Session ||--o{ RefreshToken : "session_id"
     Role ||--o{ BusinessMembership : "role_id"
     Role ||--o{ RolePermission : "role_id"
     Permission ||--o{ RolePermission : "permission_id"

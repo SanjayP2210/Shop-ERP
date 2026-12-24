@@ -1,7 +1,9 @@
 import { Controller, Get } from "@nestjs/common";
 import { ApiSuccess } from "../common/types/api-response.ts";
+import { Public } from "../modules/access/index.ts";
 import { HealthService } from "./health.service.ts";
 
+@Public()
 @Controller("health")
 export class HealthController {
   constructor(private readonly health: HealthService) {}

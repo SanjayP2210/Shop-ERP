@@ -1,7 +1,11 @@
 import { describe, expect, it } from "@jest/globals";
 import { Environment, EnvironmentError, parseEnvironment } from "./environment.ts";
 
-const REQUIRED = { NODE_ENV: "development", DATABASE_URL: "postgresql://app:s3cret@localhost:5432/shop_erp" };
+const REQUIRED = {
+  NODE_ENV: "development",
+  DATABASE_URL: "postgresql://app:s3cret@localhost:5432/shop_erp",
+  JWT_ACCESS_SECRET: "s3cret".repeat(6),
+};
 
 function failure(variables: NodeJS.ProcessEnv): string {
   try {
@@ -17,7 +21,17 @@ describe("parseEnvironment", () => {
   it("applies defaults to optional variables", () => {
     const environment = parseEnvironment(REQUIRED);
     expect(environment).toBeInstanceOf(Environment);
-    expect(environment).toEqual({ ...REQUIRED, PORT: 3000, API_PREFIX: "api", CORS_ORIGIN: [], LOG_LEVEL: "log" });
+    expect(environment).toEqual({
+      ...REQUIRED,
+      PORT: 3000,
+      API_PREFIX: "api",
+      CORS_ORIGIN: [],
+      TRUST_PROXY_HOPS: 0,
+      JWT_ACCESS_EXPIRES_IN: 900,
+      JWT_REFRESH_EXPIRES_IN: 604_800,
+      PASSWORD_RESET_EXPIRES_IN: 1_800,
+      LOG_LEVEL: "log",
+    });
   });
 
   it("converts the port and splits the origins", () => {
@@ -30,6 +44,12 @@ describe("parseEnvironment", () => {
     expect(environment.CORS_ORIGIN).toEqual(["http://localhost:5173", "https://app.example.com"]);
   });
 
+  it("converts durations to seconds", () => {
+    const environment = parseEnvironment({ ...REQUIRED, JWT_ACCESS_EXPIRES_IN: "90s", JWT_REFRESH_EXPIRES_IN: "12h" });
+    expect(environment.JWT_ACCESS_EXPIRES_IN).toBe(90);
+    expect(environment.JWT_REFRESH_EXPIRES_IN).toBe(43_200);
+  });
+
   it("does not keep unrelated process variables", () => {
     expect(parseEnvironment({ ...REQUIRED, OTHER_SECRET: "x" })).not.toHaveProperty("OTHER_SECRET");
   });
@@ -38,6 +58,7 @@ describe("parseEnvironment", () => {
     const message = failure({});
     expect(message).toContain("NODE_ENV");
     expect(message).toContain("DATABASE_URL");
+    expect(message).toContain("JWT_ACCESS_SECRET");
   });
 
   it.each([
@@ -48,6 +69,13 @@ describe("parseEnvironment", () => {
     ["API_PREFIX", "/api/"],
     ["LOG_LEVEL", "loud"],
     ["DATABASE_URL", "mysql://app:s3cret@localhost/shop_erp"],
+    ["JWT_ACCESS_SECRET", "s3cret-but-short"],
+    ["JWT_ACCESS_EXPIRES_IN", "15"],
+    ["JWT_ACCESS_EXPIRES_IN", "0m"],
+    ["JWT_ACCESS_EXPIRES_IN", "2h"],
+    ["JWT_REFRESH_EXPIRES_IN", "31d"],
+    ["PASSWORD_RESET_EXPIRES_IN", "soon"],
+    ["TRUST_PROXY_HOPS", "all"],
     ["CORS_ORIGIN", "*"],
     ["CORS_ORIGIN", "https://app.example.com/path"],
     ["CORS_ORIGIN", "https://ok.example.com,ftp://files.example.com"],

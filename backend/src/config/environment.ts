@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { applyDecorators } from "@nestjs/common";
 import { Transform, Type, plainToInstance } from "class-transformer";
 import {
   IsIn,
@@ -6,6 +7,7 @@ import {
   Matches,
   Max,
   Min,
+  MinLength,
   Validate,
   type ValidationArguments,
   ValidatorConstraint,
@@ -28,6 +30,23 @@ class AllowedOrigin implements ValidatorConstraintInterface {
   defaultMessage(): string {
     return "CORS_ORIGIN must list exact origins such as https://app.example.com, without wildcards or paths; production requires https";
   }
+}
+
+const SECONDS = { s: 1, m: 60, h: 3_600, d: 86_400 };
+
+/** A duration such as `15m` in the environment, a number of seconds in the application. */
+function Duration(name: string, max: string): PropertyDecorator {
+  const toSeconds = (value: string): number => {
+    const [, amount, unit] = /^(\d{1,6})([smhd])$/.exec(value) ?? [];
+    return Number(amount) * SECONDS[unit as keyof typeof SECONDS];
+  };
+  return applyDecorators(
+    Transform(({ value }: { value: string }) => {
+      const seconds = toSeconds(value);
+      return seconds > 0 && seconds <= toSeconds(max) ? seconds : Number.NaN;
+    }),
+    IsInt({ message: `${name} must be a duration of at most ${max}, such as 30s, 15m, 12h or 7d` }),
+  );
 }
 
 /**
@@ -61,6 +80,27 @@ export class Environment {
   )
   @Validate(AllowedOrigin, { each: true })
   readonly CORS_ORIGIN: string[] = [];
+
+  /** Reverse proxies in front of the application that add to `X-Forwarded-For`. */
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(5)
+  readonly TRUST_PROXY_HOPS: number = 0;
+
+  /** Signs access tokens. Changing it only makes clients refresh, because sessions do not depend on it. */
+  @MinLength(32, { message: "JWT_ACCESS_SECRET must be a random value of at least 32 characters" })
+  readonly JWT_ACCESS_SECRET!: string;
+
+  @Duration("JWT_ACCESS_EXPIRES_IN", "1h")
+  readonly JWT_ACCESS_EXPIRES_IN: number = 15 * SECONDS.m;
+
+  /** Lifetime of a session and all its refresh tokens, counted from sign-in. */
+  @Duration("JWT_REFRESH_EXPIRES_IN", "30d")
+  readonly JWT_REFRESH_EXPIRES_IN: number = 7 * SECONDS.d;
+
+  @Duration("PASSWORD_RESET_EXPIRES_IN", "24h")
+  readonly PASSWORD_RESET_EXPIRES_IN: number = 30 * SECONDS.m;
 
   @IsIn(LOG_LEVELS)
   readonly LOG_LEVEL: (typeof LOG_LEVELS)[number] = "log";
