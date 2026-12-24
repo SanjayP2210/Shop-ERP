@@ -8,7 +8,7 @@ await withServer(async (client) => {
 });
 
 const result = spawnSync(process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"], {
-  env: { ...process.env, DATABASE_URL: databaseUrl(TEMPLATE_DATABASE) },
+  env: { ...process.env, MIGRATION_DATABASE_URL: databaseUrl(TEMPLATE_DATABASE) },
   encoding: "utf8",
 });
 if (result.status !== 0) {

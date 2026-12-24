@@ -1,0 +1,10 @@
+dist/
+coverage/
+src/generated/
+package-lock.json
+
+# Database tests from Task 1, formatted by hand.
+test/*.test.ts
+test/support/database.ts
+test/support/fixtures.ts
+test/support/prepare-template.ts

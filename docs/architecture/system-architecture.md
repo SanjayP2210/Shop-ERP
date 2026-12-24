@@ -1,6 +1,6 @@
 # System Architecture
 
-Entry point for the Shop ERP architecture. Only the database schema is implemented; the other documents describe the intended design.
+Entry point for the Shop ERP architecture. Only the database schema and the [backend foundation](backend-foundation.md) are implemented; the other documents describe the intended design.
 
 ## Status labels
 
@@ -18,6 +18,8 @@ Used across `docs/architecture/` and `docs/decisions/`:
 | --- | --- |
 | [Frontend](frontend-architecture.md) | React application structure and patterns |
 | [Backend](backend-architecture.md) | NestJS modules, layers and communication |
+| [Backend foundation](backend-foundation.md) | Implemented: API conventions, database access, logging, tenant transactions |
+| [Backend environment](backend-environment.md) | Environment variables |
 | [Database](database-architecture.md) | PostgreSQL and Prisma rules |
 | [Database design](database-design.md) | Implemented schema: tenancy, integrity, financial modelling |
 | [Database entities](database-entities.md) | Every table, with ER diagrams |
@@ -53,16 +55,7 @@ The API and worker are two processes built from the same codebase and modules. T
 - Date-only business values (such as an invoice date) travel as ISO 8601 dates (`YYYY-MM-DD`), not timestamps.
 - State changes that are not plain create or update use an action sub-resource, for example `POST /api/v1/<documents>/{id}/confirm`.
 - Requests that create financial or stock effects carry an `Idempotency-Key` header. See [Transactions](transaction-architecture.md#duplicate-submission-and-idempotency).
-- Error body (field names Proposed):
-
-```json
-{
-  "code": "STOCK_INSUFFICIENT",
-  "message": "Not enough stock for one or more lines.",
-  "fieldErrors": [{ "field": "lines.0.quantity", "message": "Exceeds available stock." }],
-  "requestId": "b6f1..."
-}
-```
+- Success and error bodies are defined in [Backend foundation](backend-foundation.md#requests-and-responses).
 
 - The API publishes an OpenAPI description (Proposed; adds `@nestjs/swagger`), not exposed publicly in production.
 

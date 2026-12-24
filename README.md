@@ -40,7 +40,8 @@ NestJS application (modules)
 ├── README.md
 ├── backend/
 │   ├── prisma/          # Database schema and migrations
-│   └── test/            # Database integration tests
+│   ├── src/             # NestJS application
+│   └── test/            # Database and end-to-end tests
 └── docs/
     ├── architecture/
     ├── decisions/
@@ -64,19 +65,7 @@ Redis is not used yet.
 git clone https://github.com/SanjayP2210/Shop-ERP.git
 ```
 
-There is no application to run yet, only the database. In `backend/`, copy `.env.example` to `.env`, fill it in, then:
-
-```bash
-npm install
-npm run db:generate        # Prisma Client
-npm run db:migrate:deploy  # Apply migrations to DATABASE_URL
-npm run typecheck
-npm test                   # Needs TEST_DATABASE_URL
-```
-
-The migrations create the `shop_erp_app` role, so the migration user must be allowed to create roles. Tests create and drop databases named `shop_erp_test_*`; point `TEST_DATABASE_URL` only at a disposable server.
-
-After changing the schema, run `npm run db:validate`, `npm run db:format:check` and `npm run db:drift`. The last one needs an empty `SHADOW_DATABASE_URL`.
+Then follow the [backend README](backend/README.md), which covers the database, configuration, commands and tests. There is no frontend yet.
 
 ## Documentation
 
@@ -85,9 +74,11 @@ After changing the schema, run `npm run db:validate`, `npm run db:format:check` 
 - [Development rules](docs/DEVELOPMENT_RULES.md)
 - [Architecture decisions](docs/ARCHITECTURE_DECISIONS.md)
 - [System architecture](docs/architecture/system-architecture.md)
+- [Backend foundation](docs/architecture/backend-foundation.md)
+- [Backend environment](docs/architecture/backend-environment.md)
 - [Database design](docs/architecture/database-design.md)
 - [Claude Code instructions](CLAUDE.md)
 
 ## Development status
 
-The database schema is in place. No API or user interface exists yet. See [project status](docs/PROJECT_STATUS.md).
+The database schema and the backend foundation are in place. The API offers only health checks; no authentication, business module or user interface exists yet. See [project status](docs/PROJECT_STATUS.md).
