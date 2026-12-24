@@ -1,0 +1,115 @@
+enum FinancialYearStatus {
+  OPEN
+  CLOSED
+}
+
+enum DocumentType {
+  PURCHASE
+  PURCHASE_RETURN
+  SALE
+  SALES_RETURN
+  CUSTOMER_RECEIPT
+  SUPPLIER_PAYMENT
+  CUSTOMER_REFUND
+  SUPPLIER_REFUND
+  STOCK_ADJUSTMENT
+}
+
+enum PaymentMethodKind {
+  CASH
+  UPI
+  BANK_TRANSFER
+  CHEQUE
+  OTHER
+}
+
+/// Accounting period chosen by the business. Nothing may be posted into a closed one.
+model FinancialYear {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  tenantId    String              @map("tenant_id") @db.Uuid
+  tenant      Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  name        String              @db.VarChar(20)
+  startDate   DateTime            @map("start_date") @db.Date
+  endDate     DateTime            @map("end_date") @db.Date
+  status      FinancialYearStatus @default(OPEN)
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById String?             @map("created_by_id") @db.Uuid
+  createdBy   BusinessMembership? @relation("FinancialYearCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById String?             @map("updated_by_id") @db.Uuid
+  updatedBy   BusinessMembership? @relation("FinancialYearUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Relations from other models
+  documentSequences DocumentSequence[]
+  stockAdjustments  StockAdjustment[]
+  purchases         Purchase[]
+  purchaseReturns   PurchaseReturn[]
+  sales             Sale[]
+  salesReturns      SalesReturn[]
+  payments          Payment[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@unique([tenantId, startDate])
+  @@map("financial_years")
+}
+
+/// Next number per document type and financial year. Locked last in a transaction.
+model DocumentSequence {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  tenantId        String        @map("tenant_id") @db.Uuid
+  tenant          Business      @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  financialYearId String        @map("financial_year_id") @db.Uuid
+  financialYear   FinancialYear @relation(fields: [tenantId, financialYearId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  documentType    DocumentType  @map("document_type")
+  prefix          String        @db.VarChar(20)
+  nextNumber      Int           @default(1) @map("next_number")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, financialYearId, documentType])
+  @@map("document_sequences")
+}
+
+/// Payment methods offered by the business.
+model PaymentMethod {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  tenantId    String              @map("tenant_id") @db.Uuid
+  tenant      Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  name        String              @db.VarChar(100)
+  kind        PaymentMethodKind
+  status      RecordStatus        @default(ACTIVE)
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById String?             @map("created_by_id") @db.Uuid
+  createdBy   BusinessMembership? @relation("PaymentMethodCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById String?             @map("updated_by_id") @db.Uuid
+  updatedBy   BusinessMembership? @relation("PaymentMethodUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Relations from other models
+  payments Payment[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("payment_methods")
+}
+
+/// One row per submitted intent, saved in the same transaction as its effects,
+/// so a repeated request cannot post twice.
+model IdempotencyKey {
+  id          String             @id @default(uuid(7)) @db.Uuid
+  tenantId    String             @map("tenant_id") @db.Uuid
+  tenant      Business           @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  key         String             @db.VarChar(200)
+  operation   String             @db.VarChar(100)
+  requestHash String             @map("request_hash") @db.VarChar(128)
+  /// Result returned to a repeated request. Must not contain secrets.
+  response    Json?              @db.JsonB
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById String             @map("created_by_id") @db.Uuid
+  createdBy   BusinessMembership @relation("IdempotencyKeyCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, key])
+  @@index([createdAt])
+  @@map("idempotency_keys")
+}

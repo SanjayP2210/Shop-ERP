@@ -1,6 +1,6 @@
 # Open Questions
 
-Decisions not yet made. **Every item is Pending business confirmation.** A recommended default is advice, not a decision.
+Decisions not yet made. **Every item is Pending business confirmation unless marked Decided.** A recommended default is advice, not a decision.
 
 When an item is decided, record it here with the date and approver, update the affected requirement, and follow [Recording changes](../ARCHITECTURE_DECISIONS.md#recording-changes) for technical decisions.
 
@@ -19,7 +19,7 @@ When an item is decided, record it here with the date and approver, update the a
 | OQ-07 | Rounding | Phase 2 |
 | OQ-08 | Document numbering | Phase 3 |
 | OQ-09 | Financial year and backdating | Phase 1 |
-| OQ-10 | Units of measurement | Phase 2 |
+| OQ-10 | Units of measurement | Decided |
 | OQ-11 | Batch and expiry tracking | Phase 2 |
 | OQ-12 | Negative stock | Phase 3 |
 | OQ-13 | Inventory valuation | Phase 3 |
@@ -90,6 +90,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 - **Why it matters:** surgical goods are often bought by box and sold by piece.
 - **Recommended default:** one stock unit per product in the first release. If box-to-piece selling is common, add a single conversion before Phase 2 design, as it is costly to retrofit.
+- **Decided:** one unit per product. Approved by the project maintainer on 2026-12-24 (Task 1).
 
 ### OQ-11 Batch and expiry tracking
 
@@ -198,8 +199,12 @@ Outstanding must reflect return credits, but the [reconciliation check](../archi
 
 **Recommendation:** store a separate credited amount on the invoice, maintained by the return in `sales` or `purchases`, and include it in outstanding and reconciliation. Excess credit becomes allocatable through `payments`.
 
+**Schema:** implemented as recommended. See [Database design](../architecture/database-design.md#financial-modelling).
+
 ### AG-03 Refunds and opening balances in allocation
 
 The architecture does not cover refunds, or opening balances as allocation targets.
 
 **Recommendation:** treat refunds as payment types in `payments`, and allow allocation to an opening balance entry.
+
+**Schema:** implemented as recommended. See [Database design](../architecture/database-design.md#financial-modelling).

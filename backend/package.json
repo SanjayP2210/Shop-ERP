@@ -1,0 +1,37 @@
+{
+  "name": "shop-erp-backend",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.12.0 || >=24.0.0"
+  },
+  "scripts": {
+    "db:format": "prisma format",
+    "db:validate": "prisma validate",
+    "db:generate": "prisma generate",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "typecheck": "tsc --noEmit",
+    "test:db:prepare": "tsx test/support/prepare-template.ts",
+    "test": "npm run test:db:prepare && node --import tsx --test \"test/**/*.test.ts\"",
+    "db:drift": "prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema --exit-code",
+    "db:format:check": "prisma format --check"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/pg": "8.23.1",
+    "prisma": "7.10.1",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3"
+  },
+  "overrides": {
+    "mysql2": "^3.27.0",
+    "effect": "^3.22.1"
+  }
+}

@@ -1,0 +1,43 @@
+enum SupplierType {
+  COMPANY
+  INDIVIDUAL
+}
+
+/// Supplier or manufacturer. The opening balance is an OpeningBalance record.
+model Supplier {
+  id              String              @id @default(uuid(7)) @db.Uuid
+  tenantId        String              @map("tenant_id") @db.Uuid
+  tenant          Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  supplierCode    String              @map("supplier_code") @db.VarChar(50)
+  supplierType    SupplierType        @map("supplier_type")
+  name            String              @db.VarChar(200)
+  contactPerson   String?             @map("contact_person") @db.VarChar(200)
+  phone           String?             @db.VarChar(20)
+  alternatePhone  String?             @map("alternate_phone") @db.VarChar(20)
+  email           String?             @db.VarChar(254)
+  gstin           String?             @db.VarChar(15)
+  stateCode       String              @map("state_code") @db.Char(2)
+  billingAddress  String?             @map("billing_address") @db.Text
+  shippingAddress String?             @map("shipping_address") @db.Text
+  status          RecordStatus        @default(ACTIVE)
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById     String?             @map("created_by_id") @db.Uuid
+  createdBy       BusinessMembership? @relation("SupplierCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById     String?             @map("updated_by_id") @db.Uuid
+  updatedBy       BusinessMembership? @relation("SupplierUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Relations from other models
+  purchases       Purchase[]
+  purchaseReturns PurchaseReturn[]
+  payments        Payment[]
+  openingBalances OpeningBalance[]
+  ledgerEntries   SupplierLedgerEntry[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, supplierCode])
+  @@unique([tenantId, gstin])
+  @@index([tenantId, name])
+  @@index([tenantId, phone])
+  @@map("suppliers")
+}

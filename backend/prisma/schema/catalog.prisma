@@ -1,0 +1,119 @@
+model ProductCategory {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  tenantId    String              @map("tenant_id") @db.Uuid
+  tenant      Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  name        String              @db.VarChar(100)
+  description String?             @db.Text
+  status      RecordStatus        @default(ACTIVE)
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById String?             @map("created_by_id") @db.Uuid
+  createdBy   BusinessMembership? @relation("ProductCategoryCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById String?             @map("updated_by_id") @db.Uuid
+  updatedBy   BusinessMembership? @relation("ProductCategoryUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Relations from other models
+  products Product[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("product_categories")
+}
+
+/// Brand or manufacturer name printed on the product.
+model Brand {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  tenantId    String              @map("tenant_id") @db.Uuid
+  tenant      Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  name        String              @db.VarChar(100)
+  status      RecordStatus        @default(ACTIVE)
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById String?             @map("created_by_id") @db.Uuid
+  createdBy   BusinessMembership? @relation("BrandCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById String?             @map("updated_by_id") @db.Uuid
+  updatedBy   BusinessMembership? @relation("BrandUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Relations from other models
+  products Product[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("brands")
+}
+
+model Unit {
+  id            String              @id @default(uuid(7)) @db.Uuid
+  tenantId      String              @map("tenant_id") @db.Uuid
+  tenant        Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  name          String              @db.VarChar(50)
+  symbol        String              @db.VarChar(20)
+  /// Decimal places allowed in quantities of this unit (0 to 3).
+  decimalPlaces Int                 @default(0) @map("decimal_places") @db.SmallInt
+  status        RecordStatus        @default(ACTIVE)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById   String?             @map("created_by_id") @db.Uuid
+  createdBy     BusinessMembership? @relation("UnitCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById   String?             @map("updated_by_id") @db.Uuid
+  updatedBy     BusinessMembership? @relation("UnitUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Relations from other models
+  products Product[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@unique([tenantId, symbol])
+  @@map("units")
+}
+
+/// Prices are defaults for new lines; documents keep their own copies.
+/// One unit is used for buying, stocking and selling.
+model Product {
+  id                String              @id @default(uuid(7)) @db.Uuid
+  tenantId          String              @map("tenant_id") @db.Uuid
+  tenant            Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  productCode       String              @map("product_code") @db.VarChar(50)
+  barcode           String?             @db.VarChar(50)
+  name              String              @db.VarChar(200)
+  description       String?             @db.Text
+  categoryId        String              @map("category_id") @db.Uuid
+  category          ProductCategory     @relation(fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  brandId           String?             @map("brand_id") @db.Uuid
+  brand             Brand?              @relation(fields: [tenantId, brandId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  unitId            String              @map("unit_id") @db.Uuid
+  unit              Unit                @relation(fields: [tenantId, unitId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  hsnCode           String?             @map("hsn_code") @db.VarChar(8)
+  /// GST percentage.
+  gstRate           Decimal             @map("gst_rate") @db.Decimal(7, 4)
+  purchasePrice     Decimal             @map("purchase_price") @db.Decimal(18, 4)
+  sellingPrice      Decimal             @map("selling_price") @db.Decimal(18, 4)
+  mrp               Decimal?            @db.Decimal(18, 4)
+  minimumStockLevel Decimal?            @map("minimum_stock_level") @db.Decimal(18, 3)
+  /// Batch-tracked products need a batch on every stock movement.
+  trackBatches      Boolean             @default(false) @map("track_batches")
+  status            RecordStatus        @default(ACTIVE)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById       String?             @map("created_by_id") @db.Uuid
+  createdBy         BusinessMembership? @relation("ProductCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById       String?             @map("updated_by_id") @db.Uuid
+  updatedBy         BusinessMembership? @relation("ProductUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Relations from other models
+  batches          ProductBatch[]
+  inventory        Inventory[]
+  stockMovements   StockMovement[]
+  stockAdjustments StockAdjustment[]
+  purchaseItems    PurchaseItem[]
+  saleItems        SaleItem[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, productCode])
+  @@unique([tenantId, barcode])
+  @@index([tenantId, categoryId])
+  @@index([tenantId, brandId])
+  @@index([tenantId, unitId])
+  @@index([tenantId, name])
+  @@map("products")
+}

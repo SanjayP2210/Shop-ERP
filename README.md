@@ -34,12 +34,13 @@ NestJS application (modules)
 
 ## Repository structure
 
-The repository currently contains documentation only. The application folder layout will be decided before development starts.
-
 ```text
 .
 ├── CLAUDE.md
 ├── README.md
+├── backend/
+│   ├── prisma/          # Database schema and migrations
+│   └── test/            # Database integration tests
 └── docs/
     ├── architecture/
     ├── decisions/
@@ -52,11 +53,10 @@ The repository currently contains documentation only. The application folder lay
 ## Development prerequisites
 
 - Git
-- Node.js
-- Docker
-- PostgreSQL and Redis
+- Node.js 22.12 or later, with npm
+- PostgreSQL 15 or later (Docker is convenient locally)
 
-Required versions and the package manager are not yet decided.
+Redis is not used yet.
 
 ## Local setup
 
@@ -64,7 +64,19 @@ Required versions and the package manager are not yet decided.
 git clone https://github.com/SanjayP2210/Shop-ERP.git
 ```
 
-There is no application to install or run yet. Setup steps and environment variables will be documented when they are established.
+There is no application to run yet, only the database. In `backend/`, copy `.env.example` to `.env`, fill it in, then:
+
+```bash
+npm install
+npm run db:generate        # Prisma Client
+npm run db:migrate:deploy  # Apply migrations to DATABASE_URL
+npm run typecheck
+npm test                   # Needs TEST_DATABASE_URL
+```
+
+The migrations create the `shop_erp_app` role, so the migration user must be allowed to create roles. Tests create and drop databases named `shop_erp_test_*`; point `TEST_DATABASE_URL` only at a disposable server.
+
+After changing the schema, run `npm run db:validate`, `npm run db:format:check` and `npm run db:drift`. The last one needs an empty `SHADOW_DATABASE_URL`.
 
 ## Documentation
 
@@ -73,8 +85,9 @@ There is no application to install or run yet. Setup steps and environment varia
 - [Development rules](docs/DEVELOPMENT_RULES.md)
 - [Architecture decisions](docs/ARCHITECTURE_DECISIONS.md)
 - [System architecture](docs/architecture/system-architecture.md)
+- [Database design](docs/architecture/database-design.md)
 - [Claude Code instructions](CLAUDE.md)
 
 ## Development status
 
-**Phase 0: Requirements and Architecture** is in progress. No application code has been written.
+The database schema is in place. No API or user interface exists yet. See [project status](docs/PROJECT_STATUS.md).

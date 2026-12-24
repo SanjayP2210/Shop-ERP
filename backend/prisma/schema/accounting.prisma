@@ -1,0 +1,139 @@
+enum CustomerLedgerEntryType {
+  OPENING_BALANCE
+  SALE
+  RECEIPT
+  SALES_RETURN
+  REFUND
+  REVERSAL
+}
+
+enum SupplierLedgerEntryType {
+  OPENING_BALANCE
+  PURCHASE
+  PAYMENT
+  PURCHASE_RETURN
+  REFUND
+  REVERSAL
+}
+
+/// Balance brought forward at go-live. One POSTED record per party.
+model OpeningBalance {
+  id              String              @id @default(uuid(7)) @db.Uuid
+  tenantId        String              @map("tenant_id") @db.Uuid
+  tenant          Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customerId      String?             @map("customer_id") @db.Uuid
+  customer        Customer?           @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  supplierId      String?             @map("supplier_id") @db.Uuid
+  supplier        Supplier?           @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  balanceDate     DateTime            @map("balance_date") @db.Date
+  side            BalanceSide
+  amount          Decimal             @db.Decimal(18, 2)
+  allocatedAmount Decimal             @default(0) @map("allocated_amount") @db.Decimal(18, 2)
+  notes           String?             @db.Text
+  status          PostingStatus       @default(POSTED)
+  reversedAt      DateTime?           @map("reversed_at") @db.Timestamptz(3)
+  reversedById    String?             @map("reversed_by_id") @db.Uuid
+  reversedBy      BusinessMembership? @relation("OpeningBalanceReversedBy", fields: [tenantId, reversedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  reversalReason  String?             @map("reversal_reason") @db.Text
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById     String              @map("created_by_id") @db.Uuid
+  createdBy       BusinessMembership  @relation("OpeningBalanceCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // Relations from other models
+  allocationsFrom     PaymentAllocation[]  @relation("AllocationSourceOpeningBalance")
+  allocationsTo       PaymentAllocation[]  @relation("AllocationTargetOpeningBalance")
+  customerLedgerEntry CustomerLedgerEntry?
+  supplierLedgerEntry SupplierLedgerEntry?
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, customerId, id])
+  @@unique([tenantId, supplierId, id])
+  @@index([tenantId, customerId])
+  @@index([tenantId, supplierId])
+  @@map("opening_balances")
+}
+
+/// Append-only receivable ledger. Balance = total debit - total credit.
+/// Exactly one source column is set, matching the entry type.
+model CustomerLedgerEntry {
+  id               String                  @id @default(uuid(7)) @db.Uuid
+  tenantId         String                  @map("tenant_id") @db.Uuid
+  tenant           Business                @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Orders entries that share a date.
+  postingSeq       BigInt                  @default(autoincrement()) @map("posting_seq")
+  customerId       String                  @map("customer_id") @db.Uuid
+  customer         Customer                @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  entryDate        DateTime                @map("entry_date") @db.Date
+  entryType        CustomerLedgerEntryType @map("entry_type")
+  debit            Decimal                 @default(0) @db.Decimal(18, 2)
+  credit           Decimal                 @default(0) @db.Decimal(18, 2)
+  description      String?                 @db.Text
+  openingBalanceId String?                 @map("opening_balance_id") @db.Uuid
+  openingBalance   OpeningBalance?         @relation(fields: [tenantId, customerId, openingBalanceId], references: [tenantId, customerId, id], onDelete: Restrict, onUpdate: Restrict)
+  saleId           String?                 @map("sale_id") @db.Uuid
+  sale             Sale?                   @relation(fields: [tenantId, customerId, saleId], references: [tenantId, customerId, id], onDelete: Restrict, onUpdate: Restrict)
+  paymentId        String?                 @map("payment_id") @db.Uuid
+  payment          Payment?                @relation(fields: [tenantId, customerId, paymentId], references: [tenantId, customerId, id], onDelete: Restrict, onUpdate: Restrict)
+  salesReturnId    String?                 @map("sales_return_id") @db.Uuid
+  salesReturn      SalesReturn?            @relation(fields: [tenantId, customerId, salesReturnId], references: [tenantId, customerId, id], onDelete: Restrict, onUpdate: Restrict)
+  reversesEntryId  String?                 @map("reverses_entry_id") @db.Uuid
+  reversesEntry    CustomerLedgerEntry?    @relation("CustomerLedgerReversal", fields: [tenantId, customerId, reversesEntryId], references: [tenantId, customerId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById      String                  @map("created_by_id") @db.Uuid
+  createdBy        BusinessMembership      @relation("CustomerLedgerEntryCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Relations from other models
+  reversedByEntry CustomerLedgerEntry? @relation("CustomerLedgerReversal")
+
+  @@unique([tenantId, customerId, id])
+  @@unique([tenantId, customerId, openingBalanceId])
+  @@unique([tenantId, customerId, saleId])
+  @@unique([tenantId, customerId, paymentId])
+  @@unique([tenantId, customerId, salesReturnId])
+  @@unique([tenantId, customerId, reversesEntryId])
+  @@index([tenantId, customerId, entryDate, postingSeq])
+  @@map("customer_ledger_entries")
+}
+
+/// Append-only payable ledger. Balance = total credit - total debit.
+/// Exactly one source column is set, matching the entry type.
+model SupplierLedgerEntry {
+  id               String                  @id @default(uuid(7)) @db.Uuid
+  tenantId         String                  @map("tenant_id") @db.Uuid
+  tenant           Business                @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Orders entries that share a date.
+  postingSeq       BigInt                  @default(autoincrement()) @map("posting_seq")
+  supplierId       String                  @map("supplier_id") @db.Uuid
+  supplier         Supplier                @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  entryDate        DateTime                @map("entry_date") @db.Date
+  entryType        SupplierLedgerEntryType @map("entry_type")
+  debit            Decimal                 @default(0) @db.Decimal(18, 2)
+  credit           Decimal                 @default(0) @db.Decimal(18, 2)
+  description      String?                 @db.Text
+  openingBalanceId String?                 @map("opening_balance_id") @db.Uuid
+  openingBalance   OpeningBalance?         @relation(fields: [tenantId, supplierId, openingBalanceId], references: [tenantId, supplierId, id], onDelete: Restrict, onUpdate: Restrict)
+  purchaseId       String?                 @map("purchase_id") @db.Uuid
+  purchase         Purchase?               @relation(fields: [tenantId, supplierId, purchaseId], references: [tenantId, supplierId, id], onDelete: Restrict, onUpdate: Restrict)
+  paymentId        String?                 @map("payment_id") @db.Uuid
+  payment          Payment?                @relation(fields: [tenantId, supplierId, paymentId], references: [tenantId, supplierId, id], onDelete: Restrict, onUpdate: Restrict)
+  purchaseReturnId String?                 @map("purchase_return_id") @db.Uuid
+  purchaseReturn   PurchaseReturn?         @relation(fields: [tenantId, supplierId, purchaseReturnId], references: [tenantId, supplierId, id], onDelete: Restrict, onUpdate: Restrict)
+  reversesEntryId  String?                 @map("reverses_entry_id") @db.Uuid
+  reversesEntry    SupplierLedgerEntry?    @relation("SupplierLedgerReversal", fields: [tenantId, supplierId, reversesEntryId], references: [tenantId, supplierId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById      String                  @map("created_by_id") @db.Uuid
+  createdBy        BusinessMembership      @relation("SupplierLedgerEntryCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Relations from other models
+  reversedByEntry SupplierLedgerEntry? @relation("SupplierLedgerReversal")
+
+  @@unique([tenantId, supplierId, id])
+  @@unique([tenantId, supplierId, openingBalanceId])
+  @@unique([tenantId, supplierId, purchaseId])
+  @@unique([tenantId, supplierId, paymentId])
+  @@unique([tenantId, supplierId, purchaseReturnId])
+  @@unique([tenantId, supplierId, reversesEntryId])
+  @@index([tenantId, supplierId, entryDate, postingSeq])
+  @@map("supplier_ledger_entries")
+}

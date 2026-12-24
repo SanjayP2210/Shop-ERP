@@ -15,6 +15,11 @@ Technical decisions below are confirmed. Business requirements are **not** yet a
 | AD-07 | Docker | Consistent environments. |
 | AD-08 | Modular monolith | One deployable backend with clear module boundaries, avoiding the overhead of microservices. |
 | AD-09 | Multi-tenant SaaS direction | One shop at first, but data access is tenant-aware from the start. |
+| AD-10 | Shared tables with `tenant_id`, composite foreign keys and Row-Level Security | Two independent isolation layers. Every tenant-owned query runs in a transaction that sets the tenant. |
+| AD-11 | Money as `NUMERIC(18,2)`, unit prices and costs `NUMERIC(18,4)`, quantities `NUMERIC(18,3)`, rates `NUMERIC(7,4)` | Exact decimals. Rounding rules are still pending. |
+| AD-12 | `backend/` folder managed with npm | Self-contained backend; the frontend is added beside it. No workspace tooling. |
+
+AD-10 to AD-12 were approved by the project maintainer on 2026-12-24 (Task 1).
 
 GitHub Actions is the chosen CI/CD tool.
 
@@ -24,17 +29,15 @@ Design documents start at [system architecture](architecture/system-architecture
 
 - [ADR-001 Modular monolith](decisions/ADR-001-modular-monolith.md): accepted (AD-08)
 - [ADR-002 PostgreSQL and Prisma](decisions/ADR-002-postgresql-and-prisma.md): accepted (AD-04, AD-05)
-- [ADR-003 Multi-tenancy strategy](decisions/ADR-003-multi-tenancy-strategy.md): proposed
-- [ADR-004 Financial data precision](decisions/ADR-004-financial-data-precision.md): proposed representation
+- [ADR-003 Multi-tenancy strategy](decisions/ADR-003-multi-tenancy-strategy.md): accepted (AD-10)
+- [ADR-004 Financial data precision](decisions/ADR-004-financial-data-precision.md): accepted (AD-11); rounding pending
 
 ## Pending technical decisions
 
-- Tenant isolation model (for example shared tables with a tenant key, or separate schemas or databases).
 - Authentication and session mechanism.
-- Monetary representation: `Decimal` or integer minor units, and rounding rules.
-- Repository layout and package manager.
-- Node.js, PostgreSQL and Redis versions.
-- Test frameworks and tooling.
+- Rounding rules.
+- Production Node.js, PostgreSQL and Redis versions. The schema needs PostgreSQL 15 or later.
+- Test frameworks and tooling. Database tests use the Node.js built-in runner.
 - Hosting, environments, backup and recovery.
 
 ## Pending business decisions

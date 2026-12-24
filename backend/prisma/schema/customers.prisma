@@ -1,0 +1,70 @@
+enum CustomerType {
+  INDIVIDUAL
+  BUSINESS
+  HOSPITAL
+  CLINIC
+  DOCTOR
+}
+
+/// Buyer. No patient or medical information is stored.
+/// The opening balance is an OpeningBalance record.
+model Customer {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  tenantId       String              @map("tenant_id") @db.Uuid
+  tenant         Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customerCode   String              @map("customer_code") @db.VarChar(50)
+  customerType   CustomerType        @map("customer_type")
+  name           String              @db.VarChar(200)
+  contactPerson  String?             @map("contact_person") @db.VarChar(200)
+  phone          String?             @db.VarChar(20)
+  alternatePhone String?             @map("alternate_phone") @db.VarChar(20)
+  email          String?             @db.VarChar(254)
+  gstin          String?             @db.VarChar(15)
+  stateCode      String              @map("state_code") @db.Char(2)
+  billingAddress String?             @map("billing_address") @db.Text
+  status         RecordStatus        @default(ACTIVE)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById    String?             @map("created_by_id") @db.Uuid
+  createdBy      BusinessMembership? @relation("CustomerCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById    String?             @map("updated_by_id") @db.Uuid
+  updatedBy      BusinessMembership? @relation("CustomerUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Relations from other models
+  shippingAddresses CustomerShippingAddress[]
+  sales             Sale[]
+  salesReturns      SalesReturn[]
+  payments          Payment[]
+  openingBalances   OpeningBalance[]
+  ledgerEntries     CustomerLedgerEntry[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, customerCode])
+  @@unique([tenantId, gstin])
+  @@index([tenantId, name])
+  @@index([tenantId, phone])
+  @@map("customers")
+}
+
+/// Delivery locations. At most one per customer is the default (partial unique index).
+model CustomerShippingAddress {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  tenantId    String              @map("tenant_id") @db.Uuid
+  tenant      Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customerId  String              @map("customer_id") @db.Uuid
+  customer    Customer            @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  label       String              @db.VarChar(100)
+  address     String              @db.Text
+  stateCode   String              @map("state_code") @db.Char(2)
+  isDefault   Boolean             @default(false) @map("is_default")
+  status      RecordStatus        @default(ACTIVE)
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById String?             @map("created_by_id") @db.Uuid
+  createdBy   BusinessMembership? @relation("CustomerShippingAddressCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById String?             @map("updated_by_id") @db.Uuid
+  updatedBy   BusinessMembership? @relation("CustomerShippingAddressUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([tenantId, customerId])
+  @@map("customer_shipping_addresses")
+}

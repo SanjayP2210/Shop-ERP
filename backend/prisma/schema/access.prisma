@@ -1,0 +1,133 @@
+/// A person who can sign in. Global: one user may belong to several businesses.
+/// Credentials and sessions belong to the authentication task.
+model User {
+  id          String               @id @default(uuid(7)) @db.Uuid
+  name        String               @db.VarChar(200)
+  /// Stored in lower case.
+  email       String?              @unique @db.VarChar(254)
+  phone       String?              @unique @db.VarChar(20)
+  status      RecordStatus         @default(ACTIVE)
+  memberships BusinessMembership[]
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("users")
+}
+
+/// Links a user to a business with a role. Identity data: read before the tenant
+/// is known, so it has no RLS policy. Every "who did it" column references it,
+/// which stops a user of another business from being recorded as the actor.
+model BusinessMembership {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  tenantId  String       @map("tenant_id") @db.Uuid
+  tenant    Business     @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  userId    String       @map("user_id") @db.Uuid
+  user      User         @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  roleId    String       @map("role_id") @db.Uuid
+  role      Role         @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  status    RecordStatus @default(ACTIVE)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // Relations from other models
+  financialYearsCreatedBy            FinancialYear[]           @relation("FinancialYearCreatedBy")
+  financialYearsUpdatedBy            FinancialYear[]           @relation("FinancialYearUpdatedBy")
+  paymentMethodsCreatedBy            PaymentMethod[]           @relation("PaymentMethodCreatedBy")
+  paymentMethodsUpdatedBy            PaymentMethod[]           @relation("PaymentMethodUpdatedBy")
+  idempotencyKeysCreatedBy           IdempotencyKey[]          @relation("IdempotencyKeyCreatedBy")
+  suppliersCreatedBy                 Supplier[]                @relation("SupplierCreatedBy")
+  suppliersUpdatedBy                 Supplier[]                @relation("SupplierUpdatedBy")
+  customersCreatedBy                 Customer[]                @relation("CustomerCreatedBy")
+  customersUpdatedBy                 Customer[]                @relation("CustomerUpdatedBy")
+  customerShippingAddressesCreatedBy CustomerShippingAddress[] @relation("CustomerShippingAddressCreatedBy")
+  customerShippingAddressesUpdatedBy CustomerShippingAddress[] @relation("CustomerShippingAddressUpdatedBy")
+  productCategoriesCreatedBy         ProductCategory[]         @relation("ProductCategoryCreatedBy")
+  productCategoriesUpdatedBy         ProductCategory[]         @relation("ProductCategoryUpdatedBy")
+  brandsCreatedBy                    Brand[]                   @relation("BrandCreatedBy")
+  brandsUpdatedBy                    Brand[]                   @relation("BrandUpdatedBy")
+  unitsCreatedBy                     Unit[]                    @relation("UnitCreatedBy")
+  unitsUpdatedBy                     Unit[]                    @relation("UnitUpdatedBy")
+  productsCreatedBy                  Product[]                 @relation("ProductCreatedBy")
+  productsUpdatedBy                  Product[]                 @relation("ProductUpdatedBy")
+  productBatchesCreatedBy            ProductBatch[]            @relation("ProductBatchCreatedBy")
+  productBatchesUpdatedBy            ProductBatch[]            @relation("ProductBatchUpdatedBy")
+  stockMovementsCreatedBy            StockMovement[]           @relation("StockMovementCreatedBy")
+  stockAdjustmentsCreatedBy          StockAdjustment[]         @relation("StockAdjustmentCreatedBy")
+  purchasesConfirmedBy               Purchase[]                @relation("PurchaseConfirmedBy")
+  purchasesCancelledBy               Purchase[]                @relation("PurchaseCancelledBy")
+  purchasesCreatedBy                 Purchase[]                @relation("PurchaseCreatedBy")
+  purchasesUpdatedBy                 Purchase[]                @relation("PurchaseUpdatedBy")
+  purchaseReturnsConfirmedBy         PurchaseReturn[]          @relation("PurchaseReturnConfirmedBy")
+  purchaseReturnsCancelledBy         PurchaseReturn[]          @relation("PurchaseReturnCancelledBy")
+  purchaseReturnsCreatedBy           PurchaseReturn[]          @relation("PurchaseReturnCreatedBy")
+  purchaseReturnsUpdatedBy           PurchaseReturn[]          @relation("PurchaseReturnUpdatedBy")
+  salesConfirmedBy                   Sale[]                    @relation("SaleConfirmedBy")
+  salesCancelledBy                   Sale[]                    @relation("SaleCancelledBy")
+  salesCreatedBy                     Sale[]                    @relation("SaleCreatedBy")
+  salesUpdatedBy                     Sale[]                    @relation("SaleUpdatedBy")
+  salesReturnsConfirmedBy            SalesReturn[]             @relation("SalesReturnConfirmedBy")
+  salesReturnsCancelledBy            SalesReturn[]             @relation("SalesReturnCancelledBy")
+  salesReturnsCreatedBy              SalesReturn[]             @relation("SalesReturnCreatedBy")
+  salesReturnsUpdatedBy              SalesReturn[]             @relation("SalesReturnUpdatedBy")
+  paymentsReversedBy                 Payment[]                 @relation("PaymentReversedBy")
+  paymentsCreatedBy                  Payment[]                 @relation("PaymentCreatedBy")
+  paymentAllocationsReleasedBy       PaymentAllocation[]       @relation("PaymentAllocationReleasedBy")
+  paymentAllocationsCreatedBy        PaymentAllocation[]       @relation("PaymentAllocationCreatedBy")
+  openingBalancesReversedBy          OpeningBalance[]          @relation("OpeningBalanceReversedBy")
+  openingBalancesCreatedBy           OpeningBalance[]          @relation("OpeningBalanceCreatedBy")
+  customerLedgerEntriesCreatedBy     CustomerLedgerEntry[]     @relation("CustomerLedgerEntryCreatedBy")
+  supplierLedgerEntriesCreatedBy     SupplierLedgerEntry[]     @relation("SupplierLedgerEntryCreatedBy")
+  auditLogs                          AuditLog[]                @relation("AuditLogUser")
+
+  @@unique([tenantId, userId])
+  @@index([tenantId, roleId])
+  @@index([userId])
+  @@map("business_memberships")
+}
+
+/// A named set of permissions owned by one business (for example owner, admin, staff).
+model Role {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  tenantId  String       @map("tenant_id") @db.Uuid
+  tenant    Business     @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  code      String       @db.VarChar(50)
+  name      String       @db.VarChar(100)
+  status    RecordStatus @default(ACTIVE)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // Relations from other models
+  memberships     BusinessMembership[]
+  rolePermissions RolePermission[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("roles")
+}
+
+/// Global permission definition. Application code checks these, never role names.
+model Permission {
+  id              String           @id @default(uuid(7)) @db.Uuid
+  /// "resource:action", for example "sales:cancel".
+  code            String           @unique @db.VarChar(100)
+  description     String?          @db.Text
+  rolePermissions RolePermission[]
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  tenantId     String     @map("tenant_id") @db.Uuid
+  tenant       Business   @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  roleId       String     @map("role_id") @db.Uuid
+  role         Role       @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Cascade, onUpdate: Restrict)
+  permissionId String     @map("permission_id") @db.Uuid
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, roleId, permissionId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
