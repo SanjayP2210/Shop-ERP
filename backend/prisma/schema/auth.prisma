@@ -1,0 +1,61 @@
+// Identity data: read before the tenant is known, so none of these tables has an RLS policy.
+// Only the auth module reads or writes them.
+
+/// The password of a user. Separate from users, so that loading a user never loads the hash.
+/// A user without a row cannot sign in.
+model UserCredential {
+  userId       String   @id @map("user_id") @db.Uuid
+  user         User     @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Argon2id in PHC string format, which includes the salt and parameters.
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("user_credentials")
+}
+
+/// One sign-in on one device. Revoking it ends its access and refresh tokens at once.
+model Session {
+  id         String              @id @default(uuid(7)) @db.Uuid
+  userId     String              @map("user_id") @db.Uuid
+  user       User                @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// The business selected in this session. The foreign key requires a membership of the user.
+  tenantId   String?             @map("tenant_id") @db.Uuid
+  membership BusinessMembership? @relation(fields: [tenantId, userId], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  /// Fixed at sign-in. Refreshing does not extend it.
+  expiresAt  DateTime            @map("expires_at") @db.Timestamptz(3)
+  revokedAt  DateTime?           @map("revoked_at") @db.Timestamptz(3)
+  createdAt  DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  refreshTokens RefreshToken[]
+
+  @@index([userId, expiresAt])
+  @@map("sessions")
+}
+
+/// Every refresh token of a session. Used ones are kept until the session is deleted, to detect reuse.
+model RefreshToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  sessionId String    @map("session_id") @db.Uuid
+  session   Session   @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// SHA-256 in hexadecimal. The token itself is never stored.
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  /// When it was exchanged for the next token. It is not accepted again.
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([sessionId])
+  @@map("refresh_tokens")
+}
+
+/// The outstanding password reset of a user, at most one. Deleted when used.
+model PasswordResetToken {
+  userId    String   @id @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// SHA-256 in hexadecimal. The token itself is never stored.
+  tokenHash String   @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("password_reset_tokens")
+}

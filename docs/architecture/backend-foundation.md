@@ -2,7 +2,7 @@
 
 What Task 2 implemented. The overall design, including parts not built yet, is in [Backend architecture](backend-architecture.md). Setup and commands are in the [backend README](../../backend/README.md), and settings in [Backend environment](backend-environment.md).
 
-Authentication, authorization, rate limiting, Redis, the job worker and all business modules are **not** implemented. The API has no protected data yet and must not be treated as secured.
+Task 3 added [authentication and authorization](authentication.md). Redis, the job worker and all business modules are **not** implemented.
 
 ## Structure
 
@@ -11,10 +11,11 @@ backend/src/
 ├── main.ts                 # Reads the configuration, starts the server, reports startup failures
 ├── configure-app.ts        # HTTP setup shared by main.ts and the e2e tests
 ├── app.module.ts           # Imports modules; registers the global pipe, interceptor and filter
-├── common/                 # Technical code without business rules
+├── common/                 # Technical code without business rules, request context
 ├── config/                 # Validated environment, logger
 ├── database/               # Prisma Client and tenant transactions
 ├── health/
+├── modules/                # access, auth
 └── generated/prisma/       # Generated, not committed
 ```
 
@@ -24,15 +25,15 @@ The project uses ES modules. Relative imports carry the `.ts` extension, which t
 
 ## Dependency injection
 
-Services receive dependencies through their constructor. `ConfigModule` and `DatabaseModule` are global, so any provider can inject `Environment` (typed, validated settings) or `DatabaseService` without importing a module. Do not read `process.env` or create a `PrismaClient` elsewhere.
+Services receive dependencies through their constructor. Any provider can inject `Environment` (typed, validated settings) and `TenantDatabase` (the database, limited to the current business) without importing a module. The unrestricted `DatabaseService` needs an import of `DatabaseModule`, which only `auth`, `access` and `health` have. Do not read `process.env` or create a `PrismaClient` elsewhere.
 
 ## Requests and responses
 
 ```mermaid
 flowchart LR
-    R["Request"] --> M["Request ID, helmet, CORS"] --> P["ValidationPipe"] --> C["Controller"] --> S["Service"]
+    R["Request"] --> M["Request ID and context, helmet, CORS"] --> G["Guards"] --> P["ValidationPipe"] --> C["Controller"] --> S["Service"]
     S --> I["Success interceptor"] --> OK["Success body"]
-    M & P & C & S -. "exception" .-> F["Exception filter"] --> ERR["Error body"]
+    M & G & P & C & S -. "exception" .-> F["Exception filter"] --> ERR["Error body"]
 ```
 
 **Versioning.** Routes are `/<API_PREFIX>/v<version>/...`. Version 1 is the default: `@Controller("health")` serves `/api/v1/health`. Add a version to a controller only for an incompatible change.
@@ -82,6 +83,8 @@ Prisma 7 differs from earlier versions:
 - It connects through a driver adapter (`@prisma/adapter-pg`) that receives the URL in code. The CLI takes its own URL from `prisma.config.ts`.
 - With an adapter, `$connect()` succeeds even when the server is unreachable. Startup therefore runs a real query.
 
+The adapter also drops the offset of every `timestamptz` and treats the rest as UTC. `DatabaseService` therefore sets the time zone of its connections to UTC. Any other Prisma Client must do the same, or its times are shifted on a server in another time zone.
+
 | Event | Behaviour |
 | --- | --- |
 | Startup | Connects and checks the role. If the server is unreachable or the role is privileged, the process logs the reason and exits with code 1 |
@@ -92,37 +95,36 @@ Migrations never run at application startup.
 
 ## Tenant context
 
-Every tenant-owned table has [Row-Level Security](multi-tenancy-architecture.md#rls-requirements). **An ordinary Prisma query sets no tenant**, so it returns no tenant-owned rows and cannot write any. All tenant-owned access uses `withTenant`:
+Every tenant-owned table has [Row-Level Security](multi-tenancy-architecture.md#rls-requirements). **An ordinary Prisma query sets no tenant**, so it returns no tenant-owned rows and cannot write any. Business modules use `TenantDatabase`, which supplies the tenant of the current request:
 
 ```ts
-await this.database.withTenant(tenantId, async (tx) => {
+await this.database.run(async (tx, { tenantId }) => {
   const product = await tx.product.findFirst({ where: { tenantId, id } });
   // Other modules that take part receive `tx` as a parameter.
 });
 ```
 
-It opens a transaction, runs `set_config('app.tenant_id', <id>, true)` and passes the transaction client to the callback. The setting ends with the transaction, on commit and rollback, so it cannot reach the next user of a pooled connection. The installed adapter keeps an interactive transaction on one connection, and the e2e tests verify the isolation under concurrent reuse.
+It calls `DatabaseService.withTenant`, which opens a transaction, runs `set_config('app.tenant_id', <id>, true)` and passes the transaction client to the callback. The setting ends with the transaction, on commit and rollback, so it cannot reach the next user of a pooled connection. The installed adapter keeps an interactive transaction on one connection, and the e2e tests verify the isolation under concurrent reuse.
 
 Rules for future services:
 
-- `tenantId` comes from the authenticated session, never from a body, query, path or header. The authentication task will establish it once per request; until then nothing in the application calls `withTenant`.
-- Use only `tx` inside the callback. `this.database.unscoped` is a different connection without a tenant.
-- Pass `tx` to other services. A nested `withTenant` opens a second, independent transaction.
+- `tenantId` comes from the callback's second argument, never from a body, query, path or header.
+- Use only `tx` inside the callback, and pass it to other services. A nested `run` opens a second, independent transaction.
 - Filter by `tenantId` explicitly as well. RLS is the backstop.
 - Never use a session-level `SET` or `set_config(..., false)`; it would stay on the pooled connection.
 - Keep the work short and free of network calls. Prisma rolls back an interactive transaction after 5 seconds by default.
-- `unscoped` is only for the global and identity tables, in `auth`, `access` and `tenants`.
+- `DatabaseService.unscoped` is only for the global and identity tables, in `auth`, `access` and `tenants`.
 
 ## Security
 
-`helmet` sets the security headers. CORS is off unless `CORS_ORIGIN` lists origins, and never allows credentials. The refresh cookie proposed in [Security](security-architecture.md) relies on the same-origin deployment.
+`helmet` sets the security headers. CORS is off unless `CORS_ORIGIN` lists origins, and never allows credentials. The refresh cookie relies on the same-origin deployment.
 
 ## Tests
 
 | Suite | Covers |
 | --- | --- |
-| Unit (Jest, `src/**/*.spec.ts`) | Configuration, validation, log level, health |
-| End-to-end (Jest and Supertest, `test/e2e/`) | The real application on real PostgreSQL, as a restricted login role: startup, shutdown, outage, responses, errors, CORS, tenant isolation |
+| Unit (Jest, `src/**/*.spec.ts`) | Configuration, validation, log level, health, access guards, password rules, cookie and origin checks |
+| End-to-end (Jest and Supertest, `test/e2e/`) | The real application on real PostgreSQL, as a restricted login role: startup, shutdown, outage, responses, errors, CORS, authentication, authorization, tenant isolation |
 | Database (Node.js runner, `test/*.test.ts`) | Schema rules from Task 1 |
 
 `createApplication` in `test/support/application.ts` starts the application for a test, optionally with test-only controllers.

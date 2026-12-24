@@ -1,0 +1,26 @@
+import { type CanActivate, type ExecutionContext, ForbiddenException, Injectable, Logger } from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
+import { requireTenant } from "../../common/context/request-context.ts";
+import { AuthenticatedOnly, Permissions, Public, Roles } from "./access.decorators.ts";
+
+/** Checks {@link Permissions}, and closes routes that declare no access rule at all. */
+@Injectable()
+export class PermissionsGuard implements CanActivate {
+  private readonly logger = new Logger(PermissionsGuard.name);
+
+  constructor(private readonly reflector: Reflector) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    const targets = [context.getHandler(), context.getClass()];
+    const required = this.reflector.getAllAndOverride(Permissions, targets);
+    if (required) {
+      const { permissions } = requireTenant();
+      if (required.every((permission) => permissions.has(permission))) return true;
+    } else if ([Public, AuthenticatedOnly, Roles].some((rule) => this.reflector.getAllAndOverride(rule, targets))) {
+      return true;
+    } else {
+      this.logger.error(`${context.getClass().name}.${context.getHandler().name} declares no access rule`);
+    }
+    throw new ForbiddenException("You do not have permission to do this");
+  }
+}

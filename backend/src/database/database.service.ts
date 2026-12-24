@@ -15,14 +15,20 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
   /**
    * Client without tenant context: Row-Level Security hides every tenant-owned row
    * from it. Only for the global and identity tables, in `auth`, `access` and
-   * `tenants`. Everything else uses {@link withTenant}.
+   * `tenants`. Business modules use `TenantDatabase`.
    */
   readonly unscoped: PrismaClient;
 
   constructor(environment: Environment) {
     this.unscoped = new PrismaClient({
       adapter: new PrismaPg(
-        { connectionString: environment.DATABASE_URL, connectionTimeoutMillis: CONNECT_TIMEOUT_MS },
+        {
+          connectionString: environment.DATABASE_URL,
+          connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+          // The adapter drops the offset of a timestamptz and takes the rest as UTC, in both
+          // directions. With another session time zone every instant would be shifted.
+          options: "-c TimeZone=UTC",
+        },
         { onPoolError: (error) => this.logger.warn(`Idle database connection lost: ${error.message}`) },
       ),
       // The other formats print query arguments, which may be sensitive, into error messages.
@@ -65,7 +71,9 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
    * connection. Use only the client passed to `work`: other clients run outside the
    * transaction and have no tenant.
    *
-   * @param tenantId From the authenticated session, never from request input.
+   * Business modules use `TenantDatabase`, which supplies the tenant.
+   *
+   * @param tenantId From a verified membership, never directly from request input.
    */
   async withTenant<T>(tenantId: string, work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
     if (!isUUID(tenantId)) throw new Error("A tenant transaction requires a valid tenant ID");

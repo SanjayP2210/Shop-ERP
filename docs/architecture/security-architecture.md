@@ -2,18 +2,18 @@
 
 Status labels are defined in [System Architecture](system-architecture.md#status-labels). Baseline rules are in [Development rules](../DEVELOPMENT_RULES.md#security-standards).
 
-**Accepted:** backend-enforced authorization, tenant isolation, tenant never trusted from the client, protected secrets, OWASP practices. **Everything else here is Proposed**; the authentication and session mechanism is a pending technical decision.
+**Accepted:** backend-enforced authorization, tenant isolation, tenant never trusted from the client, protected secrets, OWASP practices. The authentication and session mechanism is Accepted and implemented (AD-15 to AD-18); [Authentication](authentication.md) describes what exists. **Everything else here is Proposed.**
 
 ## Authentication and sessions
 
 | Item | Proposal |
 | --- | --- |
-| Sign-in | Identifier and password. Identifier type (email or phone) and MFA are Pending confirmation |
+| Sign-in | Email or mobile number, and password. MFA is Pending confirmation |
 | Password hashing | Argon2id, at least 19 MiB memory, 2 iterations, parallelism 1; tune upward on real hardware |
 | Password rules | Minimum length, block common passwords, no forced periodic change |
 | Access token | Signed JWT, about 15 minutes, held in memory; identifies user, session and tenant |
 | Refresh token | Random opaque value in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie scoped to the auth path; only its hash is stored |
-| Session record | In PostgreSQL: user, tenant, expiry, revocation, device metadata |
+| Session record | In PostgreSQL: user, tenant, expiry, revocation. Device metadata is not stored |
 
 ```mermaid
 sequenceDiagram
@@ -31,9 +31,8 @@ sequenceDiagram
 ```
 
 - Each refresh rotates the token. A short grace window avoids signing users out when two tabs refresh at once.
-- Sessions have idle and absolute expiry (durations Pending confirmation). Sign-out, password change and deactivation revoke them.
+- Sessions end a fixed time after sign-in, 7 days by default. A shorter idle expiry is Pending confirmation. Sign-out, password change and deactivation end them at once.
 - The auth guard checks that the session and membership are still active, so revocation takes effect immediately.
-- Alternative: opaque server-side session cookie only. It is simpler, and since the guard reads the session anyway it is a reasonable choice. Settle this before Phase 1.
 - Password reset and invitation flows need single-use, expiring, hashed tokens. Delivery channel is Pending confirmation.
 
 ## Authorization and RBAC

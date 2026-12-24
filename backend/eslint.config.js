@@ -8,6 +8,17 @@ export default tseslint.config(
   { languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } } },
   { files: ["**/*.js"], extends: [tseslint.configs.disableTypeChecked] },
   {
+    // Business modules reach the database only through TenantDatabase.
+    files: ["src/modules/**/*.ts"],
+    ignores: ["src/modules/{access,auth,tenants}/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: [{ group: ["**/database/database.*"], message: "Use TenantDatabase (tenant-database.ts)." }] },
+      ],
+    },
+  },
+  {
     // node:test returns promises that the runner awaits, and pg rows and HTTP bodies are untyped.
     files: ["test/**/*.ts"],
     rules: {

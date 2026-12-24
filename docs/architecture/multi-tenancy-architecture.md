@@ -38,13 +38,13 @@ sequenceDiagram
     S->>D: COMMIT
 ```
 
-If one user may belong to several businesses (Pending confirmation), switching is a server operation that verifies membership and issues a new token. A subdomain per business, if added, is only a hint checked against membership.
+One user may belong to several businesses (AD-17). Switching is a server operation that verifies membership and issues a new token; see [Authentication](authentication.md#businesses-and-tenant-context). A subdomain per business, if added, is only a hint checked against membership.
 
 ## Data access
 
 - A single helper in `database/` runs work in a transaction, sets the tenant for that transaction and passes the transaction client to the caller. Feature modules do not receive the unscoped Prisma client.
 - It fails if there is no tenant context.
-- Implemented as `DatabaseService.withTenant`; see [Backend foundation](backend-foundation.md#tenant-context) for its rules.
+- Implemented as `TenantDatabase.run`, which takes the tenant from the request context and uses `DatabaseService.withTenant`; see [Authentication](authentication.md#database-access-in-business-modules).
 - Queries still filter by `tenant_id` explicitly, taken from the context. RLS is the backstop, not the primary filter.
 - A Prisma client extension that injects the filter is not relied on: query extensions do not intercept nested operations or raw SQL.
 

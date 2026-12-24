@@ -108,7 +108,8 @@ describe("schema rules", () => {
         AND NOT (c.relrowsecurity AND c.relforcerowsecurity
                  AND EXISTS (SELECT FROM pg_policy p WHERE p.polrelid = c.oid
                              AND p.polqual IS NOT NULL AND p.polwithcheck IS NOT NULL))`);
-    assert.deepEqual(rows, [{ relname: "business_memberships" }]);
+    // Identity data, read before the tenant is known (see multi-tenancy-architecture.md).
+    assert.deepEqual(rows.map((r) => r.relname).sort(), ["business_memberships", "sessions"]);
   });
 
   it("includes tenant_id in every foreign key between tenant-owned tables", async () => {

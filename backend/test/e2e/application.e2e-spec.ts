@@ -4,6 +4,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { IsString } from "class-validator";
 import request from "supertest";
 import { ApiSuccess } from "../../src/common/types/api-response.ts";
+import { Public } from "../../src/modules/access/index.ts";
 import { ApplicationDatabase, LogRecorder, createApplication } from "../support/application.ts";
 
 class ProbeDto {
@@ -12,6 +13,7 @@ class ProbeDto {
 }
 
 /** Exists only in this test, to exercise the global pipe, interceptor and filter. */
+@Public()
 @Controller("probe")
 class ProbeController {
   @Post()

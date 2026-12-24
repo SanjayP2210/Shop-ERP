@@ -13,9 +13,22 @@ Validated at startup by [environment.ts](../../backend/src/config/environment.ts
 | `PORT` | No | `3000` | 1 to 65535 |
 | `API_PREFIX` | No | `api` | Lowercase path without outer slashes. The version follows it: `/api/v1` |
 | `CORS_ORIGIN` | No | Empty | Comma-separated exact origins. Empty disables CORS. Wildcards are rejected; production accepts only `https` |
+| `TRUST_PROXY_HOPS` | No | `0` | 0 to 5. Reverse proxies in front of the application that add to `X-Forwarded-For` |
+| `JWT_ACCESS_SECRET` | Yes | | At least 32 characters, random. Signs access tokens |
+| `JWT_ACCESS_EXPIRES_IN` | No | `15m` | Duration, at most `1h` |
+| `JWT_REFRESH_EXPIRES_IN` | No | `7d` | Duration, at most `30d`. How long a session lasts after sign-in |
+| `PASSWORD_RESET_EXPIRES_IN` | No | `30m` | Duration, at most `24h`. Not used until resets can be delivered |
 | `LOG_LEVEL` | No | `log` | `fatal`, `error`, `warn`, `log`, `debug` or `verbose`. Includes everything more severe |
 
 `NODE_ENV` has no default, so that a production deployment cannot silently run with development rules.
+
+Durations are a whole number followed by `s`, `m`, `h` or `d`. Generate the secret with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+```
+
+`TRUST_PROXY_HOPS` must match the deployment, because sign-in attempts are limited per client address. Too low, and all clients share one limit; too high, and clients can forge their address.
 
 ## Tool variables
 
@@ -34,7 +47,7 @@ Read by the Prisma CLI and the tests, never by the application.
 | | Development | Test | Production |
 | --- | --- | --- | --- |
 | Source | Untracked `.env` | Set by the tests; `.env` supplies only `TEST_DATABASE_URL` | Injected by the platform or secret store |
-| `CORS_ORIGIN` | Empty when Vite proxies `/api`, otherwise the Vite origin | Set by the tests | Empty for the same-origin deployment |
+| `CORS_ORIGIN` | Empty. Let Vite proxy `/api`, because sign-in works only on the same origin | Set by the tests | Empty for the same-origin deployment |
 | Log format | Text | Captured by the tests | JSON lines |
 
 Variables already set in the process win over `.env`.
@@ -42,5 +55,7 @@ Variables already set in the process win over `.env`.
 ## Production
 
 - Give the running application `DATABASE_URL` only. `MIGRATION_DATABASE_URL` belongs to the separate migration step.
+- Use a different `JWT_ACCESS_SECRET` in every environment. Changing it signs nobody out; clients refresh.
+- The reverse proxy must pass the original `Host`, or `X-Forwarded-Host` with `TRUST_PROXY_HOPS` set. Otherwise the origin check refuses sign-in.
 - Use different credentials in every environment, and TLS for a database on another host (`sslmode` in the URL).
 - Never commit `.env`. Only `.env.example`, without real values, is tracked.
