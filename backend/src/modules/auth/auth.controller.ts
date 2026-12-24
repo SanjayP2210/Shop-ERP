@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Header, HttpCode, HttpException, Post, Req, Res, UseGuards } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { type AuthenticatedUser, requestContext } from "../../common/context/request-context.ts";
+import { RateLimitGuard } from "../../common/guards/rate-limit.guard.ts";
 import { ApiSuccess } from "../../common/types/api-response.ts";
 import { AuthenticatedOnly, Public } from "../access/index.ts";
 import { type AccessGrant, AuthService, type Profile, type SignedIn } from "./auth.service.ts";
@@ -9,7 +10,6 @@ import { CurrentUser } from "./current-user.decorator.ts";
 import { ChangePasswordDto } from "./dto/change-password.dto.ts";
 import { LoginDto } from "./dto/login.dto.ts";
 import { SelectBusinessDto } from "./dto/select-business.dto.ts";
-import { RateLimitGuard } from "./rate-limit.guard.ts";
 import { RefreshCookie } from "./refresh-cookie.ts";
 import { SameOriginGuard } from "./same-origin.guard.ts";
 

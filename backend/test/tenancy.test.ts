@@ -89,6 +89,20 @@ describe("tenant isolation", () => {
     assert.equal(rows[0].tenant, null);
   });
 
+  it("lets a business only add to its own audit log", async () => {
+    const entry = (shop: Shop, user_id = shop.userId) => ({
+      tenant_id: shop.tenantId, user_id, action: "test.act", entity_type: "test", entity_id: randomUUID(),
+    });
+    await db.run(b.tenantId, (s) => s.insert("audit_logs", entry(b)));
+    assert.deepEqual(await db.run(a.tenantId, (s) => s.query("SELECT id FROM audit_logs")), []);
+    await assertRejected(db.run(a.tenantId, (s) => s.insert("audit_logs", entry(b))), /row-level security/);
+    const outsider = (await createShop(db)).userId;
+    await assertRejected(db.run(a.tenantId, (s) => s.insert("audit_logs", entry(a, outsider))), /audit_logs_tenant_id_user_id_fkey/);
+    for (const change of ["UPDATE audit_logs SET action = 'x'", "DELETE FROM audit_logs", "TRUNCATE audit_logs"]) {
+      await assertRejected(db.run(b.tenantId, (s) => s.query(change)), /permission denied/);
+    }
+  });
+
   it("does not delete a referenced record", () =>
     assertRejected(
       db.run(a.tenantId, (s) => s.query("DELETE FROM product_categories WHERE id = $1", [a.categoryId])),

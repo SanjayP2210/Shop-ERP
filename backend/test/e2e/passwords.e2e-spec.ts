@@ -131,7 +131,9 @@ describe("passwords", () => {
       await expect(resets.redeem(current, NEW_PASSWORD)).rejects.toThrow(/invalid or has expired/);
       await sql("UPDATE users SET status = 'ACTIVE' WHERE id = $1", [account.id]);
 
-      await sql("UPDATE password_reset_tokens SET expires_at = now() WHERE user_id = $1", [account.id]);
+      await sql("UPDATE password_reset_tokens SET expires_at = now() - interval '1 second' WHERE user_id = $1", [
+        account.id,
+      ]);
       await expect(resets.redeem(current, NEW_PASSWORD)).rejects.toThrow(/invalid or has expired/);
       expect((await browser.get(ME)).status).toBe(200);
     });

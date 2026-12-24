@@ -2,7 +2,7 @@
 
 The implemented database foundation (Task 1), with the authentication tables of Task 3. It applies the rules in [Database architecture](database-architecture.md). Every table and the ER diagrams are in [Database entities](database-entities.md).
 
-Only [authentication and access](authentication.md) have services so far. The rules under [Left to the services](#left-to-the-services) are not implemented.
+Only [authentication and access](authentication.md) and [business management](business-management.md) have services so far. The rules under [Left to the services](#left-to-the-services) are not implemented.
 
 ## Overview
 

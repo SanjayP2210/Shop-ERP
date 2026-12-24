@@ -10,8 +10,8 @@ A module owns its tables. Only the owner writes them; others go through its expo
 | --- | --- | --- | --- |
 | Authentication | `auth` | Credentials, sessions, tokens | Separate: security-sensitive and runs before tenant context |
 | Users and permissions | `access` | Users, memberships, roles, permissions | Separate from `auth`: who you are versus what you may do |
-| Tenant management | `tenants` | Business registry and lifecycle | Separate: platform-level data |
-| Company settings, financial year | `settings` | Business profile, preferences, financial years, document number series | Merged: small, related configuration |
+| Tenant management | `tenants` | Business registry, profile, time zone, currency and lifecycle | Separate: platform-level data. One table, so one owner |
+| Company settings, financial year | `settings` | Payment methods, financial years, document number series | Merged: small, related configuration |
 | Suppliers | `suppliers` | Supplier master data | Separate. Whether one party can be both supplier and customer is Pending confirmation |
 | Customers | `customers` | Customer master data | Separate, as above |
 | Products, categories, brands | `catalog` | Products, categories, brands, units | Merged: categories and brands have no independent behaviour |
@@ -49,7 +49,7 @@ flowchart TD
     purchases --> catalog
     inventory --> catalog
     auth --> access
-    access --> tenants
+    tenants --> access
 ```
 
 - `sales` and `purchases` never call `payments`. Each document keeps its settled amount, which `payments` updates through an exported method.
@@ -111,6 +111,7 @@ src/
         ├── jobs/         # Only if the module has background work
         └── index.ts      # Public exports
 prisma/                   # Schema and migrations
+scripts/                  # Commands for operators
 test/                     # Integration tests
 ```
 

@@ -76,6 +76,7 @@ Then follow the [backend README](backend/README.md), which covers the database, 
 - [System architecture](docs/architecture/system-architecture.md)
 - [Backend foundation](docs/architecture/backend-foundation.md)
 - [Authentication and authorization](docs/architecture/authentication.md)
+- [Business and member management](docs/architecture/business-management.md)
 - [Backend environment](docs/architecture/backend-environment.md)
 - [Database design](docs/architecture/database-design.md)
 - [Claude Code instructions](CLAUDE.md)

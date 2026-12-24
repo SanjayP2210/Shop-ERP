@@ -57,6 +57,7 @@ When an item is decided, record it here with the date and approver, update the a
 - **Why it matters:** controls fraud and error risk, and who sees cost and profit.
 - **Decided:** three roles, owner, admin and staff, with the [permission matrix](business-requirements.md#permission-matrix). Approved by the project maintainer on 2026-12-24 (Task 3), without waiting for the business owner.
 - **Decided:** staff edit draft sales and confirm sales without approval by an admin. They cannot change or cancel a confirmed sale, or authorize an [exceptional discount](#oq-29-exceptional-discounts). Approved by the project maintainer on 2026-12-24 (Task 3). The rules for the sales module are in [Sales management](module-requirements.md#sales-management).
+- **Decided:** no `FACILITY_MANAGER` role. If a workflow needs one, its responsibilities and permissions are defined first. Approved by the project maintainer on 2026-12-25 (Task 4).
 - **Still open, needed with the settings module:** which settings are ownership-level.
 
 ### OQ-04 Transaction approval

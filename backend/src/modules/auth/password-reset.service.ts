@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger } from "@nestjs/common";
+import { userByIdentifier } from "../../common/identifier.ts";
 import { Environment } from "../../config/environment.ts";
 import { DatabaseService } from "../../database/database.service.ts";
-import { userByIdentifier } from "./identifier.ts";
 import { PasswordService } from "./password.service.ts";
 import { SessionService } from "./session.service.ts";
 import { createToken, hashToken } from "./tokens.ts";

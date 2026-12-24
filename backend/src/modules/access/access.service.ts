@@ -1,5 +1,7 @@
-import { Injectable } from "@nestjs/common";
+import { ForbiddenException, Injectable } from "@nestjs/common";
+import { requireTenant, requireUser } from "../../common/context/request-context.ts";
 import { DatabaseService } from "../../database/database.service.ts";
+import type { Prisma } from "../../generated/prisma/client.ts";
 import type { RecordStatus } from "../../generated/prisma/enums.ts";
 import { effectivePermissions } from "./permission-catalogue.ts";
 
@@ -40,6 +42,32 @@ export class AccessService {
   async findActiveMembership(userId: string, businessId: string): Promise<Membership | undefined> {
     const [membership] = await this.loadActive({ userId, tenantId: businessId });
     return membership;
+  }
+
+  /**
+   * Runs `work` in one transaction of the selected business, one at a time in each business. The
+   * request may have waited for another one that took its rights away or deactivated the business,
+   * so what the guards found is verified again first.
+   */
+  async changeBusiness<T>(work: (tx: Prisma.TransactionClient, tenantId: string) => Promise<T>): Promise<T> {
+    const { id: tenantId, role } = requireTenant();
+    const userId = requireUser().id;
+    return this.database.withTenant(tenantId, async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM businesses WHERE id = ${tenantId}::uuid FOR NO KEY UPDATE`;
+      const membership = await tx.businessMembership.findFirst({
+        where: {
+          tenantId,
+          userId,
+          status: "ACTIVE",
+          tenant: { status: "ACTIVE" },
+          user: { status: "ACTIVE" },
+          role: { code: role, status: "ACTIVE" },
+        },
+        select: { id: true },
+      });
+      if (!membership) throw new ForbiddenException("You do not have permission to do this");
+      return work(tx, tenantId);
+    });
   }
 
   private async loadActive(filter: { userId: string; tenantId?: string }): Promise<Membership[]> {

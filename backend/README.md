@@ -1,8 +1,8 @@
 # Shop ERP Backend
 
-NestJS API for Shop ERP. It currently contains the application foundation, authentication, authorization and the database schema. No business module exists yet.
+NestJS API for Shop ERP. It currently contains the application foundation, authentication, authorization, business and member management, and the database schema. Products, purchases, sales and the other trading modules do not exist yet.
 
-How it works is described in [Backend foundation](../docs/architecture/backend-foundation.md) and [Authentication](../docs/architecture/authentication.md), and every setting in [Backend environment](../docs/architecture/backend-environment.md).
+How it works is described in [Backend foundation](../docs/architecture/backend-foundation.md), [Authentication](../docs/architecture/authentication.md) and [Business management](../docs/architecture/business-management.md), and every setting in [Backend environment](../docs/architecture/backend-environment.md).
 
 ## Technology
 
@@ -88,24 +88,25 @@ curl -X POST http://localhost:3000/api/v1/auth/login -H "Content-Type: applicati
 
 ## Commands
 
-| Command                                                               | Purpose                                                                  |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `npm run start`                                                       | Build and run                                                            |
-| `npm run start:dev`                                                   | Run and restart on changes                                               |
-| `npm run start:debug`                                                 | The same, with the Node.js inspector                                     |
-| `npm run build`                                                       | Production build into `dist/`                                            |
-| `npm run start:prod`                                                  | Run the production build                                                 |
-| `npm run typecheck`                                                   | Type check, including tests                                              |
-| `npm run lint`                                                        | ESLint                                                                   |
-| `npm run format`, `npm run format:check`                              | Prettier                                                                 |
-| `npm test`, `npm run test:watch`, `npm run test:cov`                  | Unit tests                                                               |
-| `npm run test:e2e`                                                    | API and database integration tests                                       |
-| `npm run test:db`                                                     | Database schema tests                                                    |
-| `npm run db:generate`                                                 | Generate the Prisma Client                                               |
-| `npm run db:migrate:dev`, `npm run db:migrate:deploy`                 | Create a migration, apply migrations                                     |
-| `npm run db:seed`                                                     | Create missing permissions and default roles. Safe to repeat             |
-| `npm run db:validate`, `npm run db:format`, `npm run db:format:check` | Check or format the Prisma schema                                        |
-| `npm run db:drift`                                                    | Compare migrations with the schema. Needs an empty `SHADOW_DATABASE_URL` |
+| Command                                                               | Purpose                                                                           |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `npm run start`                                                       | Build and run                                                                     |
+| `npm run start:dev`                                                   | Run and restart on changes                                                        |
+| `npm run start:debug`                                                 | The same, with the Node.js inspector                                              |
+| `npm run build`                                                       | Production build into `dist/`                                                     |
+| `npm run start:prod`                                                  | Run the production build                                                          |
+| `npm run typecheck`                                                   | Type check, including tests                                                       |
+| `npm run lint`                                                        | ESLint                                                                            |
+| `npm run format`, `npm run format:check`                              | Prettier                                                                          |
+| `npm test`, `npm run test:watch`, `npm run test:cov`                  | Unit tests                                                                        |
+| `npm run test:e2e`                                                    | API and database integration tests                                                |
+| `npm run test:db`                                                     | Database schema tests                                                             |
+| `npm run db:generate`                                                 | Generate the Prisma Client                                                        |
+| `npm run db:migrate:dev`, `npm run db:migrate:deploy`                 | Create a migration, apply migrations                                              |
+| `npm run db:seed`                                                     | Create missing permissions and default roles. Safe to repeat                      |
+| `npm run business:reactivate -- <code> "<reason>"`                    | [Reactivate a business](../docs/architecture/business-management.md#reactivation) |
+| `npm run db:validate`, `npm run db:format`, `npm run db:format:check` | Check or format the Prisma schema                                                 |
+| `npm run db:drift`                                                    | Compare migrations with the schema. Needs an empty `SHADOW_DATABASE_URL`          |
 
 ## Tests
 

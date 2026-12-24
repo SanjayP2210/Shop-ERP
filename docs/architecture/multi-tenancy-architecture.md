@@ -10,7 +10,7 @@ A tenant is one independent business. The multi-tenant direction is Accepted (AD
 | --- | --- | --- | --- |
 | Tenant-owned | Master data, documents, stock, ledgers, settings, audit logs | Required | Yes |
 | Identity | Users, credentials, sessions, memberships | Membership and session carry it | No: read before the tenant is known; accessed only by `auth` and `access` |
-| Platform/global | Tenant registry, permission definitions, shared reference lists | None | No |
+| Platform/global | Tenant registry, permission definitions, shared reference lists | None | No: the registry is accessed only by [`tenants`](business-management.md#tenant-isolation) and `access` |
 
 Security events that occur before a tenant is known, such as a failed sign-in, go to a platform-level security log, not the tenant audit log.
 

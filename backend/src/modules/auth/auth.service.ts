@@ -2,10 +2,10 @@ import { ForbiddenException, Injectable, Logger, UnauthorizedException } from "@
 import { JwtService } from "@nestjs/jwt";
 import { type RequestContext, requestContext } from "../../common/context/request-context.ts";
 import type { AuthenticatedUser } from "../../common/context/request-context.ts";
+import { userByIdentifier } from "../../common/identifier.ts";
 import { Environment } from "../../config/environment.ts";
 import { DatabaseService } from "../../database/database.service.ts";
 import { AccessService, type Membership, type UserProfile } from "../access/index.ts";
-import { userByIdentifier } from "./identifier.ts";
 import { PasswordService, passwordError } from "./password.service.ts";
 import { type IssuedSession, type OpenSession, SessionService } from "./session.service.ts";
 
