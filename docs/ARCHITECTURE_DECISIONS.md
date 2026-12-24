@@ -18,8 +18,10 @@ Technical decisions below are confirmed. Business requirements are **not** yet a
 | AD-10 | Shared tables with `tenant_id`, composite foreign keys and Row-Level Security | Two independent isolation layers. Every tenant-owned query runs in a transaction that sets the tenant. |
 | AD-11 | Money as `NUMERIC(18,2)`, unit prices and costs `NUMERIC(18,4)`, quantities `NUMERIC(18,3)`, rates `NUMERIC(7,4)` | Exact decimals. Rounding rules are still pending. |
 | AD-12 | `backend/` folder managed with npm | Self-contained backend; the frontend is added beside it. No workspace tooling. |
+| AD-13 | Jest and Supertest for backend unit and API tests, `class-validator` for DTOs | Database schema tests from Task 1 stay on the Node.js built-in runner. |
+| AD-14 | One response envelope for success and errors | Format in [Backend foundation](architecture/backend-foundation.md#requests-and-responses). |
 
-AD-10 to AD-12 were approved by the project maintainer on 2026-12-24 (Task 1).
+AD-10 to AD-12 were approved by the project maintainer on 2026-12-24 (Task 1). AD-13 and AD-14 follow the maintainer's Task 2 brief of the same date; the error body also carries the `code` and request ID required by the [error handling rules](DEVELOPMENT_RULES.md#error-handling).
 
 GitHub Actions is the chosen CI/CD tool.
 
@@ -37,7 +39,7 @@ Design documents start at [system architecture](architecture/system-architecture
 - Authentication and session mechanism.
 - Rounding rules.
 - Production Node.js, PostgreSQL and Redis versions. The schema needs PostgreSQL 15 or later.
-- Test frameworks and tooling. Database tests use the Node.js built-in runner.
+- Frontend test frameworks and tooling.
 - Hosting, environments, backup and recovery.
 
 ## Pending business decisions

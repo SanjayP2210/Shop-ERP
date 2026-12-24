@@ -1,0 +1,25 @@
+import { VersioningType } from "@nestjs/common";
+import type { NestExpressApplication } from "@nestjs/platform-express";
+import helmet from "helmet";
+import { REQUEST_ID_HEADER, requestId } from "./common/middleware/request-id.middleware.ts";
+import { Environment } from "./config/environment.ts";
+
+/** HTTP setup shared by the server and the end-to-end tests. */
+export function configureApp(app: NestExpressApplication): void {
+  const { API_PREFIX, CORS_ORIGIN } = app.get(Environment);
+
+  app.use(requestId, helmet());
+  // Production is same-origin (see security-architecture.md), so CORS stays off unless origins are listed.
+  if (CORS_ORIGIN.length > 0) {
+    app.enableCors({
+      origin: CORS_ORIGIN,
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+      allowedHeaders: ["Authorization", "Content-Type", "Idempotency-Key"],
+      exposedHeaders: [REQUEST_ID_HEADER],
+      credentials: false,
+    });
+  }
+  app.setGlobalPrefix(API_PREFIX);
+  app.enableVersioning({ type: VersioningType.URI, defaultVersion: "1" });
+  app.enableShutdownHooks();
+}

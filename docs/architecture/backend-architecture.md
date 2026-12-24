@@ -1,6 +1,6 @@
 # Backend Architecture
 
-NestJS modular monolith on Node.js with TypeScript (strict), REST and Prisma (Accepted, [ADR-001](../decisions/ADR-001-modular-monolith.md)). Status labels are defined in [System Architecture](system-architecture.md#status-labels).
+NestJS modular monolith on Node.js with TypeScript (strict), REST and Prisma (Accepted, [ADR-001](../decisions/ADR-001-modular-monolith.md)). Status labels are defined in [System Architecture](system-architecture.md#status-labels). What exists so far is described in [Backend foundation](backend-foundation.md).
 
 ## Module boundaries
 

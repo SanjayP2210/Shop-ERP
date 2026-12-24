@@ -11,8 +11,9 @@ export default defineConfig({
   schema: "prisma/schema",
   migrations: { path: "prisma/migrations" },
   datasource: {
+    // The schema owner. The application itself connects with the restricted DATABASE_URL.
     // Optional here because validate, format and generate need no database.
-    url: process.env.DATABASE_URL ?? "",
+    url: process.env.MIGRATION_DATABASE_URL ?? "",
     shadowDatabaseUrl: process.env.SHADOW_DATABASE_URL,
   },
 });

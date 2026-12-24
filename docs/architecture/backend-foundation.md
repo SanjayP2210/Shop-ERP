@@ -1,0 +1,128 @@
+# Backend Foundation
+
+What Task 2 implemented. The overall design, including parts not built yet, is in [Backend architecture](backend-architecture.md). Setup and commands are in the [backend README](../../backend/README.md), and settings in [Backend environment](backend-environment.md).
+
+Authentication, authorization, rate limiting, Redis, the job worker and all business modules are **not** implemented. The API has no protected data yet and must not be treated as secured.
+
+## Structure
+
+```text
+backend/src/
+├── main.ts                 # Reads the configuration, starts the server, reports startup failures
+├── configure-app.ts        # HTTP setup shared by main.ts and the e2e tests
+├── app.module.ts           # Imports modules; registers the global pipe, interceptor and filter
+├── common/                 # Technical code without business rules
+├── config/                 # Validated environment, logger
+├── database/               # Prisma Client and tenant transactions
+├── health/
+└── generated/prisma/       # Generated, not committed
+```
+
+Business modules go in `src/modules/<module>/` and are imported in `app.module.ts`.
+
+The project uses ES modules. Relative imports carry the `.ts` extension, which the build rewrites to `.js`.
+
+## Dependency injection
+
+Services receive dependencies through their constructor. `ConfigModule` and `DatabaseModule` are global, so any provider can inject `Environment` (typed, validated settings) or `DatabaseService` without importing a module. Do not read `process.env` or create a `PrismaClient` elsewhere.
+
+## Requests and responses
+
+```mermaid
+flowchart LR
+    R["Request"] --> M["Request ID, helmet, CORS"] --> P["ValidationPipe"] --> C["Controller"] --> S["Service"]
+    S --> I["Success interceptor"] --> OK["Success body"]
+    M & P & C & S -. "exception" .-> F["Exception filter"] --> ERR["Error body"]
+```
+
+**Versioning.** Routes are `/<API_PREFIX>/v<version>/...`. Version 1 is the default: `@Controller("health")` serves `/api/v1/health`. Add a version to a controller only for an incompatible change.
+
+**Validation.** Declare a DTO class with `class-validator` decorators and use it as the parameter type. Unknown properties are rejected. Types are not converted implicitly, because that would turn decimal strings into floating-point numbers; use `@Type()` where a query value must become a number.
+
+**Success.** Return plain data and it is wrapped. To set the message or metadata, return `new ApiSuccess(data, { message, meta })`; it is not wrapped again. File streams are not wrapped.
+
+```json
+{ "success": true, "message": "Request completed successfully", "data": {}, "meta": null }
+```
+
+**Errors.** Every failure, including unknown routes and unreadable bodies, has this form:
+
+```json
+{
+  "success": false,
+  "statusCode": 400,
+  "code": "VALIDATION_FAILED",
+  "message": "Validation failed",
+  "errors": [{ "field": "lines.0.quantity", "message": "quantity must be a number string" }],
+  "requestId": "2c81a540-3637-4766-a167-5e4b3450b14a",
+  "timestamp": "2026-12-24T10:00:00.000Z",
+  "path": "/api/v1/example"
+}
+```
+
+- Clients should branch on `code`, not on `message`.
+- Throw a NestJS HTTP exception for an expected failure: `new ConflictException({ code: "STOCK_INSUFFICIENT", message: "Not enough stock" })`. Its message is sent to the client, so never put internal details in it.
+- Anything else, including every Prisma error, becomes a `500` with a fixed message in all environments. Services translate the database errors they expect, such as a duplicate code, into HTTP exceptions.
+
+## Logging
+
+NestJS `ConsoleLogger`: JSON lines in production, text elsewhere, filtered by `LOG_LEVEL`. Use `private readonly logger = new Logger(ClassName.name)`.
+
+- Startup, shutdown, and gaining or losing the database are logged.
+- Failed requests are logged with method, path, status, code and request ID: `4xx` as warnings, `5xx` as errors with the stack. The ID is also in the `X-Request-Id` response header.
+- Bodies, headers and query strings are never logged. Prisma uses its `minimal` error format, because the others print query arguments.
+
+## Database
+
+`DatabaseService` owns the only Prisma Client and connection pool.
+
+Prisma 7 differs from earlier versions:
+
+- The client is generated as TypeScript into `src/generated/prisma`, and imported from there instead of from `@prisma/client`.
+- It connects through a driver adapter (`@prisma/adapter-pg`) that receives the URL in code. The CLI takes its own URL from `prisma.config.ts`.
+- With an adapter, `$connect()` succeeds even when the server is unreachable. Startup therefore runs a real query.
+
+| Event | Behaviour |
+| --- | --- |
+| Startup | Connects and checks the role. If the server is unreachable or the role is privileged, the process logs the reason and exits with code 1 |
+| Connection lost while running | The process stays up, readiness returns `503`, and queries reconnect when the server is back |
+| `SIGTERM` or `SIGINT` | The HTTP server finishes its requests, then the pool closes |
+
+Migrations never run at application startup.
+
+## Tenant context
+
+Every tenant-owned table has [Row-Level Security](multi-tenancy-architecture.md#rls-requirements). **An ordinary Prisma query sets no tenant**, so it returns no tenant-owned rows and cannot write any. All tenant-owned access uses `withTenant`:
+
+```ts
+await this.database.withTenant(tenantId, async (tx) => {
+  const product = await tx.product.findFirst({ where: { tenantId, id } });
+  // Other modules that take part receive `tx` as a parameter.
+});
+```
+
+It opens a transaction, runs `set_config('app.tenant_id', <id>, true)` and passes the transaction client to the callback. The setting ends with the transaction, on commit and rollback, so it cannot reach the next user of a pooled connection. The installed adapter keeps an interactive transaction on one connection, and the e2e tests verify the isolation under concurrent reuse.
+
+Rules for future services:
+
+- `tenantId` comes from the authenticated session, never from a body, query, path or header. The authentication task will establish it once per request; until then nothing in the application calls `withTenant`.
+- Use only `tx` inside the callback. `this.database.unscoped` is a different connection without a tenant.
+- Pass `tx` to other services. A nested `withTenant` opens a second, independent transaction.
+- Filter by `tenantId` explicitly as well. RLS is the backstop.
+- Never use a session-level `SET` or `set_config(..., false)`; it would stay on the pooled connection.
+- Keep the work short and free of network calls. Prisma rolls back an interactive transaction after 5 seconds by default.
+- `unscoped` is only for the global and identity tables, in `auth`, `access` and `tenants`.
+
+## Security
+
+`helmet` sets the security headers. CORS is off unless `CORS_ORIGIN` lists origins, and never allows credentials. The refresh cookie proposed in [Security](security-architecture.md) relies on the same-origin deployment.
+
+## Tests
+
+| Suite | Covers |
+| --- | --- |
+| Unit (Jest, `src/**/*.spec.ts`) | Configuration, validation, log level, health |
+| End-to-end (Jest and Supertest, `test/e2e/`) | The real application on real PostgreSQL, as a restricted login role: startup, shutdown, outage, responses, errors, CORS, tenant isolation |
+| Database (Node.js runner, `test/*.test.ts`) | Schema rules from Task 1 |
+
+`createApplication` in `test/support/application.ts` starts the application for a test, optionally with test-only controllers.

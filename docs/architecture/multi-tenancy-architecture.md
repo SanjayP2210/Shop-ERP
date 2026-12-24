@@ -44,6 +44,7 @@ If one user may belong to several businesses (Pending confirmation), switching i
 
 - A single helper in `database/` runs work in a transaction, sets the tenant for that transaction and passes the transaction client to the caller. Feature modules do not receive the unscoped Prisma client.
 - It fails if there is no tenant context.
+- Implemented as `DatabaseService.withTenant`; see [Backend foundation](backend-foundation.md#tenant-context) for its rules.
 - Queries still filter by `tenant_id` explicitly, taken from the context. RLS is the backstop, not the primary filter.
 - A Prisma client extension that injects the filter is not relied on: query extensions do not intercept nested operations or raw SQL.
 
