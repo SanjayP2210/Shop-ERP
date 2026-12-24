@@ -39,7 +39,7 @@ Design documents start at [system architecture](architecture/system-architecture
 
 ## Pending business decisions
 
-These are open questions for the business owner, not agreed requirements.
+These are open questions for the business owner, not agreed requirements. Recommended defaults are in [Open questions](requirements/open-questions.md), which also lists [architecture gaps](requirements/open-questions.md#architecture-gaps) to resolve.
 
 - Full scope and priority of features for the first release.
 - User roles and permissions, including what the owner and staff may each do.

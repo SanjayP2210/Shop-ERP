@@ -8,7 +8,7 @@ Give a shop a single system to run its master data, purchasing, inventory, sales
 
 The initial business is **VD Surgical**, a surgical shop (business owner: Vipul; staff member: Rakesh). The product starts with this one shop and is designed to grow into a multi-tenant SaaS serving multiple independent businesses.
 
-Detailed business requirements are not yet approved. See [pending decisions](docs/ARCHITECTURE_DECISIONS.md#pending-business-decisions).
+Business requirements are [specified](docs/requirements/business-requirements.md) but not yet approved. See [open questions](docs/requirements/open-questions.md).
 
 ## Technology stack
 
@@ -43,6 +43,7 @@ The repository currently contains documentation only. The application folder lay
 └── docs/
     ├── architecture/
     ├── decisions/
+    ├── requirements/
     ├── ARCHITECTURE_DECISIONS.md
     ├── DEVELOPMENT_RULES.md
     └── PROJECT_STATUS.md
@@ -68,6 +69,7 @@ There is no application to install or run yet. Setup steps and environment varia
 ## Documentation
 
 - [Project status](docs/PROJECT_STATUS.md)
+- [Business requirements](docs/requirements/business-requirements.md)
 - [Development rules](docs/DEVELOPMENT_RULES.md)
 - [Architecture decisions](docs/ARCHITECTURE_DECISIONS.md)
 - [System architecture](docs/architecture/system-architecture.md)
