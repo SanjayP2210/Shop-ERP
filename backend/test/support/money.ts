@@ -56,11 +56,15 @@ export class Money {
     return data(await p.admin.post(`/api/v1/sales/${id}/confirm`), 200);
   }
 
-  /** A credit note for some pieces of an invoice. */
-  async salesReturn(sale: { id: string; items: { id: string }[] }, quantity: string) {
+  async draftSalesReturn(sale: { id: string; items: { id: string }[] }, quantity: string) {
     const items = [{ saleItemId: sale.items[0]!.id, quantity, disposition: "SELLABLE" }];
     const request = { saleId: sale.id, returnDate: TODAY, reason: "Wrong size", items };
-    const { id } = data(await this.p.admin.post("/api/v1/sales-returns", request), 201);
+    return data(await this.p.admin.post("/api/v1/sales-returns", request), 201);
+  }
+
+  /** A credit note for some pieces of an invoice. */
+  async salesReturn(sale: { id: string; items: { id: string }[] }, quantity: string) {
+    const { id } = await this.draftSalesReturn(sale, quantity);
     return data(await this.p.admin.post(`/api/v1/sales-returns/${id}/confirm`), 200);
   }
 

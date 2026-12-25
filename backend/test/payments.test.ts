@@ -5,8 +5,9 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { Prisma, PrismaClient } from "../src/generated/prisma/client.ts";
 import { type Row, type Session, TestDatabase, assertRejected, databaseUrl, withServer } from "./support/database.ts";
 import {
-  DAY, type Shop, addToTotals, confirmSalesReturn, confirmedSale, createShop, draftSale, draftSalesReturn,
-  insertAllocation, insertCustomer, insertPayment, insertUnpostedPayment, insertUntotalledAllocation, next,
+  DAY, type Shop, TOTAL, addToTotals, confirmPurchase, confirmSalesReturn, confirmedPurchaseReturn, confirmedSale,
+  createShop, draftPurchase, draftSale, draftSalesReturn, insertAllocation, insertCustomer, insertPayment,
+  insertUnpostedPayment, insertUntotalledAllocation, next,
 } from "./support/fixtures.ts";
 
 describe("payments and ledgers", () => {
@@ -209,6 +210,34 @@ describe("payments and ledgers", () => {
     }), /sale .* does not match/);
   });
 
+  it("compares every other total too, and undoes the whole transaction", async () => {
+    const records = await run(async (s) => {
+      const credit = await draftSalesReturn(s, shop, await confirmedSale(s, shop));
+      await confirmSalesReturn(s, shop, credit.id);
+      const purchase = await draftPurchase(s, shop);
+      await confirmPurchase(s, shop, purchase.id);
+      const customer_id = await insertCustomer(s, shop.tenantId);
+      return {
+        target_purchase_id: purchase.id, source_sales_return_id: credit.id,
+        source_purchase_return_id: (await confirmedPurchaseReturn(s, shop, purchase)).id,
+        source_opening_balance_id: await openingBalance(s, { customer_id, side: "CREDIT" }),
+      };
+    });
+    const reference_number = next("UNDONE");
+    for (const [column, id] of Object.entries(records)) {
+      const name = column.replace(/^(source|target)_|_id$/g, "").replaceAll("_", " ");
+      await assertRejected(run(async (s) => {
+        await insertPayment(s, shop, { reference_number });
+        await addToTotals(s, { [column]: id }, "1.00");
+      }), new RegExp(`the settled amount of ${name} ${id} does not match its allocations`));
+    }
+    const read = (sql: string, values: unknown[]) => run((s) => s.query(sql, values));
+    assert.deepEqual(await read("SELECT id FROM payments WHERE reference_number = $1", [reference_number]), []);
+    assert.deepEqual(
+      await read("SELECT paid_amount, outstanding_amount FROM purchases WHERE id = $1", [records.target_purchase_id]),
+      [{ paid_amount: "0.00", outstanding_amount: TOTAL }]);
+  });
+
   it("refunds only credit that it names", async () => {
     await assertRejected(run(async (s) => {
       const source_payment_id = await insertPayment(s, shop);
@@ -309,6 +338,66 @@ describe("migration that checks payments", () => {
   )).rows[0]!.applied as boolean;
   const rows = async () => Promise.all(TABLES.map(async (table) =>
     (await db.pool.query(`SELECT to_jsonb(t) AS row FROM ${table} t ORDER BY id`)).rows));
+
+  it("refuses nothing that the queries in its documentation do not find before", async () => {
+    const document = readFileSync(new URL("../../docs/accounting-financial-management.md", import.meta.url), "utf8");
+    const queries = /## Migration\n.*?```sql\n(.*?)```/s.exec(document)?.[1];
+    assert.ok(queries, "the documentation has no queries");
+    /** Everything that an operator must not see. */
+    const problems = async (): Promise<Row[]> => {
+      const [, counts, ...others] = (await db.pool.query(queries)) as unknown as { rows: Row[] }[];
+      const { sees_all_businesses, ...records } = counts!.rows[0]!;
+      assert.equal(sees_all_businesses, true);
+      const existing = Object.entries(records).filter(([, count]) => count !== "0");
+      return [...existing.map(([table, count]) => ({ [table]: count })), ...others.flatMap(({ rows }) => rows)];
+    };
+
+    // What Task 8 leaves behind: a bill, and an invoice whose credit note settles a part of it.
+    const shop = await createShop(db);
+    const ids = await db.run(shop.tenantId, async (s) => {
+      const sale = await confirmedSale(s, shop);
+      const credit = await draftSalesReturn(s, shop, sale);
+      await confirmSalesReturn(s, shop, credit.id, { applied_amount: "1000.00" });
+      await s.update("sales", sale.id, {
+        credited_amount: "1000.00", outstanding_amount: "181.00", payment_status: "PARTIALLY_PAID",
+      });
+      const purchase = await draftPurchase(s, shop);
+      await confirmPurchase(s, shop, purchase.id);
+      const debit = await confirmedPurchaseReturn(s, shop, purchase);
+      return { sales: sale.id, sales_returns: credit.id, purchases: purchase.id, purchase_returns: debit.id };
+    });
+    assert.deepEqual(await problems(), []);
+
+    const partly = (column: string, amount: number) =>
+      `${column} = ${column} + ${amount}, outstanding_amount = outstanding_amount - ${amount}, payment_status = 'PARTIALLY_PAID'`;
+    const unpaid = "credited_amount = 0, outstanding_amount = grand_total, payment_status = 'UNPAID'";
+    for (const [table, change, undo] of [
+      ["sales", partly("paid_amount", 1), partly("paid_amount", -1)],
+      ["sales", partly("credited_amount", 1), partly("credited_amount", -1)],
+      ["purchases", partly("paid_amount", 1), `paid_amount = 0, ${unpaid}`],
+      ["purchases", partly("credited_amount", 1), unpaid],
+      ["sales_returns", "allocated_amount = 1", "allocated_amount = 0"],
+      ["purchase_returns", "allocated_amount = 1", "allocated_amount = 0"],
+    ] as const) {
+      await db.pool.query(`UPDATE ${table} SET ${change} WHERE id = $1`, [ids[table]]);
+      assert.deepEqual((await problems()).map(({ id }) => id), [ids[table]], change);
+      await assertRejected(migrate(), /does not match its allocations/);
+      await db.pool.query(`UPDATE ${table} SET ${undo} WHERE id = $1`, [ids[table]]);
+    }
+    const paymentId = await db.run(shop.tenantId, (s) => insertUnpostedPayment(s, shop));
+    assert.deepEqual(await problems(), [{ payments: "1" }]);
+    await assertRejected(migrate(), /does not match its ledger entries/);
+    await db.pool.query("DELETE FROM payments WHERE id = $1", [paymentId]);
+    const methodId = await db.run(shop.tenantId, (s) => s.insert("payment_methods", {
+      tenant_id: shop.tenantId, name: "CASH ", kind: "CASH", updated_at: new Date(),
+    }));
+    assert.deepEqual((await problems()).map(({ name }) => name), ["cash"]);
+    await assertRejected(migrate(), /payment_methods_tenant_id_name_key/);
+    await db.pool.query("DELETE FROM payment_methods WHERE id = $1", [methodId]);
+
+    assert.deepEqual(await problems(), []);
+    assert.equal(await isApplied(), false);
+  });
 
   it("accepts complete records, and changes nothing if any business has others", async () => {
     // The first business is in order, so the checks must reach the second one.

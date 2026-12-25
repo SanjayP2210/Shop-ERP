@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/globals";
 import type { Row } from "../support/database.ts";
 import { ALLOCATIONS, Money, PAYMENTS, once } from "../support/money.ts";
-import { overlapping } from "../support/overlap.ts";
+import { heldUp, overlapping } from "../support/overlap.ts";
 import { type Purchasing, TODAY, YEAR, data, daysAgo, inDays, outcomes, refusal } from "../support/purchasing.ts";
 
 const RECEIPTS = "customer-receipts";
@@ -165,6 +165,62 @@ describe("payments", () => {
       expect(await audits(first.id)).toEqual(["customer-receipt.create"]);
     });
 
+    it("needs a key for everything that posts or allocates money, and does each of them once", async () => {
+      const [customerId, supplierId] = [await m.customer(), await m.newSupplier()];
+      const sale = await m.sale(customerId);
+      const [advance, prepaid] = [await m.received(customerId, "50"), await m.paid(supplierId, "50")];
+      const credits = (id: string) => [{ type: "PAYMENT", id, amount: "10" }];
+      const money = { paymentDate: TODAY, paymentMethodId: m.cash };
+      const source = { type: "PAYMENT", id: advance.id };
+      const requests: [string, Row][] = [
+        [RECEIPTS, m.receipt(customerId, "7")],
+        ["supplier-payments", m.supplierPayment(supplierId, "7")],
+        ["customer-refunds", { customerId, credits: credits(advance.id), ...money }],
+        ["supplier-refunds", { supplierId, credits: credits(prepaid.id), ...money }],
+        ["payment-allocations", { partyKind: "customer", source, targets: [invoice(sale.id, "5")] }],
+      ];
+      for (const [path, request] of requests) {
+        await p.refused(() => p.admin.post(`/api/v1/${path}`, request), 400, "IDEMPOTENCY_KEY_REQUIRED");
+        const key = randomUUID();
+        const first = data(await m.send(path, request, p.admin, key), 201);
+        const before = await p.state();
+        expect(data(await m.send(path, request, p.admin, key), 201)).toEqual(first);
+        expect(await p.state()).toEqual(before);
+        // The key belongs to this request, also for another kind of payment.
+        const other = () => m.send(RECEIPTS, m.receipt(customerId, "8"), p.admin, key);
+        await p.refused(other, 422, "IDEMPOTENCY_KEY_REUSED");
+      }
+    });
+
+    it("leaves the key free if the request was refused", async () => {
+      const customerId = await m.customer();
+      await m.received(customerId, "42");
+      const key = randomUUID();
+      const request = m.receipt(customerId, "42");
+      await p.refused(() => m.send(RECEIPTS, request, p.admin, key), 409, "POSSIBLE_DUPLICATE");
+      data(await m.send(RECEIPTS, { ...request, confirmDuplicate: true }, p.admin, key), 201);
+    });
+
+    it("repeats an answer only for the same user, who still has the permission", async () => {
+      const supplierId = await m.newSupplier();
+      const permissions = ["supplier-payments:create", "inventory:view-cost"];
+      const { account, browser } = await p.signIn(p.shop, "CASHIER", permissions);
+      const key = randomUUID();
+      const request = m.supplierPayment(supplierId, "42");
+      const { id } = data(await m.send("supplier-payments", request, browser, key), 201);
+      await p.refused(() => m.send("supplier-payments", request, p.admin, key), 422, "IDEMPOTENCY_KEY_REUSED");
+
+      expect(data(await m.send("supplier-payments", request, browser, key), 201).id).toBe(id);
+      await p.sql(
+        `DELETE FROM role_permissions USING permissions p, business_memberships m
+         WHERE p.id = permission_id AND p.code = 'inventory:view-cost' AND m.role_id = role_permissions.role_id
+           AND m.user_id = $1`,
+        [account.id],
+      );
+      const replay = await m.send("supplier-payments", request, browser, key);
+      expect([replay.status, replay.body.data]).toEqual([403, undefined]);
+    });
+
     it("saves two equal requests at the same moment once", async () => {
       const customerId = await m.customer();
       const request = m.receipt(customerId, "42");
@@ -232,6 +288,25 @@ describe("payments", () => {
       data(await allocate({ type: "PURCHASE_RETURN", id: returned.id }, target("420"), "supplier"), 201);
       data(await allocate({ type: "PAYMENT", id: paid.id }, target("160"), "supplier"), 201);
       expect(await m.settled("purchase-bills", second.id)).toEqual(["160", "420", "260", "PARTIALLY_PAID"]);
+    });
+
+    it("pays several bills at once, and each of them only once at the same moment", async () => {
+      const supplierId = await m.newSupplier();
+      const [first, second] = [await p.confirmedBill({ supplierId }), await p.confirmedBill({ supplierId })];
+      const allocations = [bill(first.id, "840"), bill(second.id, "140.50")];
+      const paid = await m.paid(supplierId, "1000", { allocations });
+      expect(paid).toMatchObject({ allocatedAmount: "980.5", unallocatedAmount: "19.5" });
+      expect(await m.settled("purchase-bills", first.id)).toEqual(["840", "0", "0", "PAID"]);
+      expect(await m.settled("purchase-bills", second.id)).toEqual(["140.5", "0", "699.5", "PARTIALLY_PAID"]);
+
+      const send = (amount: string) => () =>
+        m.send(
+          "supplier-payments",
+          m.supplierPayment(supplierId, amount, { allocations: [bill(second.id, "699.50")] }),
+        );
+      const responses = await overlapping(p.database.owner, p.shop.tenantId, [send("699.50"), send("700")]);
+      expect(outcomes(responses)).toEqual(["201", "409 ALLOCATION_TOO_HIGH"]);
+      expect(await m.settled("purchase-bills", second.id)).toEqual(["840", "0", "0", "PAID"]);
     });
 
     it("keeps customers and suppliers apart", async () => {
@@ -326,6 +401,8 @@ describe("payments", () => {
       const refunded = data(await m.send("supplier-refunds", request), 201);
       expect(refunded).toMatchObject({ paymentType: "SUPPLIER_REFUND", amount: "120" });
       expect((await payment(id)).unallocatedAmount).toBe("180");
+      const more = { ...request, credits: [{ type: "PAYMENT", id, amount: "180.01" }] };
+      await refused("supplier-refunds", more, 409, "ALLOCATION_TOO_HIGH", "credits.0.amount");
     });
   });
 
@@ -428,6 +505,43 @@ describe("payments", () => {
         ["201", "409 SALE_HAS_PAYMENTS"],
         ["200", "400 ALLOCATION_NOT_AVAILABLE"],
       ]).toContainEqual(outcomes(responses));
+    });
+
+    it("never settles twice what is returned at the same moment", async () => {
+      const [customerId, supplierId] = [await m.customer(), await m.newSupplier()];
+      for (const paidFirst of [true, false]) {
+        const [sale, purchase] = [await m.sale(customerId), await p.confirmedBill({ supplierId })];
+        const [credit, debit] = [await m.draftSalesReturn(sale, "1"), await p.draftReturn(purchase, "10")];
+        const receipt = m.receipt(customerId, "118", { allocations: [invoice(sale.id, "118")] });
+        const payout = m.supplierPayment(supplierId, "840", { allocations: [bill(purchase.id, "840")] });
+        for (const { table, id, requests } of [
+          {
+            ...{ table: "sales", id: sale.id },
+            requests: [
+              () => m.send(RECEIPTS, receipt),
+              () => p.admin.post(`/api/v1/sales-returns/${credit.id}/confirm`),
+            ],
+          },
+          {
+            ...{ table: "purchases", id: purchase.id },
+            requests: [
+              () => m.send("supplier-payments", payout),
+              () => p.admin.post(`/api/v1/purchase-returns/${debit.id}/confirm`),
+            ],
+          },
+        ]) {
+          // Both wait for the document, in this order.
+          const lock: [string, string[]] = [`SELECT 1 FROM ${table} WHERE id = $1 FOR UPDATE`, [id]];
+          const responses = await heldUp(p.database.owner, lock, paidFirst ? requests : requests.toReversed());
+          expect(responses.map(({ status, body }) => body.code ?? status)).toEqual(
+            paidFirst ? [201, 200] : [200, "ALLOCATION_TOO_HIGH"],
+          );
+        }
+        // Either the payment settles it and the return is credit, or the other way round.
+        const settled = (total: string) => (paidFirst ? [total, "0", "0", "PAID"] : ["0", total, "0", "PAID"]);
+        expect(await m.settled("sales", sale.id)).toEqual(settled("118"));
+        expect(await m.settled("purchase-bills", purchase.id)).toEqual(settled("840"));
+      }
     });
   });
 
@@ -539,6 +653,19 @@ describe("payments", () => {
         expect([response.status, response.body.code]).toEqual([status, code]);
       }
       expect(await p.state()).toEqual(before);
+    });
+
+    // After the test above, which needs a business without payments.
+    it("keeps the keys of two businesses apart", async () => {
+      const key = randomUUID();
+      const ours = m.receipt(await m.customer(), "42");
+      const first = data(await m.send(RECEIPTS, ours, p.admin, key), 201);
+      const [method] = data(await p.outsider.get("/api/v1/payment-methods"), 200);
+      const theirs = m.receipt(await m.customer(p.otherShop), "42", { paymentMethodId: method.id });
+      const second = data(await m.send(RECEIPTS, theirs, p.outsider, key), 201);
+      expect(second.id).not.toBe(first.id);
+      expect(data(await m.send(RECEIPTS, ours, p.admin, key), 201).id).toBe(first.id);
+      expect(data(await m.send(RECEIPTS, theirs, p.outsider, key), 201).id).toBe(second.id);
     });
 
     it("needs a session", async () => {

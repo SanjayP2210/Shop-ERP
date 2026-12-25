@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/globals";
 import type { Row } from "../support/database.ts";
 import { ALLOCATIONS, METHODS, Money, OPENINGS } from "../support/money.ts";
-import { overlapping } from "../support/overlap.ts";
+import { exact } from "../../src/common/decimal.ts";
+import { heldUp, overlapping } from "../support/overlap.ts";
 import { type Purchasing, TODAY, data, daysAgo, inDays, outcomes } from "../support/purchasing.ts";
 import { databaseUrl } from "../support/database.ts";
 import { runSeed } from "../support/seed.ts";
@@ -89,6 +90,7 @@ describe("ledgers, opening balances and payment methods", () => {
       await p.refused(send({ balanceDate: daysAgo(8) }), 403, "BACKDATING_NOT_ALLOWED", "balanceDate");
       expect((await send({}, p.staff)()).status).toBe(403);
       expect((await p.staff.get(OPENINGS)).status).toBe(403);
+      await p.refused(send({ balanceDate: "2001-04-01" }, p.owner), 409, "FINANCIAL_YEAR_NOT_FOUND", "balanceDate");
       data(await send({ balanceDate: daysAgo(8) }, p.owner)(), 201);
 
       const { id } = await m.opening("supplier", supplierId, "DUE", "70");
@@ -96,6 +98,7 @@ describe("ledgers, opening balances and payment methods", () => {
       const [listed] = data(await browser.get(`${OPENINGS}?partyKind=supplier&partyId=${supplierId}`), 200);
       expect(listed.id).toBe(id);
       expect(listed).not.toHaveProperty("amount");
+      expect((await send({ partyKind: "supplier", partyId: await m.newSupplier() }, browser)()).status).toBe(403);
       expect((await reverseOpening(id, browser)).status).toBe(403);
       expect((await reverseOpening(id, p.outsider)).status).toBe(404);
     });
@@ -173,6 +176,98 @@ describe("ledgers, opening balances and payment methods", () => {
       expect(page.body.data).toMatchObject({ dueAmount: "168", documents: [{ id: opening.id }] });
     });
 
+    /** Ledger, details and list of a party say the same: its balance, what is due, and unused credit. */
+    const agree = async (kind: "customer" | "supplier", id: string, ...expected: [string, string, string]) => {
+      const { closingBalance } = await statement(`${kind}-ledgers/${id}`);
+      const { party, balance, dueAmount, creditAmount, documents, credits } = await outstanding(`${kind}s/${id}`);
+      expect([balance, dueAmount, creditAmount]).toEqual(expected);
+      expect(closingBalance).toBe(balance);
+      expect(exact(dueAmount).minus(creditAmount).toFixed()).toBe(balance);
+      const total = (rows: Row[], field: string) =>
+        rows.reduce((sum, row) => sum.plus(row[field] as string), exact(0)).toFixed();
+      expect([total(documents, "outstandingAmount"), total(credits, "availableAmount")]).toEqual(expected.slice(1));
+      const rows = await outstanding(`${kind}s?pageSize=100&search=${party.code}`);
+      const row = rows.find((listed: Row) => listed.id === id);
+      expect(row ? [row.balance, row.dueAmount, row.creditAmount] : ["0", "0", "0"]).toEqual(expected);
+    };
+    const refund = async (path: string, request: Row) =>
+      data(await m.send(path, { paymentDate: TODAY, paymentMethodId: m.cash, ...request }), 201);
+    const releaseFirst = async (allocations: Row[]) =>
+      data(
+        await p.admin.post(`${ALLOCATIONS}/${allocations[0]!.id as string}/release`, { reason: "Wrong invoice" }),
+        200,
+      );
+
+    it("agree with the ledger of a customer after every step", async () => {
+      const customerId = await m.customer();
+      await agree("customer", customerId, "0", "0", "0");
+      const cancelled = await m.sale(customerId);
+      data(await p.admin.post(`/api/v1/sales/${cancelled.id}/cancel`, { reason: "Entered twice" }), 200);
+      const items = cancelled.items.map(({ productId }: Row) => ({ productId, quantity: "1" }));
+      data(await p.admin.post("/api/v1/sales", { customerId, invoiceDate: TODAY, items }), 201);
+      // Neither a cancelled invoice nor a draft counts.
+      await agree("customer", customerId, "0", "0", "0");
+
+      const sale = await m.sale(customerId);
+      const opening = await m.opening("customer", customerId, "DUE", "50");
+      await agree("customer", customerId, "168", "168", "0");
+      const invoice = (amount: string) => ({ type: "SALE", id: sale.id, amount });
+      const receipt = await m.received(customerId, "200", { allocations: [invoice("100")] });
+      await agree("customer", customerId, "-32", "68", "100");
+
+      const allocate = async (source: Row, target: Row) =>
+        data(await m.send("payment-allocations", { partyKind: "customer", source, targets: [target] }), 201);
+      const allocations = await allocate({ type: "PAYMENT", id: receipt.id }, invoice("18"));
+      await agree("customer", customerId, "-32", "50", "82");
+      await releaseFirst(allocations.slice(1));
+      await agree("customer", customerId, "-32", "68", "100");
+
+      // The credit note settles the last 18.00 of its own invoice, and 100.00 are left of it.
+      const returned = await m.salesReturn(sale, "1");
+      await agree("customer", customerId, "-150", "50", "200");
+      const target = { type: "OPENING_BALANCE", id: opening.id, amount: "50" };
+      await allocate({ type: "SALES_RETURN", id: returned.id }, target);
+      await agree("customer", customerId, "-150", "0", "150");
+
+      const credits = [{ type: "PAYMENT", id: receipt.id, amount: "60" }];
+      const { id } = await refund("customer-refunds", { customerId, credits });
+      await agree("customer", customerId, "-90", "0", "90");
+      data(await m.reverse(id), 200);
+      await agree("customer", customerId, "-150", "0", "150");
+      data(await m.reverse(receipt.id), 200);
+      await agree("customer", customerId, "50", "100", "50");
+    });
+
+    it("agree with the ledger of a supplier after every step", async () => {
+      const supplierId = await m.newSupplier();
+      await p.draftBill({ supplierId });
+      const bill = await p.confirmedBill({ supplierId });
+      await agree("supplier", supplierId, "840", "840", "0");
+      const advance = await m.opening("supplier", supplierId, "ADVANCE", "40");
+      await agree("supplier", supplierId, "800", "840", "40");
+      const settled = (amount: string) => ({ type: "PURCHASE", id: bill.id, amount });
+      const source = { type: "OPENING_BALANCE", id: advance.id };
+      const request = { partyKind: "supplier", source, targets: [settled("40")] };
+      const allocations = data(await m.send("payment-allocations", request), 201);
+      await agree("supplier", supplierId, "800", "800", "0");
+      const paid = await m.paid(supplierId, "1000", { allocations: [settled("800")] });
+      await agree("supplier", supplierId, "-200", "0", "200");
+      // 5 x 80 and 5% GST.
+      const returned = await p.confirmedReturn(bill, "5");
+      await agree("supplier", supplierId, "-620", "0", "620");
+      const credits = [
+        { type: "PURCHASE_RETURN", id: returned.id, amount: "420" },
+        { type: "PAYMENT", id: paid.id, amount: "0.01" },
+      ];
+      const { id } = await refund("supplier-refunds", { supplierId, credits });
+      await agree("supplier", supplierId, "-199.99", "0", "199.99");
+      data(await m.reverse(id), 200);
+      data(await m.reverse(paid.id), 200);
+      await agree("supplier", supplierId, "380", "800", "420");
+      await releaseFirst(allocations);
+      await agree("supplier", supplierId, "380", "840", "460");
+    });
+
     it("lists customers and suppliers with open amounts", async () => {
       const [settled, open] = [await m.customer(), await m.customer()];
       const supplierId = await m.newSupplier();
@@ -224,6 +319,51 @@ describe("ledgers, opening balances and payment methods", () => {
         ...["create", "update", "deactivate", "activate"].map((action) => `payment-method.${action}`),
       ]);
       expect((await p.outsider.patch(`${METHODS}/${id}`, { name: "Mine" })).status).toBe(404);
+    });
+
+    it("lets everyone who records or sees payments choose from them, and change nothing", async () => {
+      const permissions = ["customer-receipts:create", "supplier-payments:create", "refunds:create", "payments:view"];
+      for (const permission of permissions) {
+        const browser = await p.userWith(permission);
+        const listed = data(await browser.get(`${METHODS}?status=ACTIVE`), 200);
+        expect(listed.map(({ id }: Row) => id)).toContain(m.cash);
+        for (const attempt of [
+          () => browser.post(METHODS, { name: "Mine", kind: "OTHER" }),
+          () => browser.patch(`${METHODS}/${m.cash}`, { name: "Mine" }),
+          () => browser.post(`${METHODS}/${m.cash}/deactivate`),
+        ]) {
+          expect((await attempt()).status).toBe(403);
+        }
+      }
+      expect((await (await p.userWith("customers:view")).get(METHODS)).status).toBe(403);
+    });
+
+    it("keeps what payments say about their method", async () => {
+      const add = async (name: string) => data(await p.admin.post(METHODS, { name, kind: "OTHER" }), 201).id as string;
+      const rename = (id: string, name: string) => p.admin.patch(`${METHODS}/${id}`, { name });
+      const customerId = await m.customer();
+      const paymentMethodId = await add("Walet");
+      data(await rename(paymentMethodId, "Wallet"), 200);
+      const receipt = await m.received(customerId, "5", { paymentMethodId });
+      await p.refused(() => rename(paymentMethodId, "Cash counter"), 409, "PAYMENT_METHOD_USED", "name");
+      // Also after its reversal, which stays as history. It can still be replaced.
+      data(await m.reverse(receipt.id), 200);
+      await p.refused(() => rename(paymentMethodId, "Cash counter"), 409, "PAYMENT_METHOD_USED", "name");
+      data(await p.admin.post(`${METHODS}/${paymentMethodId}/deactivate`), 200);
+      const { paymentMethod } = data(await p.admin.get(`/api/v1/payments/${receipt.id}`), 200);
+      expect(paymentMethod).toEqual({ id: paymentMethodId, name: "Wallet", kind: "OTHER" });
+
+      // A payment that is being saved counts too.
+      const other = await add("Voucher");
+      const lock: [string, string[]] = ["SELECT 1 FROM payment_methods WHERE id = $1 FOR UPDATE", [other]];
+      const responses = await heldUp(p.database.owner, lock, [
+        () => m.send("customer-receipts", m.receipt(customerId, "6", { paymentMethodId: other })),
+        () => rename(other, "Cash counter"),
+      ]);
+      expect(responses.map(({ status, body }) => [status, body.code])).toEqual([
+        [201, undefined],
+        [409, "PAYMENT_METHOD_USED"],
+      ]);
     });
   });
 });

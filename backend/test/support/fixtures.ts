@@ -120,6 +120,23 @@ export async function draftSalesReturn(s: Session, shop: Shop, sale: Document, v
   return { id, itemId };
 }
 
+/** Return of the whole original line, confirmed. All of it is credit unless `applied_amount` says otherwise. */
+export async function confirmedPurchaseReturn(
+  s: Session, shop: Shop, purchase: Document, values: Row = {},
+): Promise<Document> {
+  const t = { tenant_id: shop.tenantId, updated_at: now() };
+  const id = await s.insert("purchase_returns", {
+    ...t, return_date: DAY, purchase_id: purchase.id, supplier_id: shop.supplierId, reason: "Damaged",
+    supply_type: "INTRA_STATE", ...TOTALS, created_by_id: shop.userId,
+  });
+  const itemId = await s.insert("purchase_return_items", {
+    ...t, purchase_id: purchase.id, purchase_return_id: id, purchase_item_id: purchase.itemId, quantity: "10",
+    ...LINE_TAX, line_total: "1181.26",
+  });
+  await s.update("purchase_returns", id, { ...confirmed(shop), return_number: next("PRN"), ...values });
+  return { id, itemId };
+}
+
 const confirmed = (shop: Shop) => ({
   status: "CONFIRMED", financial_year_id: shop.yearId, confirmed_at: now(), confirmed_by_id: shop.userId,
 });
