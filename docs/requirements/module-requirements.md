@@ -38,11 +38,14 @@ Confirmed documents keep the party, product, price and tax values as they were a
 | Field | Requirement |
 | --- | --- |
 | Type | Company or individual (Required) |
+| Code | Unique within the business; assigned if left out |
 | Name | Mandatory |
 | Contact | Contact person, phone, email |
 | GSTIN | Optional; format validated when entered |
 | State | Mandatory; determines GST type |
 | Billing and shipping addresses | Shipping may default to billing |
+| City, PIN code, country | Optional; of the billing address |
+| Notes | Optional |
 | Status | Active or inactive |
 | Opening balance | Entered once, through the ledger |
 
@@ -159,11 +162,14 @@ Workflow: [Stock adjustment](workflows.md#13-stock-adjustment).
 | Field | Requirement |
 | --- | --- |
 | Type | Individual, business, hospital, clinic or doctor (Required) |
+| Code | Unique within the business; assigned if left out |
 | Name | Mandatory |
 | Contact | Contact person, phone, email |
 | GSTIN | Optional; format validated when entered |
 | State | Mandatory; determines GST type |
 | Billing and shipping addresses | Multiple shipping addresses are useful for hospitals; one default |
+| City, PIN code, country | Optional; of the billing address |
+| Notes | Optional |
 | Status | Active or inactive |
 | Opening balance | Entered once, through the ledger |
 

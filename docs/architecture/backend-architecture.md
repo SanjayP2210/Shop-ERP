@@ -13,7 +13,7 @@ A module owns its tables. Only the owner writes them; others go through its expo
 | Tenant management | `tenants` | Business registry, profile, time zone, currency and lifecycle | Separate: platform-level data. One table, so one owner |
 | Company settings, financial year | `settings` | Payment methods, financial years, document number series | Merged: small, related configuration |
 | Suppliers | `suppliers` | Supplier master data | Separate. Whether one party can be both supplier and customer is Pending confirmation |
-| Customers | `customers` | Customer master data | Separate, as above |
+| Customers | `customers` | Customer master data | Separate, as above. Rules that both share are in `parties`, which owns no table |
 | Products, categories, brands | `catalog` | Products, categories, brands, units | Merged: categories and brands have no independent behaviour |
 | Purchases | `purchases` | Purchase documents, purchase returns | Returns share the document's rules |
 | Sales | `sales` | Sales documents, sales returns | As above |
