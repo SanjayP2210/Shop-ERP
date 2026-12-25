@@ -60,6 +60,7 @@ flowchart TD
 - `catalog` may read whether `stock_movements` exist, to [protect the unit and batch tracking](product-management.md#rules). It cannot ask `inventory`, which depends on it (AD-29).
 - `inventory` reads products, units and the numbers of the documents behind movements, for its lists (AD-37).
 - `payments` reads documents, returns and opening balances for the outstanding lists, and the numbers of what it allocated (AD-63).
+- `settings` reads whether a payment uses a payment method, before it renames the method. It cannot ask `payments`, which depends on it (AD-64).
 - These are the only exceptions to table ownership. None of them writes.
 
 ## Layers

@@ -218,6 +218,7 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `status` | RecordStatus | No | Default `ACTIVE` |
 
 - **Unique:** `name`, ignoring case and surrounding spaces
+- **Fixed:** `kind`, and `name` once a payment uses the method. The service enforces both
 - **Actors:** `created_by_id`?, `updated_by_id`?
 - **Referenced by:** `payments`
 

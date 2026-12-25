@@ -238,7 +238,7 @@ Workflows: [full](workflows.md#6-sales-with-full-payment), [partial](workflows.m
 | Customer refund | Out | Debit customer |
 | Supplier refund | In | Credit supplier |
 
-Methods: cash, UPI, bank transfer, cheque and other methods configured by the business (Required). A method with history is deactivated, not deleted.
+Methods: cash, UPI, bank transfer, cheque and other methods configured by the business (Required). A method with history is deactivated, not renamed or deleted.
 
 A payment holds: party, date, amount, method, reference (UPI or bank transaction ID, cheque number and date), receiving or paying account if accounts are in scope, notes and allocations.
 

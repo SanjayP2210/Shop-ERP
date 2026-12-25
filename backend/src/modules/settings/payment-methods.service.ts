@@ -64,6 +64,10 @@ export class PaymentMethodsService {
     });
   }
 
+  /**
+   * Only until a payment uses the method. Payments show its name, so another one would change what was recorded about
+   * all of them. A new method takes its place.
+   */
   async rename(id: string, name: string): Promise<PaymentMethod> {
     return this.change(id, "update", { name });
   }
@@ -96,6 +100,10 @@ export class PaymentMethodsService {
       const { name, status } = current;
       const { before, after } = changedValues<{ name: string; status: RecordStatus }>({ name, status }, requested);
       if (Object.keys(after).length === 0) return current;
+      if (after.name !== undefined && (await isUsed(tx, tenantId, id))) {
+        const message = "Payments use this method, so its name is part of them. Deactivate it and add another one";
+        throw conflict("PAYMENT_METHOD_USED", "name", message);
+      }
       const method = await refuseSameName(
         tx.paymentMethod.update({ where: { id, tenantId }, data: { ...after, updatedById: userId }, select: METHOD }),
       );
@@ -109,6 +117,14 @@ export class PaymentMethodsService {
       return method;
     });
   }
+}
+
+/**
+ * Whether any payment uses a locked method. A payment locks its method as well, so none can be added meanwhile. This
+ * reads a table of `payments`, which depends on this module and cannot be asked (AD-64).
+ */
+async function isUsed(tx: TenantClient, tenantId: string, id: string): Promise<boolean> {
+  return (await tx.payment.findFirst({ where: { tenantId, paymentMethodId: id }, select: { id: true } })) !== null;
 }
 
 async function refuseSameName<T>(write: Promise<T>): Promise<T> {
