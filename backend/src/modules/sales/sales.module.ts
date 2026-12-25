@@ -10,6 +10,7 @@ import { DispatchesController } from "./dispatches.controller.ts";
 import { DispatchesService } from "./dispatches.service.ts";
 import { SalesReturnsController } from "./sales-returns.controller.ts";
 import { SalesReturnsService } from "./sales-returns.service.ts";
+import { SaleSettlementService } from "./sale-settlement.service.ts";
 import { SalesController } from "./sales.controller.ts";
 import { SalesService } from "./sales.service.ts";
 
@@ -24,6 +25,7 @@ import { SalesService } from "./sales.service.ts";
     TenantsModule,
   ],
   controllers: [SalesController, DispatchesController, SalesReturnsController],
-  providers: [SalesService, DispatchesService, SalesReturnsService],
+  providers: [SalesService, DispatchesService, SalesReturnsService, SaleSettlementService],
+  exports: [SaleSettlementService],
 })
 export class SalesModule {}

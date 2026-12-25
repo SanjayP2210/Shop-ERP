@@ -391,6 +391,7 @@ export class SalesService {
         invoiceNumber: true,
         financialYearId: true,
         paidAmount: true,
+        creditedAmount: true,
         items: { select: { dispatchedQuantity: true } },
         returns: { where: { status: { not: "CANCELLED" } }, select: { id: true }, take: 1 },
       },
@@ -408,8 +409,9 @@ export class SalesService {
       const message = "The sale has an active dispatch. Cancel its dispatches first";
       throw new ConflictException({ code: "SALE_HAS_DISPATCHES", message });
     }
-    if (!sale.paidAmount.isZero()) {
-      const message = "Payments are allocated to the sale. Release them first";
+    // It has no return of its own, so its credit can only come from the return of another invoice.
+    if (!sale.paidAmount.isZero() || !sale.creditedAmount.isZero()) {
+      const message = "Payments or credits are allocated to the sale. Release them first";
       throw new ConflictException({ code: "SALE_HAS_PAYMENTS", message });
     }
     await this.dates.assertYearOpen(tx, tenantId, sale.financialYearId!);
