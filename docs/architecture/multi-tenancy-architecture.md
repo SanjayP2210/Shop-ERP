@@ -14,7 +14,7 @@ A tenant is one independent business. The multi-tenant direction is Accepted (AD
 
 Security events that occur before a tenant is known, such as a failed sign-in, go to a platform-level security log, not the tenant audit log.
 
-Whether reference lists such as units or tax rates are global or per business is Pending confirmation. New tables are tenant-owned unless there is a stated reason.
+Units belong to a business ([AD-26](../ARCHITECTURE_DECISIONS.md)). Whether other reference lists, such as tax rates, are global or per business is Pending confirmation. New tables are tenant-owned unless there is a stated reason.
 
 ## Tenant identification and context
 

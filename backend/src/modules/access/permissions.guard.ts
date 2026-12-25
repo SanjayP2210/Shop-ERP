@@ -1,9 +1,9 @@
 import { type CanActivate, type ExecutionContext, ForbiddenException, Injectable, Logger } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { requireTenant } from "../../common/context/request-context.ts";
-import { AuthenticatedOnly, Permissions, Public, Roles } from "./access.decorators.ts";
+import { AnyPermission, AuthenticatedOnly, Permissions, Public, Roles } from "./access.decorators.ts";
 
-/** Checks {@link Permissions}, and closes routes that declare no access rule at all. */
+/** Checks {@link Permissions} and {@link AnyPermission}, and closes routes that declare no access rule at all. */
 @Injectable()
 export class PermissionsGuard implements CanActivate {
   private readonly logger = new Logger(PermissionsGuard.name);
@@ -13,9 +13,11 @@ export class PermissionsGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const targets = [context.getHandler(), context.getClass()];
     const required = this.reflector.getAllAndOverride(Permissions, targets);
-    if (required) {
+    const alternatives = this.reflector.getAllAndOverride(AnyPermission, targets);
+    if (required || alternatives) {
       const { permissions } = requireTenant();
-      if (required.every((permission) => permissions.has(permission))) return true;
+      const has = (permission: string) => permissions.has(permission);
+      if ((!required || required.every(has)) && (!alternatives || alternatives.some(has))) return true;
     } else if ([Public, AuthenticatedOnly, Roles].some((rule) => this.reflector.getAllAndOverride(rule, targets))) {
       return true;
     } else {

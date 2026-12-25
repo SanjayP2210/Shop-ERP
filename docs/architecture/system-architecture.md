@@ -1,6 +1,6 @@
 # System Architecture
 
-Entry point for the Shop ERP architecture. Only the database schema and the [backend foundation](backend-foundation.md) are implemented; the other documents describe the intended design.
+Entry point for the Shop ERP architecture. The documents marked as implemented describe what exists; the others describe the intended design.
 
 ## Status labels
 
@@ -20,6 +20,9 @@ Used across `docs/architecture/` and `docs/decisions/`:
 | [Backend](backend-architecture.md) | NestJS modules, layers and communication |
 | [Backend foundation](backend-foundation.md) | Implemented: API conventions, database access, logging, tenant transactions |
 | [Backend environment](backend-environment.md) | Environment variables |
+| [Authentication](authentication.md) | Implemented: sign-in, sessions, roles and permissions |
+| [Business management](business-management.md) | Implemented: business profile, settings, members, audit trail |
+| [Product management](product-management.md) | Implemented: products, categories, brands, units |
 | [Database](database-architecture.md) | PostgreSQL and Prisma rules |
 | [Database design](database-design.md) | Implemented schema: tenancy, integrity, financial modelling |
 | [Database entities](database-entities.md) | Every table, with ER diagrams |

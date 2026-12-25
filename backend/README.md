@@ -1,8 +1,8 @@
 # Shop ERP Backend
 
-NestJS API for Shop ERP. It currently contains the application foundation, authentication, authorization, business and member management, and the database schema. Products, purchases, sales and the other trading modules do not exist yet.
+NestJS API for Shop ERP. It currently contains the application foundation, authentication, authorization, business and member management, product management, and the database schema. Purchases, sales and the other trading modules do not exist yet.
 
-How it works is described in [Backend foundation](../docs/architecture/backend-foundation.md), [Authentication](../docs/architecture/authentication.md) and [Business management](../docs/architecture/business-management.md), and every setting in [Backend environment](../docs/architecture/backend-environment.md).
+How it works is described in [Backend foundation](../docs/architecture/backend-foundation.md), [Authentication](../docs/architecture/authentication.md), [Business management](../docs/architecture/business-management.md) and [Product management](../docs/architecture/product-management.md), and every setting in [Backend environment](../docs/architecture/backend-environment.md).
 
 ## Technology
 

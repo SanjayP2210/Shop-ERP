@@ -8,10 +8,11 @@ import { TenantDatabaseModule } from "./database/database.module.ts";
 import { HealthModule } from "./health/health.module.ts";
 import { AccessModule, PermissionsGuard, RolesGuard } from "./modules/access/index.ts";
 import { AuthModule, JwtAuthGuard } from "./modules/auth/index.ts";
+import { CatalogModule } from "./modules/catalog/index.ts";
 import { TenantsModule } from "./modules/tenants/index.ts";
 
 @Module({
-  imports: [ConfigModule, TenantDatabaseModule, HealthModule, AccessModule, AuthModule, TenantsModule],
+  imports: [ConfigModule, TenantDatabaseModule, HealthModule, AccessModule, AuthModule, TenantsModule, CatalogModule],
   providers: [
     // In this order: who the user is, then what they may do.
     { provide: APP_GUARD, useClass: JwtAuthGuard },

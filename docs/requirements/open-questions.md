@@ -69,11 +69,13 @@ When an item is decided, record it here with the date and approver, update the a
 
 - **Why it matters:** registration type decides invoice content, whether tax is charged, and whether purchase tax is recoverable or part of cost.
 - **Recommended default:** regular registration, CGST and SGST or IGST by state, purchase tax excluded from stock cost. Confirm with the accountant.
+- **Until decided:** the HSN code of a product is optional, whatever the business's registration ([products](../architecture/product-management.md#prices-and-tax)).
 
 ### OQ-06 GST-inclusive or exclusive pricing
 
 - **Why it matters:** the same price gives different totals, and MRP already includes tax.
 - **Recommended default:** tax-exclusive entry for purchases; a business setting for sales, initially inclusive for retail-style selling, with the choice shown on each invoice.
+- **Until decided:** [product prices](../architecture/product-management.md#prices-and-tax) are stored as entered, no tax is calculated, and MRP is compared with the selling price as entered.
 
 ### OQ-07 Rounding
 

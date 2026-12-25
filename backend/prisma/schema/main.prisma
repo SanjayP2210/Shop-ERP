@@ -2,7 +2,8 @@
 //
 // Rules that Prisma cannot express (CHECK constraints, partial unique indexes,
 // Row-Level Security, grants, immutability triggers) live in the migration
-// "integrity_and_tenant_isolation". See docs/architecture/database-design.md.
+// "integrity_and_tenant_isolation", and unique indexes that ignore case in
+// "case_insensitive_uniqueness". See docs/architecture/database-design.md.
 
 generator client {
   provider = "prisma-client"

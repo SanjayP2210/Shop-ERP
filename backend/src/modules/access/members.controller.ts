@@ -1,10 +1,10 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
+import { PageQueryDto } from "../../common/dto/page-query.dto.ts";
 import { RateLimitGuard } from "../../common/guards/rate-limit.guard.ts";
 import { ApiSuccess } from "../../common/types/api-response.ts";
 import { Permissions } from "./access.decorators.ts";
 import { AddMemberDto } from "./dto/add-member.dto.ts";
 import { ChangeRoleDto } from "./dto/change-role.dto.ts";
-import { ListMembersDto } from "./dto/list-members.dto.ts";
 import { type Member, MembersService } from "./members.service.ts";
 
 /** Members of the selected business. Changes that involve an owner need more; the service checks that. */
@@ -14,7 +14,7 @@ export class MembersController {
 
   @Permissions(["users:view"])
   @Get()
-  async list(@Query() query: ListMembersDto): Promise<ApiSuccess<Member[]>> {
+  async list(@Query() query: PageQueryDto): Promise<ApiSuccess<Member[]>> {
     const { members, total } = await this.members.list(query);
     return new ApiSuccess(members, { meta: { page: query.page, pageSize: query.pageSize, total } });
   }

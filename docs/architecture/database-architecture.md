@@ -37,7 +37,7 @@ Raw queries use parameterized tagged templates only. `$queryRawUnsafe` with user
 
 - PostgreSQL does not index foreign keys automatically; index them.
 - Tenant-owned tables lead composite indexes with `tenant_id`, matching real filters, for example `(tenant_id, document_date)`.
-- Add other indexes (partial, trigram for name search) in response to actual queries, checked with `EXPLAIN`.
+- Add other indexes, such as partial ones, in response to actual queries, checked with `EXPLAIN`. A trigram index for name search [does not work under Row-Level Security](product-management.md#search-performance).
 
 ## Deletion policy
 

@@ -313,7 +313,7 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `description` | text | Yes | |
 | `status` | RecordStatus | No | Default `ACTIVE` |
 
-- **Unique:** `name`
+- **Unique:** `name`, ignoring case and surrounding spaces
 - **Actors:** `created_by_id`?, `updated_by_id`?
 - **Referenced by:** `products`
 
@@ -326,7 +326,7 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `name` | varchar(100) | No | |
 | `status` | RecordStatus | No | Default `ACTIVE` |
 
-- **Unique:** `name`
+- **Unique:** `name`, ignoring case and surrounding spaces
 - **Actors:** `created_by_id`?, `updated_by_id`?
 - **Referenced by:** `products`
 
@@ -341,7 +341,7 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `decimal_places` | smallint | No | Default `0`. Decimal places allowed in quantities of this unit (0 to 3) |
 | `status` | RecordStatus | No | Default `ACTIVE` |
 
-- **Unique:** `name`; `symbol`
+- **Unique:** `name`; `symbol`; both, ignoring case and surrounding spaces
 - **Actors:** `created_by_id`?, `updated_by_id`?
 - **Referenced by:** `products`
 
@@ -367,7 +367,7 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `track_batches` | boolean | No | Default `false`. Batch-tracked products need a batch on every stock movement |
 | `status` | RecordStatus | No | Default `ACTIVE` |
 
-- **Unique:** `product_code`; `barcode`
+- **Unique:** `product_code`, ignoring case and surrounding spaces; `barcode`, exactly as written
 - **Indexes:** `category_id`; `brand_id`; `unit_id`; `name`
 - **Actors:** `created_by_id`?, `updated_by_id`?
 - **Referenced by:** `inventory`, `product_batches`, `purchase_items`, `sale_items`, `stock_adjustments`, `stock_movements`

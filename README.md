@@ -77,10 +77,11 @@ Then follow the [backend README](backend/README.md), which covers the database, 
 - [Backend foundation](docs/architecture/backend-foundation.md)
 - [Authentication and authorization](docs/architecture/authentication.md)
 - [Business and member management](docs/architecture/business-management.md)
+- [Product management](docs/architecture/product-management.md)
 - [Backend environment](docs/architecture/backend-environment.md)
 - [Database design](docs/architecture/database-design.md)
 - [Claude Code instructions](CLAUDE.md)
 
 ## Development status
 
-The database schema, the backend foundation, authentication and authorization are in place. The API offers sign-in and health checks; no business module or user interface exists yet. See [project status](docs/PROJECT_STATUS.md).
+The database schema, the backend foundation, authentication and authorization are in place. The API offers sign-in, health checks, business and member management, and product management. Purchases, sales, the other trading modules and the user interface do not exist yet. See [project status](docs/PROJECT_STATUS.md).

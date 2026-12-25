@@ -64,7 +64,7 @@ Workflow: [Supplier registration](workflows.md#1-supplier-registration).
 | Field | Requirement |
 | --- | --- |
 | Name | Mandatory |
-| SKU / product code | Mandatory, unique in the business |
+| Product code | Mandatory, unique in the business. There is no separate SKU ([AD-25](../ARCHITECTURE_DECISIONS.md)) |
 | Barcode | Optional, unique when present |
 | Category | Mandatory; categories are maintained by the business |
 | Brand / manufacturer | Optional |
@@ -73,12 +73,12 @@ Workflow: [Supplier registration](workflows.md#1-supplier-registration).
 | Selling price | Default for new sales lines |
 | MRP | Optional where the product has none |
 | GST percentage | Mandatory; zero is allowed |
-| HSN code | Mandatory if the business is GST registered |
+| HSN code | Mandatory if the business is GST registered. Optional until [OQ-05](open-questions.md#oq-05-gst-registration-and-tax-treatment) is decided |
 | Minimum stock level | Optional; drives low stock alerts |
 | Track batch and expiry | Yes or no ([OQ-11](open-questions.md#oq-11-batch-and-expiry-tracking)) |
 | Status | Active or inactive |
 
-Search by name, SKU or barcode. Filter by category, brand, status and stock level (in stock, low, out).
+Search by name, product code or barcode. Filter by category, brand, status and stock level (in stock, low, out).
 
 Pricing and stock behaviour:
 
@@ -88,7 +88,7 @@ Pricing and stock behaviour:
 - The unit and batch tracking setting cannot change once the product has stock movements.
 - An inactive product cannot be added to new purchases or sales. Returns against earlier documents remain allowed.
 
-Workflow: [Product creation](workflows.md#2-product-creation).
+Workflow: [Product creation](workflows.md#2-product-creation). What is implemented: [Product management](../architecture/product-management.md).
 
 ## Purchase management
 
