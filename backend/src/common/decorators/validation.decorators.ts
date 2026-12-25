@@ -31,6 +31,17 @@ export const IsText = (max: number) =>
     }),
   );
 
+/** The same rule as the database: special registrations differ from the pattern of regular taxpayers. */
+export const IsGstin = () =>
+  applyDecorators(
+    Trim(),
+    Matches(/^[0-9]{2}[0-9A-Z]{13}$/, {
+      message: "$property must be 2 digits followed by 13 digits or capital letters",
+    }),
+  );
+
+export const IsStateCode = () => Matches(/^[0-9]{2}$/, { message: "$property must be a two-digit GST state code" });
+
 /** The ID of another record, in lower case as PostgreSQL returns it, so that the two can be compared. */
 export const IsId = () =>
   applyDecorators(
