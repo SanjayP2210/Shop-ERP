@@ -1,9 +1,10 @@
 // Shop ERP database schema. One file per backend module.
 //
 // Rules that Prisma cannot express (CHECK constraints, partial unique indexes,
-// Row-Level Security, grants, immutability triggers) live in the migration
-// "integrity_and_tenant_isolation", and unique indexes that ignore case in
-// "case_insensitive_uniqueness". See docs/architecture/database-design.md.
+// Row-Level Security, grants, immutability triggers) live in the migrations
+// "integrity_and_tenant_isolation" and "purchase_and_inventory", and unique indexes
+// that ignore case in "case_insensitive_uniqueness" and "purchase_and_inventory".
+// See docs/architecture/database-design.md.
 
 generator client {
   provider = "prisma-client"
@@ -20,7 +21,7 @@ enum RecordStatus {
   INACTIVE
 }
 
-/// Lifecycle of purchases, sales and returns. Only DRAFT is editable.
+/// Lifecycle of purchases, sales, returns and stock adjustments. Only DRAFT is editable.
 enum DocumentStatus {
   DRAFT
   CONFIRMED

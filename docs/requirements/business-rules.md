@@ -10,15 +10,15 @@ Uniqueness is always within one business.
 | --- | --- | --- |
 | BR-01 | Product codes, unit symbols, and the names of categories, brands and units are unique, ignoring case and surrounding spaces. Barcode is unique when present. Values of inactive records are not reused | R (product code), D ([AD-26](../ARCHITECTURE_DECISIONS.md)), P |
 | BR-02 | A supplier GSTIN is unique among suppliers, and a customer GSTIN among customers | P |
-| BR-03 | Our sales invoice, return and receipt numbers are unique within their series and never reused ([OQ-08](open-questions.md#oq-08-document-numbering)) | P |
-| BR-04 | The same supplier invoice number cannot be confirmed twice for one supplier in one financial year, ignoring case and surrounding spaces. A cancelled purchase frees the number | P |
+| BR-03 | Our sales invoice, return and receipt numbers are unique within their series and never reused ([OQ-08](open-questions.md#oq-08-document-numbering)) | D |
+| BR-04 | The same supplier invoice number cannot be confirmed twice for one supplier in one financial year, ignoring case and surrounding spaces. A cancelled purchase frees the number | D |
 
 ## Quantities and stock
 
 | ID | Rule | Status |
 | --- | --- | --- |
 | BR-05 | Transaction quantities are above zero, with no more decimals than the unit allows. A confirmed document has at least one line | P |
-| BR-06 | Stock cannot go negative, including under concurrent sales ([OQ-12](open-questions.md#oq-12-negative-stock)) | R (no overselling), P |
+| BR-06 | Stock cannot go negative, including under concurrent sales ([OQ-12](open-questions.md#oq-12-negative-stock)) | R (no overselling), D |
 | BR-07 | Every stock change has a movement record naming its source and user. No direct edit of stock balances | R |
 | BR-08 | Availability is checked at confirmation, not only at entry. Drafts do not reserve stock | D (check at confirmation of sales, [OQ-03](open-questions.md#oq-03-staff-permissions)), P |
 | BR-09 | Batch-tracked products need a batch number, and an expiry date where applicable, on stock in. Expired batches cannot be sold ([OQ-11](open-questions.md#oq-11-batch-and-expiry-tracking)) | P |
@@ -32,8 +32,8 @@ Uniqueness is always within one business.
 | BR-12 | A discount is a percentage (0 to 100) or an amount, not above the value it reduces | P |
 | BR-13 | An invoice-level discount is apportioned across lines by value before tax, with any remainder distributed so the parts add up exactly | P |
 | BR-14 | The tax-inclusive selling price per unit may not exceed MRP when one is recorded. With batch-specific MRP, the batch value applies | P |
-| BR-15 | GST is calculated per line at the rate held on the line. Same state as the business: CGST and SGST, half the rate each. Different state: IGST. The accountant confirms place-of-supply exceptions ([OQ-05](open-questions.md#oq-05-gst-registration-and-tax-treatment)) | P |
-| BR-16 | Each tax component is rounded half-up to 2 decimals per line. Any invoice round-off to whole rupees is shown separately ([OQ-07](open-questions.md#oq-07-rounding)) | P |
+| BR-15 | GST is calculated per line at the rate held on the line. Same state as the business: CGST and SGST, half the rate each. Different state: IGST. The accountant confirms place-of-supply exceptions ([OQ-05](open-questions.md#oq-05-gst-registration-and-tax-treatment)) | D |
+| BR-16 | Each tax component is rounded half-up to 2 decimals per line. Any invoice round-off to whole rupees is shown separately ([OQ-07](open-questions.md#oq-07-rounding)) | D (per line and purchases), P |
 
 ### Calculation order
 
@@ -88,7 +88,7 @@ Illustration (the rate is an example only): 10 units at 125.00, 10% discount, 5%
 | BR-25 | Confirmed documents are not edited ([OQ-15](open-questions.md#oq-15-editing-after-confirmation)) | D (sales, by staff, [OQ-03](open-questions.md#oq-03-staff-permissions)), P |
 | BR-26 | Confirmed financial transactions are never physically deleted; corrections are linked reversals with reason, user and time | R |
 | BR-27 | A document is cancelled at most once, and not while it has a confirmed return or when reversal would make stock negative | P |
-| BR-28 | No posting is dated in a closed financial year, or in the future ([OQ-09](open-questions.md#oq-09-financial-year-and-backdating)) | P |
+| BR-28 | No posting is dated in a closed financial year, or in the future ([OQ-09](open-questions.md#oq-09-financial-year-and-backdating)) | D |
 | BR-29 | Audit records, stock movements and ledger entries are append-only | P |
 | BR-30 | Master data referenced by any transaction is deactivated, not deleted | P |
 | BR-31 | Every confirmation of a sale records the signed-in user | D ([OQ-03](open-questions.md#oq-03-staff-permissions)) |

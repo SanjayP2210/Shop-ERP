@@ -1,6 +1,6 @@
 import { applyDecorators } from "@nestjs/common";
 import { Transform } from "class-transformer";
-import { IsUUID, Matches, ValidateIf } from "class-validator";
+import { IsUUID, Matches, ValidateBy, ValidateIf, isISO8601 } from "class-validator";
 
 /** Removes surrounding spaces. Anything but text is left to the validators. */
 export const Trim = () =>
@@ -63,3 +63,35 @@ export const IsPercentage = () =>
   Matches(/^(?:\d{1,2}(?:\.\d{1,4})?|100(?:\.0{1,4})?)$/, {
     message: "$property must be a decimal string from 0 to 100, with at most 4 digits after the point",
   });
+
+/** The same, above 0. */
+export const IsPositiveDecimalString = (precision: number, scale: number) =>
+  Matches(new RegExp(`^(?=.*[1-9])\\d{1,${precision - scale}}(?:\\.\\d{1,${scale}})?$`), {
+    message: `$property must be a decimal string above 0, with at most ${precision - scale} digits before and ${scale} after the point`,
+  });
+
+/** The same, with an optional minus sign. */
+export const IsSignedDecimalString = (precision: number, scale: number) =>
+  Matches(new RegExp(`^-?\\d{1,${precision - scale}}(?:\\.\\d{1,${scale}})?$`), {
+    message: `$property must be a decimal string with at most ${precision - scale} digits before and ${scale} after the point`,
+  });
+
+/** A calendar date that exists, as `YYYY-MM-DD`, from 1900 to 2099. */
+export const IsBusinessDate = () =>
+  ValidateBy({
+    name: "isBusinessDate",
+    validator: {
+      validate: (value: unknown) =>
+        typeof value === "string" && /^(?:19|20)\d{2}-\d{2}-\d{2}$/.test(value) && isISO8601(value, { strict: true }),
+      defaultMessage: () => "$property must be a date that exists, as YYYY-MM-DD from 1900 to 2099",
+    },
+  });
+
+/** What a list is searched for: part of a text, in any case. Blank text finds everything. */
+export const IsSearchText = () =>
+  applyDecorators(
+    Trim(),
+    Matches(/^[^\p{Cc}\p{Cs}\p{Zl}\p{Zp}]{0,200}$/u, {
+      message: "$property must be text of at most 200 characters on one line",
+    }),
+  );

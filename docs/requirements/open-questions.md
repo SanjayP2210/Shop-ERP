@@ -13,20 +13,20 @@ When an item is decided, record it here with the date and approver, update the a
 | OQ-01 | Expenses, cash and bank accounts | Phase 3 |
 | OQ-02 | Dispatch | Phase 4 |
 | OQ-03 | Staff permissions | Decided |
-| OQ-04 | Transaction approval | Phase 3 |
-| OQ-05 | GST registration and tax treatment | Phase 2 |
-| OQ-06 | GST-inclusive or exclusive pricing | Phase 2 |
-| OQ-07 | Rounding | Phase 2 |
-| OQ-08 | Document numbering | Phase 3 |
-| OQ-09 | Financial year and backdating | Phase 1 |
+| OQ-04 | Transaction approval | Decided |
+| OQ-05 | GST registration and tax treatment | Decided, to check with the accountant |
+| OQ-06 | GST-inclusive or exclusive pricing | Decided for purchases |
+| OQ-07 | Rounding | Decided for purchases |
+| OQ-08 | Document numbering | Decided |
+| OQ-09 | Financial year and backdating | Decided |
 | OQ-10 | Units of measurement | Decided |
-| OQ-11 | Batch and expiry tracking | Phase 2 |
-| OQ-12 | Negative stock | Phase 3 |
-| OQ-13 | Inventory valuation | Phase 3 |
+| OQ-11 | Batch and expiry tracking | Decided for stock |
+| OQ-12 | Negative stock | Decided |
+| OQ-13 | Inventory valuation | Decided |
 | OQ-14 | Damaged, expired and non-sellable goods | Phase 3 |
-| OQ-15 | Editing after confirmation | Phase 3 |
+| OQ-15 | Editing after confirmation | Decided for purchases and stock |
 | OQ-16 | Cancellation rules | Phase 3 |
-| OQ-17 | Return conditions | Phase 3 |
+| OQ-17 | Return conditions | Decided for purchases |
 | OQ-18 | Refunds and credit notes | Phase 3 |
 | OQ-19 | Credit terms and limits | Phase 4 |
 | OQ-20 | Payment allocation and advances | Phase 3 |
@@ -64,33 +64,40 @@ When an item is decided, record it here with the date and approver, update the a
 
 - **Why it matters:** a second-person approval adds control but slows billing.
 - **Recommended default:** no separate approval step. Confirmation by a permitted user is the approval. Already decided for sales ([OQ-03](#oq-03-staff-permissions)).
+- **Decided:** no approval step for purchases, returns or adjustments. Approved by the project maintainer on 2026-12-25 (Task 7).
 
 ### OQ-05 GST registration and tax treatment
 
 - **Why it matters:** registration type decides invoice content, whether tax is charged, and whether purchase tax is recoverable or part of cost.
 - **Recommended default:** regular registration, CGST and SGST or IGST by state, purchase tax excluded from stock cost. Confirm with the accountant.
-- **Until decided:** the HSN code of a product is optional, whatever the business's registration ([products](../architecture/product-management.md#prices-and-tax)).
+- **Decided:** as recommended. Approved by the project maintainer on 2026-12-25 (Task 7). Not yet confirmed with an accountant.
+- **Still open:** whether the HSN code of a product is required. Until then, the HSN code of a product is optional, whatever the business's registration ([products](../architecture/product-management.md#prices-and-tax)).
 
 ### OQ-06 GST-inclusive or exclusive pricing
 
 - **Why it matters:** the same price gives different totals, and MRP already includes tax.
 - **Recommended default:** tax-exclusive entry for purchases; a business setting for sales, initially inclusive for retail-style selling, with the choice shown on each invoice.
-- **Until decided:** [product prices](../architecture/product-management.md#prices-and-tax) are stored as entered, no tax is calculated, and MRP is compared with the selling price as entered.
+- **Decided:** purchase prices are entered without tax. Approved by the project maintainer on 2026-12-25 (Task 7).
+- **Still open, needed with sales:** [product prices](../architecture/product-management.md#prices-and-tax) are stored as entered, no tax is calculated, and MRP is compared with the selling price as entered.
 
 ### OQ-07 Rounding
 
 - **Why it matters:** differences of paise cause mismatches with supplier invoices and tax returns.
 - **Recommended default:** half-up per line to 2 decimals; sales totals rounded to the whole rupee with a visible round-off line; purchases allow a small round-off to match the supplier's invoice.
+- **Decided:** half-up per line to 2 decimals, and a small round-off on purchases, [at most 1.00](../architecture/purchase-management.md#to-confirm). Approved by the project maintainer on 2026-12-25 (Task 7).
+- **Still open:** round-off of sales totals.
 
 ### OQ-08 Document numbering
 
 - **Why it matters:** invoice numbers have legal requirements and cannot be changed after issue.
 - **Recommended default:** separate series per document type, prefix, financial year and sequence (for example `INV/26-27/00001`), within 16 characters, assigned at confirmation, restarting each year.
+- **Decided:** as recommended. Approved by the project maintainer on 2026-12-25 (Task 7).
 
 ### OQ-09 Financial year and backdating
 
 - **Why it matters:** affects numbering, reports and whether past periods can change.
 - **Recommended default:** April to March; backdating allowed within the open year, by the owner only beyond a few days; no future dates. Stock cost follows posting order, not business date.
+- **Decided:** as recommended, where "a few days" is 7. Approved by the project maintainer on 2026-12-25 (Task 7).
 
 ### OQ-10 Units of measurement
 
@@ -102,17 +109,21 @@ When an item is decided, record it here with the date and approver, update the a
 
 - **Why it matters:** sterile and consumable items expire, and recalls need traceability. Adding batches later means rebuilding stock history.
 - **Recommended default:** include from the start, switched on per product; suggest earliest expiry first and let the user change it; block expired stock.
+- **Decided:** batches and expiry dates, switched on per product. Approved by the project maintainer on 2026-12-25 (Task 7).
+- **Still open, needed with sales:** the order in which batches are sold.
 
 ### OQ-12 Negative stock
 
 - **Why it matters:** allowing it lets billing continue when entry lags, but makes stock and cost unreliable.
 - **Recommended default:** never allowed.
+- **Decided:** never allowed. Approved by the project maintainer on 2026-12-25 (Task 7).
 
 ### OQ-13 Inventory valuation
 
 - **Why it matters:** changes stock value and gross profit, and is hard to change after trading starts.
 - **Recommended default:** moving weighted average cost per product, after purchase discounts. Freight and other charges are not added to cost in the first release. Sales keep the cost used; a purchase return removes stock at current average while the supplier is debited at the original price.
 - **Alternatives:** FIFO, or cost per batch.
+- **Decided:** as recommended, [implemented](../architecture/inventory-management.md#cost). Approved by the project maintainer on 2026-12-25 (Task 7).
 
 ### OQ-14 Damaged, expired and non-sellable goods
 
@@ -123,6 +134,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 - **Why it matters:** edits break the audit trail and tax records, especially after payment.
 - **Recommended default:** no edits to amounts, quantities, party or date, paid or not; cancel and re-issue, or use a return. Non-financial notes may be edited with audit.
+- **Decided:** confirmed purchases, returns and adjustments cannot be edited, not even their notes. Approved by the project maintainer on 2026-12-25 (Task 7).
 
 ### OQ-16 Cancellation rules
 
@@ -133,6 +145,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 - **Why it matters:** returns without an original invoice cannot be validated, and time limits are a business policy.
 - **Recommended default:** original document required; no system time limit; owner confirms.
+- **Decided:** a purchase return needs the original bill and has no time limit. Whoever has `purchase-returns:confirm` confirms it. Approved by the project maintainer on 2026-12-25 (Task 7).
 
 ### OQ-18 Refunds and credit notes
 

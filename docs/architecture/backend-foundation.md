@@ -2,7 +2,7 @@
 
 What Task 2 implemented. The overall design, including parts not built yet, is in [Backend architecture](backend-architecture.md). Setup and commands are in the [backend README](../../backend/README.md), and settings in [Backend environment](backend-environment.md).
 
-Task 3 added [authentication and authorization](authentication.md), Task 4 [business management](business-management.md), Task 5 [product management](product-management.md), and Task 6 [suppliers and customers](supplier-customer-management.md). Redis, the job worker and the trading modules (purchases, sales and so on) are **not** implemented.
+Task 3 added [authentication and authorization](authentication.md), Task 4 [business management](business-management.md), Task 5 [product management](product-management.md), Task 6 [suppliers and customers](supplier-customer-management.md), and Task 7 [purchases](purchase-management.md) and [inventory](inventory-management.md). Redis, the job worker, sales, payments and reports are **not** implemented.
 
 ## Structure
 
@@ -15,13 +15,14 @@ backend/src/
 ├── config/                 # Validated environment, logger
 ├── database/               # Prisma Client and tenant transactions
 ├── health/
-├── modules/                # access, audit, auth, catalog, customers, parties, suppliers, tenants
+├── modules/                # access, accounting, audit, auth, catalog, customers, inventory,
+│                           # parties, purchases, settings, suppliers, tenants
 └── generated/prisma/       # Generated, not committed
 ```
 
 Business modules go in `src/modules/<module>/` and are imported in `app.module.ts`.
 
-Shared helpers: validation decorators in `common/decorators/validation.decorators.ts`, `PageQueryDto` for paged lists in `common/dto/page-query.dto.ts`, `containsText` (literal, case-insensitive search) in `database/text-filter.ts`, and `violatedIndex` (which unique index a write broke) in `database/unique-violation.ts`.
+Shared helpers: validation decorators in `common/decorators/validation.decorators.ts`, `PageQueryDto` for paged lists in `common/dto/page-query.dto.ts`, `containsText` (literal, case-insensitive search) in `database/text-filter.ts`, and `violatedIndex` (which unique index a write broke) in `database/unique-violation.ts`. Exact calculation is in `common/decimal.ts`, business dates in `common/business-date.ts`, and errors that name a field in `common/errors.ts`.
 
 The project uses ES modules. Relative imports carry the `.ts` extension, which the build rewrites to `.js`.
 
@@ -115,6 +116,7 @@ Rules for future services:
 - Filter by `tenantId` explicitly as well. RLS is the backstop.
 - Never use a session-level `SET` or `set_config(..., false)`; it would stay on the pooled connection.
 - Keep the work short and free of network calls. Prisma rolls back an interactive transaction after 5 seconds by default.
+- Work that posts documents or stock uses `TenantDatabase.post`, with [longer limits and a retry after deadlocks](transaction-architecture.md#isolation-and-locking). The work may run again, so it has no effects outside the database.
 - `DatabaseService.unscoped` is only for the global and identity tables, in `auth`, `access` and `tenants`.
 
 ## Security
@@ -125,8 +127,8 @@ Rules for future services:
 
 | Suite | Covers |
 | --- | --- |
-| Unit (Jest, `src/**/*.spec.ts`) | Configuration, validation, log level, health, access guards, permission catalogue, password rules, cookie, origin and CSRF checks, shared, catalog, supplier and customer input rules, search text, audit values |
-| End-to-end (Jest and Supertest, `test/e2e/`) | The real application on real PostgreSQL, as a restricted login role: startup, shutdown, outage, responses, errors, CORS, authentication, authorization, the permissions of each role, the permission seed, business and member management, product and master data management, suppliers and customers, tenant isolation |
-| Database (Node.js runner, `test/*.test.ts`) | What the schema guarantees: tenant isolation, documents, stock, payments, confirming a sale, uniqueness in the catalog with its migration, and suppliers and customers |
+| Unit (Jest, `src/**/*.spec.ts`) | Configuration, validation, log level, health, access guards, permission catalogue, password rules, cookie, origin and CSRF checks, shared, catalog, supplier and customer input rules, search text, audit values, exact calculation, dates, costs, purchase and return amounts |
+| End-to-end (Jest and Supertest, `test/e2e/`) | The real application on real PostgreSQL, as a restricted login role: startup, shutdown, outage, responses, errors, CORS, authentication, authorization, the permissions of each role, the permission seed, business and member management, product and master data management, suppliers and customers, purchases, returns, stock adjustments and stock views, tenant isolation |
+| Database (Node.js runner, `test/*.test.ts`) | What the schema guarantees: tenant isolation, documents, stock, payments, confirming a sale, uniqueness in the catalog with its migration, suppliers and customers, stock adjustments and batches |
 
 `createApplication` in `test/support/application.ts` starts the application for a test, optionally with test-only controllers.

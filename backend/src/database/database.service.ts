@@ -74,13 +74,23 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
    * Business modules use `TenantDatabase`, which supplies the tenant.
    *
    * @param tenantId From a verified membership, never directly from request input.
+   * @param options Limits in milliseconds. Without them, those of Prisma apply.
    */
-  async withTenant<T>(tenantId: string, work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  async withTenant<T>(
+    tenantId: string,
+    work: (tx: Prisma.TransactionClient) => Promise<T>,
+    options: { timeout?: number; lockTimeout?: number } = {},
+  ): Promise<T> {
     if (!isUUID(tenantId)) throw new Error("A tenant transaction requires a valid tenant ID");
-    return this.unscoped.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
-      return work(tx);
-    });
+    const { timeout, lockTimeout = 0 } = options;
+    return this.unscoped.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`
+          SELECT set_config('app.tenant_id', ${tenantId}, true), set_config('lock_timeout', ${String(lockTimeout)}, true)`;
+        return work(tx);
+      },
+      { timeout },
+    );
   }
 
   /**

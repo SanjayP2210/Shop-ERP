@@ -4,16 +4,23 @@ import type { TestDatabase } from "./database.ts";
  * Sends requests that change the same business so that they overlap for certain. They are already
  * authorized when they wait for its row, in the given order, and are then let through.
  */
-export async function overlapping<T>(
+export const overlapping = <T>(db: TestDatabase, tenantId: string, requests: (() => PromiseLike<T>)[]): Promise<T[]> =>
+  heldUp(db, ["SELECT 1 FROM businesses WHERE id = $1 FOR UPDATE", [tenantId]], requests);
+
+/**
+ * The same with another lock. The first request runs until it needs what `lock` holds. Each following one
+ * is sent when those before it wait, so it must need something that they hold.
+ */
+export async function heldUp<T>(
   db: TestDatabase,
-  tenantId: string,
+  lock: [sql: string, values?: unknown[]],
   requests: (() => PromiseLike<T>)[],
 ): Promise<T[]> {
   const blocker = await db.pool.connect();
   const pending: Promise<T>[] = [];
   try {
     await blocker.query("BEGIN");
-    await blocker.query("SELECT 1 FROM businesses WHERE id = $1 FOR UPDATE", [tenantId]);
+    await blocker.query(...lock);
     for (const send of requests) {
       // A request of Supertest is sent only when something waits for it.
       pending.push(Promise.resolve(send()));

@@ -155,7 +155,7 @@ export const insertAllocation = (s: Session, shop: Shop, values: Row) =>
     tenant_id: shop.tenantId, amount: "100.00", allocation_date: DAY, created_by_id: shop.userId, ...values,
   });
 
-/** Opening stock: adjustment, movement and balance, as the inventory service will write them. */
+/** Opening stock: adjustment, movement and balance, as the inventory service writes them. */
 export async function openStock(
   s: Session, shop: Shop, quantity: string, productId = shop.productId, batchId: string | null = null,
 ): Promise<{ adjustmentId: string; movementId: string }> {
@@ -164,12 +164,12 @@ export async function openStock(
     created_by_id: shop.userId,
   };
   const adjustmentId = await s.insert("stock_adjustments", {
-    ...common, adjustment_number: next("ADJ"), financial_year_id: shop.yearId, adjustment_type: "OPENING_STOCK",
-    adjustment_date: DAY,
+    ...common, adjustment_type: "OPENING_STOCK", adjustment_date: DAY, updated_at: now(),
   });
+  await s.update("stock_adjustments", adjustmentId, { ...confirmed(shop), adjustment_number: next("ADJ") });
   const movementId = await s.insert("stock_movements", {
-    ...common, movement_type: "OPENING_STOCK", previous_quantity: "0", new_quantity: quantity, movement_date: DAY,
-    stock_adjustment_id: adjustmentId,
+    ...common, movement_type: "OPENING_STOCK", previous_quantity: "0", new_quantity: quantity, average_cost: "80",
+    movement_date: DAY, stock_adjustment_id: adjustmentId,
   });
   await s.insert("inventory", {
     tenant_id: shop.tenantId, product_id: productId, batch_id: batchId, quantity, updated_at: now(),
@@ -186,8 +186,8 @@ export async function issueStock(s: Session, shop: Shop, saleItemId: string, qua
   const previous = Number(row.quantity); // Whole numbers in tests only.
   await s.insert("stock_movements", {
     tenant_id: shop.tenantId, product_id: shop.productId, movement_type: "SALE", quantity: -quantity,
-    previous_quantity: previous, new_quantity: previous - quantity, unit_cost: "80", movement_date: DAY,
-    sale_item_id: saleItemId, created_by_id: shop.userId,
+    previous_quantity: previous, new_quantity: previous - quantity, unit_cost: "80", average_cost: "80",
+    movement_date: DAY, sale_item_id: saleItemId, created_by_id: shop.userId,
   });
   await s.update("inventory", row.id, { quantity: previous - quantity, updated_at: now() });
 }

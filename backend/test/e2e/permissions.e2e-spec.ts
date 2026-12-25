@@ -25,6 +25,7 @@ for (const code of CODES) {
 // Written out from the decision of 2026-12-24 instead of taken from the catalogue.
 const OWNER_ONLY = [
   "business:deactivate",
+  "ownership:backdate",
   "ownership:manage-owners",
   "ownership:manage-settings",
   "ownership:transfer",

@@ -83,7 +83,7 @@ Other independent businesses will later use the same application with complete d
 
 ### Assumptions
 
-- The business operates in India and records GST. Registration type is Pending ([OQ-05](open-questions.md#oq-05-gst-registration-and-tax-treatment)).
+- The business operates in India and records GST. Registration type is regular ([OQ-05](open-questions.md#oq-05-gst-registration-and-tax-treatment)).
 - Users work online with a reliable connection ([OQ-25](open-questions.md#oq-25-printing-hardware-language-and-offline-use)).
 - A small number of users work at the same time.
 - GST returns are prepared outside the system, using its reports.
@@ -127,6 +127,7 @@ These are the defaults of a new business. The permission code of each capability
 | **Purchases and returns:** create, edit, delete drafts, confirm | Yes | Yes | No |
 | **Correct:** cancel or reverse confirmed records | Yes | Yes | No |
 | Post stock adjustments and opening values | Yes | Yes | No |
+| Confirm a purchase, return or adjustment dated more than 7 days back ([OQ-09](open-questions.md#oq-09-financial-year-and-backdating)) | Yes | No | No |
 | **Payments:** record customer receipts | Yes | Yes | Yes |
 | Record supplier payments and refunds, reverse or reallocate payments | Yes | Yes | No |
 | **Reports:** sales, stock quantities, customer outstanding | Yes | Yes | Yes |

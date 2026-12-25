@@ -147,12 +147,21 @@ describe("schema rules", () => {
       SELECT table_name, string_agg(privilege_type, ',' ORDER BY privilege_type) AS privileges
       FROM information_schema.role_table_grants WHERE grantee = 'shop_erp_app' GROUP BY 1`);
     const granted = new Map(rows.map((r) => [r.table_name, r.privileges]));
-    for (const table of ["stock_movements", "stock_adjustments", "customer_ledger_entries", "supplier_ledger_entries", "audit_logs"]) {
+    for (const table of ["stock_movements", "customer_ledger_entries", "supplier_ledger_entries", "audit_logs"]) {
       assert.equal(granted.get(table), "INSERT,SELECT", table);
     }
     for (const table of ["payments", "payment_allocations", "opening_balances", "inventory"]) {
       assert.equal(granted.get(table), "INSERT,SELECT,UPDATE", table);
     }
+    // These have drafts, which may be changed and deleted. A trigger protects every row that is no draft.
+    const { rows: guards } = await db.pool.query(`
+      SELECT tgrelid::regclass::text AS "table" FROM pg_trigger
+      WHERE tgname = tgrelid::regclass::text || '_guard' AND tgenabled = 'O'
+        AND tgtype & 31 = 31 -- FOR EACH ROW, BEFORE INSERT OR UPDATE OR DELETE
+      ORDER BY 1`);
+    const documents = ["purchases", "purchase_returns", "sales", "sales_returns"];
+    const lines = ["purchase_items", "purchase_return_items", "sale_items", "sales_return_items"];
+    assert.deepEqual(guards.map((r) => r.table), [...documents, ...lines, "stock_adjustments"].sort());
   });
 
   it("stores no floating-point columns", async () => {

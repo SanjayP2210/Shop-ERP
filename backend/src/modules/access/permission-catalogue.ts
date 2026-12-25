@@ -9,6 +9,7 @@ export const PERMISSIONS = {
   "ownership:transfer": "Transfer the ownership of the business",
   "ownership:manage-owners": "Give the owner role to a user, and change or remove an owner",
   "ownership:manage-settings": "Change ownership-level settings",
+  "ownership:backdate": "Confirm documents dated more than 7 days ago",
   "business:deactivate": "Deactivate the business",
 
   "business:view": "View the business profile",
@@ -101,6 +102,7 @@ export const OWNERSHIP_PERMISSIONS: readonly PermissionCode[] = [
   "ownership:transfer",
   "ownership:manage-owners",
   "ownership:manage-settings",
+  "ownership:backdate",
   "business:deactivate",
 ];
 

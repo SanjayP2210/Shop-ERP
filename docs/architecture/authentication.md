@@ -114,7 +114,7 @@ The initial role codes are `BUSINESS_OWNER`, `BUSINESS_ADMIN` and `STAFF`. Each 
 
 [permission-catalogue.ts](../../backend/src/modules/access/permission-catalogue.ts) lists every permission and the default roles. `@Permissions` and `@AnyPermission` accept only codes from it, so a typing error does not compile. **The catalogue grants nothing by itself:** requests are decided by the rows in `role_permissions`, and a permission without a row is denied, even to the owner.
 
-**Ownership.** `ownership:transfer`, `ownership:manage-owners`, `ownership:manage-settings` and `business:deactivate` work only for `BUSINESS_OWNER`. `AccessService` ignores them on every other role, even if a row assigns them. The [member endpoints](business-management.md#rules-for-members) also require `ownership:manage-owners` whenever the owner role or an owner is involved, because `users:update` alone would let an admin make owners.
+**Ownership.** `ownership:transfer`, `ownership:manage-owners`, `ownership:manage-settings`, `ownership:backdate` and `business:deactivate` work only for `BUSINESS_OWNER`. `AccessService` ignores them on every other role, even if a row assigns them. The [member endpoints](business-management.md#rules-for-members) also require `ownership:manage-owners` whenever the owner role or an owner is involved, because `users:update` alone would let an admin make owners.
 
 **Seed.** `npm run db:seed` writes the catalogue to the database, using `MIGRATION_DATABASE_URL` because the application can only read `permissions`. Run it after the migrations of each release, and after creating a business. It runs in one transaction and only adds what is missing:
 

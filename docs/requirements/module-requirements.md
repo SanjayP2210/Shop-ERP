@@ -76,7 +76,7 @@ Workflow: [Supplier registration](workflows.md#1-supplier-registration).
 | Selling price | Default for new sales lines |
 | MRP | Optional where the product has none |
 | GST percentage | Mandatory; zero is allowed |
-| HSN code | Mandatory if the business is GST registered. Optional until [OQ-05](open-questions.md#oq-05-gst-registration-and-tax-treatment) is decided |
+| HSN code | Mandatory if the business is GST registered. Optional for now: requiring it is [still open](open-questions.md#oq-05-gst-registration-and-tax-treatment) |
 | Minimum stock level | Optional; drives low stock alerts |
 | Track batch and expiry | Yes or no ([OQ-11](open-questions.md#oq-11-batch-and-expiry-tracking)) |
 | Status | Active or inactive |
@@ -151,7 +151,7 @@ Every movement records product, batch, signed quantity, unit cost, type, source 
 | Stock valuation | Quantity × cost ([OQ-13](open-questions.md#oq-13-inventory-valuation)) |
 | Expiry | List stock expired or expiring within a configurable period; block sale of expired batches |
 
-Negative stock is not allowed (Proposed default, [OQ-12](open-questions.md#oq-12-negative-stock)).
+Negative stock is not allowed (Decided, [OQ-12](open-questions.md#oq-12-negative-stock)).
 
 Workflow: [Stock adjustment](workflows.md#13-stock-adjustment).
 
