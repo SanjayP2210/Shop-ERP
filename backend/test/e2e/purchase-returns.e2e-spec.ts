@@ -240,10 +240,11 @@ describe("purchase returns", () => {
 
     it("lowers what is owed first, and leaves the rest as a credit with the supplier", async () => {
       const { bill } = await purchase();
-      await p.sql(
-        "UPDATE purchases SET paid_amount = 800, outstanding_amount = 40, payment_status = 'PARTIALLY_PAID' WHERE id = $1",
-        [bill.id],
-      );
+      const payment = {
+        ...{ supplierId: p.shop.supplierId, paymentDate: TODAY, amount: "800", paymentMethodId: p.shop.cashId },
+        allocations: [{ type: "PURCHASE", id: bill.id, amount: "800" }],
+      };
+      data(await p.admin.post("/api/v1/supplier-payments", payment).set("Idempotency-Key", randomUUID()), 201);
       expect(await p.confirmedReturn(bill, "3")).toMatchObject({ grandTotal: "252", appliedAmount: "40" });
       expect(await purchaseRow(bill.id)).toMatchObject({
         paid_amount: "800.00",

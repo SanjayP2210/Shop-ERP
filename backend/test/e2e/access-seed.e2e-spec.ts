@@ -65,7 +65,7 @@ describe("access seed", () => {
     role = `${db.name}_owner`;
     const password = randomUUID();
     await withServer((client) => client.query(`CREATE ROLE ${role} LOGIN PASSWORD '${password}'`));
-    for (const table of ["businesses", "permissions", "roles", "role_permissions"]) {
+    for (const table of ["businesses", "permissions", "roles", "role_permissions", "payment_methods"]) {
       await sql(`ALTER TABLE ${table} OWNER TO ${role}`);
     }
     const owner = new URL(databaseUrl(db.name));
