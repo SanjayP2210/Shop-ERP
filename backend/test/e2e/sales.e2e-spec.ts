@@ -43,7 +43,8 @@ describe("sales, dispatches and sales returns", () => {
   });
   const draft = async (items: Row[], values: Row = {}, browser = p.staff) =>
     data(await browser.post(SALES, body(items, values)), 201);
-  const confirm = (id: string, browser = p.staff) => browser.post(`${SALES}/${id}/confirm`);
+  const confirm = (id: string, browser = p.staff, updatedAt?: string) =>
+    browser.post(`${SALES}/${id}/confirm`, { updatedAt });
   const confirmed = async (items: Row[], values: Row = {}) => {
     const { id } = await draft(items, values);
     return data(await confirm(id), 200);
@@ -51,6 +52,8 @@ describe("sales, dispatches and sales returns", () => {
   const cancel = (id: string, browser = p.admin, reason = "Wrong customer") =>
     browser.post(`${SALES}/${id}/cancel`, { reason });
   const sale = async (id: string, browser = p.admin) => data(await browser.get(`${SALES}/${id}`), 200);
+  /** Opens a draft, and gives the version that the user has then seen. */
+  const review = async (id: string, browser = p.admin) => (await sale(id, browser)).updatedAt as string;
   const audits = async (id: string) => (await p.audits(id)).map(({ action }) => action);
 
   const send = (saleId: string, saleItemId: string, quantity: string, browser: Browser = p.staff, date = TODAY) =>
@@ -138,7 +141,8 @@ describe("sales, dispatches and sales returns", () => {
           items: [{ unitPrice: "100", listPrice: "118" }],
         });
         await p.refused(() => confirm(inclusive.id), 403, "DISCOUNT_NOT_AUTHORIZED");
-        expect(data(await confirm(inclusive.id, p.admin), 200)).toMatchObject({ grandTotal: "100" });
+        const version = await review(inclusive.id);
+        expect(data(await confirm(inclusive.id, p.admin, version), 200)).toMatchObject({ grandTotal: "100" });
 
         // A line without a price of its own takes the selling price, on the basis of the draft.
         const items = [{ productId, quantity: "1" }];
@@ -221,7 +225,7 @@ describe("sales, dispatches and sales returns", () => {
       const { id } = data(response, 201);
       expect(response.body.meta.warnings).toEqual([expect.objectContaining({ field: "invoiceDiscountAmount" })]);
       await p.refused(() => confirm(id), 403, "DISCOUNT_NOT_AUTHORIZED");
-      const approved = data(await confirm(id, p.admin), 200);
+      const approved = data(await confirm(id, p.admin, await review(id)), 200);
       expect(approved.discountAuthorizedById).toBe(p.adminAccount.id);
       expect(await audits(id)).toContain("sale.authorize-discount");
     });
@@ -240,7 +244,8 @@ describe("sales, dispatches and sales returns", () => {
         items: [{ unitPrice: "118", listPrice: "150" }],
       });
       await p.refused(() => confirm(id), 403, "DISCOUNT_NOT_AUTHORIZED");
-      expect(data(await confirm(id, p.admin), 200).discountAuthorizedById).toBe(p.adminAccount.id);
+      const response = await confirm(id, p.admin, await review(id));
+      expect(data(response, 200).discountAuthorizedById).toBe(p.adminAccount.id);
     });
 
     it("refuses a price above the MRP", async () => {
@@ -285,7 +290,7 @@ describe("sales, dispatches and sales returns", () => {
       const productId = await stocked();
       const { id } = await draft([{ productId, quantity: "1" }], { invoiceDate: daysAgo(8) });
       await p.refused(() => confirm(id, p.admin), 403, "BACKDATING_NOT_ALLOWED", "invoiceDate");
-      data(await confirm(id, p.owner), 200);
+      data(await confirm(id, p.owner, await review(id, p.owner)), 200);
     });
 
     it("never sells the same stock twice", async () => {
@@ -334,6 +339,174 @@ describe("sales, dispatches and sales returns", () => {
         await restore();
       }
       data(await confirm(id), 200);
+    });
+  });
+
+  describe("the approval of a discount or an old date", () => {
+    // 10 pieces for 1180.00, less this.
+    const [SIX_PERCENT, SIXTY_PERCENT] = [{ invoiceDiscountAmount: "70.80" }, { invoiceDiscountAmount: "708" }];
+    const change = async (id: string, values: Row) => data(await p.staff.patch(`${SALES}/${id}`, values), 200);
+    const offered = async (values: Row) => {
+      const productId = await stocked();
+      const { id } = await draft([{ productId, quantity: "10" }], values);
+      return { id: id as string, productId };
+    };
+    const outdated = (id: string, browser: Browser, version: string) =>
+      p.refused(() => confirm(id, browser, version), 409, "SALE_OUTDATED");
+    /** That a sale is still a draft which nobody has approved. */
+    const nothingPosted = async ({ id, productId }: { id: string; productId: string }) => {
+      expect(await sale(id)).toMatchObject({
+        status: "DRAFT",
+        invoiceNumber: null,
+        discountAuthorizedById: null,
+        confirmedById: null,
+        outstandingAmount: "0",
+      });
+      expect(await p.stock(productId)).toBe("10.000");
+      expect(await p.sql("SELECT id FROM customer_ledger_entries WHERE sale_id = $1", [id])).toEqual([]);
+      expect((await audits(id)).filter((action) => action !== "sale.create" && action !== "sale.update")).toEqual([]);
+    };
+
+    it("does not reach a discount that was raised after the review", async () => {
+      const offer = await offered(SIX_PERCENT);
+      for (const browser of [p.owner, p.admin]) {
+        await change(offer.id, SIX_PERCENT);
+        const seen = await sale(offer.id, browser);
+        expect(seen.effectiveDiscountPercent).toBe("6");
+        await change(offer.id, SIXTY_PERCENT);
+        await outdated(offer.id, browser, seen.updatedAt);
+        await nothingPosted(offer);
+      }
+
+      // After a look at the new version, the discount is the decision of the admin.
+      const seen = await sale(offer.id);
+      expect(seen.effectiveDiscountPercent).toBe("60");
+      expect(data(await confirm(offer.id, p.admin, seen.updatedAt), 200)).toMatchObject({
+        status: "CONFIRMED",
+        grandTotal: "472",
+        discountAuthorizedById: p.adminAccount.id,
+      });
+      expect(await p.stock(offer.productId)).toBe("0.000");
+      const [record] = (await p.audits(offer.id)).filter(({ action }) => action === "sale.confirm");
+      expect(record!.before).toEqual({ status: "DRAFT", updatedAt: seen.updatedAt });
+      await p.reconcile();
+    });
+
+    it("does not reach a date that was changed after the review", async () => {
+      const old = await offered({ invoiceDate: daysAgo(8) });
+      for (const invoiceDate of [daysAgo(20), TODAY]) {
+        const version = await review(old.id, p.owner);
+        await change(old.id, { invoiceDate });
+        await outdated(old.id, p.owner, version);
+        await nothingPosted(old);
+      }
+
+      // Also if there was nothing special to approve at the time of the review.
+      const recent = await review(old.id, p.owner);
+      await change(old.id, { invoiceDate: daysAgo(8) });
+      await outdated(old.id, p.owner, recent);
+      expect(data(await confirm(old.id, p.owner, await review(old.id, p.owner)), 200)).toMatchObject({
+        status: "CONFIRMED",
+        invoiceDate: daysAgo(8),
+      });
+    });
+
+    it("holds for the version that was reviewed, by those who may give it", async () => {
+      for (const browser of [p.owner, p.admin]) {
+        const offer = await offered(SIX_PERCENT);
+        const version = await review(offer.id, browser);
+        // Saving a draft without a change does not make another version of it.
+        await change(offer.id, SIX_PERCENT);
+        await p.refused(() => confirm(offer.id, p.staff, version), 403, "DISCOUNT_NOT_AUTHORIZED");
+        expect((await p.outsider.post(`${SALES}/${offer.id}/confirm`, { updatedAt: version })).status).toBe(404);
+        data(await confirm(offer.id, browser, version), 200);
+      }
+
+      const old = await offered({ invoiceDate: daysAgo(8) });
+      const version = await review(old.id, p.owner);
+      for (const browser of [p.staff, p.admin]) {
+        await p.refused(() => confirm(old.id, browser, version), 403, "BACKDATING_NOT_ALLOWED", "invoiceDate");
+      }
+      data(await confirm(old.id, p.owner, version), 200);
+    });
+
+    it("needs the version, also if the sale was an ordinary one when it was reviewed", async () => {
+      const offers = [
+        [await offered(SIX_PERCENT), p.admin],
+        [await offered({ invoiceDate: daysAgo(8) }), p.owner],
+      ] as const;
+      const ordinary = await offered({});
+      await change(ordinary.id, SIXTY_PERCENT);
+      for (const [offer, browser] of [...offers, [ordinary, p.owner] as const]) {
+        await p.refused(() => confirm(offer.id, browser), 400, "REVIEWED_VERSION_REQUIRED", "updatedAt");
+        for (const wrong of ["2026-12-25", "", null]) {
+          const send = () => browser.post(`${SALES}/${offer.id}/confirm`, { updatedAt: wrong });
+          await p.refused(send, 400, "VALIDATION_FAILED", "updatedAt");
+        }
+        await nothingPosted(offer);
+      }
+    });
+
+    it("is not asked for an ordinary sale, but a version that is sent must be the current one", async () => {
+      const ordinary = await offered({});
+      const version = await review(ordinary.id, p.staff);
+      await change(ordinary.id, { invoiceDiscountAmount: "10" });
+      await outdated(ordinary.id, p.staff, version);
+      const { body, status } = await p.staff.http
+        .post(`${SALES}/${ordinary.id}/confirm`)
+        .set("Authorization", `Bearer ${p.staff.accessToken}`);
+      expect([status, body.data?.status]).toEqual([200, "CONFIRMED"]);
+    });
+
+    it("cannot be passed by a change at the same moment", async () => {
+      const inOrder = (id: string, ...requests: (() => PromiseLike<Response>)[]) =>
+        heldUp(p.database.owner, ["SELECT 1 FROM sales WHERE id = $1 FOR UPDATE", [id]], requests);
+      const raise = (id: string, values: Row) => () => p.staff.patch(`${SALES}/${id}`, values);
+
+      // The confirmation was sent for the draft as it still was, and finds another one when it gets the lock.
+      for (const [before, after] of [
+        [SIX_PERCENT, SIXTY_PERCENT],
+        [{ invoiceDate: daysAgo(8) }, { invoiceDate: daysAgo(20) }],
+      ] as const) {
+        const offer = await offered(before);
+        const version = await review(offer.id, p.owner);
+        const responses = await inOrder(offer.id, raise(offer.id, after), () => confirm(offer.id, p.owner, version));
+        expect(responses.map(({ status, body }) => [status, body.code])).toEqual([
+          [200, undefined],
+          [409, "SALE_OUTDATED"],
+        ]);
+        await nothingPosted(offer);
+      }
+
+      // The other way round, the change comes too late.
+      const offer = await offered(SIX_PERCENT);
+      const version = await review(offer.id, p.owner);
+      const responses = await inOrder(
+        offer.id,
+        () => confirm(offer.id, p.owner, version),
+        raise(offer.id, SIXTY_PERCENT),
+      );
+      expect(responses.map(({ status, body }) => [status, body.code])).toEqual([
+        [200, undefined],
+        [409, "SALE_NOT_DRAFT"],
+      ]);
+      expect(await sale(offer.id)).toMatchObject({ status: "CONFIRMED", effectiveDiscountPercent: "6" });
+    });
+
+    it("counts once when it is repeated with its key", async () => {
+      const offer = await offered(SIX_PERCENT);
+      const key = randomUUID();
+      const send = (version: string) => confirm(offer.id, p.admin, version).set("Idempotency-Key", key);
+      const first = await review(offer.id);
+      await change(offer.id, SIXTY_PERCENT);
+      await p.refused(() => send(first), 409, "SALE_OUTDATED");
+      // The refusal has not used the key.
+      const second = await review(offer.id);
+      const confirmedSale = data(await send(second), 200);
+      expect(data(await send(second), 200)).toEqual(confirmedSale);
+      await p.refused(() => send(first), 422, "IDEMPOTENCY_KEY_REUSED");
+      expect((await audits(offer.id)).filter((action) => action === "sale.authorize-discount")).toHaveLength(1);
+      expect(await p.stock(offer.productId)).toBe("0.000");
     });
   });
 

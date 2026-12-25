@@ -132,6 +132,7 @@ const VALUES = {
   totalTax: true,
   grandTotal: true,
   effectiveDiscountPercent: true,
+  updatedAt: true,
   items: {
     select: { productId: true, batchId: true, quantity: true, unitPrice: true, lineDiscountAmount: true },
     orderBy: { lineNumber: "asc" },
@@ -248,11 +249,13 @@ export class SalesService {
   /**
    * Issues the invoice. Its number, the stock that leaves, what the customer owes and the audit records are
    * saved together, or nothing is.
+   *
+   * @param reviewed `updatedAt` of the draft that the user has seen.
    */
-  async confirm(id: string, key: string | undefined): Promise<SaleDetails> {
+  async confirm(id: string, reviewed: string | undefined, key: string | undefined): Promise<SaleDetails> {
     return this.database.post(async (tx, scope) => {
-      await this.idempotency.once(tx, scope, key, "sale.confirm", { id }, async () => {
-        await this.postDraft(tx, scope, id);
+      await this.idempotency.once(tx, scope, key, "sale.confirm", { id, updatedAt: reviewed }, async () => {
+        await this.postDraft(tx, scope, id, reviewed);
         return id;
       });
       return this.find(tx, scope.tenantId, id);
@@ -271,10 +274,20 @@ export class SalesService {
   }
 
   /** Locks in the fixed order of transaction-architecture.md. */
-  private async postDraft(tx: TenantClient, scope: TenantScope, id: string): Promise<void> {
+  private async postDraft(
+    tx: TenantClient,
+    scope: TenantScope,
+    id: string,
+    reviewed: string | undefined,
+  ): Promise<void> {
     const { tenantId, userId } = scope;
     const settings = await this.tenants.documentSettings(tx, { lock: true });
     const draft = await this.lockDraft(tx, tenantId, id);
+    // The draft was read under its lock, so it stays this version until the transaction ends.
+    const version = draft.updatedAt.toISOString();
+    if (reviewed !== undefined && reviewed !== version) {
+      throw outdated("The invoice was changed after you reviewed it. Load it again, and check it before you confirm");
+    }
     const date = fromDate(draft.invoiceDate);
     const year = await this.dates.yearForPosting(tx, tenantId, settings.timezone, "invoiceDate", date);
 
@@ -285,24 +298,23 @@ export class SalesService {
       (field) => String(sale.header[field]) !== String(draft[field]),
     );
     if (changed) {
-      throw new ConflictException({
-        code: "SALE_OUTDATED",
-        message: "The tax of this invoice has changed since it was saved. Save it again and check the total",
-      });
+      throw outdated("The tax of this invoice has changed since it was saved. Save it again and check the total");
     }
 
     const { effectiveDiscountPercent, grandTotal, customerId } = sale.header;
     const exceptional = isExceptionalDiscount(effectiveDiscountPercent);
     // Whoever authorizes a discount must have been able to see it on the draft.
     if (exceptional && effectiveDiscountPercent.greaterThan(draft.effectiveDiscountPercent)) {
-      throw new ConflictException({
-        code: "SALE_OUTDATED",
-        message: "List prices have changed, so the discount is now larger. Save the invoice again and check it",
-      });
+      throw outdated("List prices have changed, so the discount is now larger. Save the invoice again and check it");
     }
     if (exceptional && !requireTenant().permissions.has(AUTHORIZE_DISCOUNT)) {
       const message = `A discount of ${effectiveDiscountPercent.toFixed()}% needs an owner or admin to confirm it`;
       throw new ForbiddenException({ code: "DISCOUNT_NOT_AUTHORIZED", message });
+    }
+    // Such an approval holds for one version of the draft, because others can change it until it is confirmed.
+    if (reviewed === undefined && (exceptional || this.dates.isBackdated(settings.timezone, date))) {
+      const message = "Review the invoice, and confirm it with the updatedAt of the version that you have seen";
+      throw invalid("REVIEWED_VERSION_REQUIRED", "updatedAt", message);
     }
     const short = await this.shortages(tx, tenantId, sale.items);
     if (short.length > 0) {
@@ -363,7 +375,7 @@ export class SalesService {
       });
     }
     await this.record(tx, id, "confirm", {
-      before: { status: "DRAFT" },
+      before: { status: "DRAFT", updatedAt: version },
       after: { status: "CONFIRMED", invoiceNumber, grandTotal: grandTotal.toFixed() },
     });
   }
@@ -648,7 +660,13 @@ export class SalesService {
 }
 
 /** A saved draft in the form of a request, to be checked and calculated like a new one. */
-const asRequest = ({ customerId, invoiceDate, notes, invoiceDiscountAmount, items }: Values): CreateSaleDto => ({
+const asRequest = ({
+  customerId,
+  invoiceDate,
+  notes,
+  invoiceDiscountAmount,
+  items,
+}: Omit<Values, "updatedAt">): CreateSaleDto => ({
   customerId,
   invoiceDate: fromDate(invoiceDate),
   notes,
@@ -707,5 +725,7 @@ function whereDispatched(tx: TenantClient, status: DispatchState): Prisma.SaleWh
   };
   return { status: "CONFIRMED", ...where[status] };
 }
+
+const outdated = (message: string) => new ConflictException({ code: "SALE_OUTDATED", message });
 
 const notFound = () => new NotFoundException({ code: "SALE_NOT_FOUND", message: "Sale not found" });

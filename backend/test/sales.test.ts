@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { type Row, type Session, TestDatabase, assertRejected, withServer } from "./support/database.ts";
 import {
-  DAY, type Document, type Shop, cancelled, confirmSalesReturn, confirmedSale, createShop, draftSale,
+  DAY, type Document, type Shop, cancelled, confirmSale, confirmSalesReturn, confirmedSale, createShop, draftSale,
   draftSalesReturn, next,
 } from "./support/fixtures.ts";
 import { waitForLocks } from "./support/overlap.ts";
@@ -156,6 +156,39 @@ describe("sales and dispatches in the database", () => {
     });
     await assertRejected(run((s) => s.update("sales", other.id, { ...cancelled(shop), outstanding_amount: "0" })),
       /has a dispatch or a return/);
+  });
+
+  it("lets nobody change a draft between the check of its version and its confirmation", async () => {
+    const draft = await run((s) => draftSale(s, shop));
+    let refused!: Promise<void>;
+    await run(async (s) => {
+      await s.query("SELECT 1 FROM sales WHERE id = $1 FOR UPDATE", [draft.id]);
+      const change = run((other) => other.update("sales", draft.id, { effective_discount_percent: "60" }));
+      refused = assertRejected(change, /cannot be edited/);
+      await waitForLocks(db, 1);
+      await confirmSale(s, shop, draft.id);
+    });
+    await refused;
+    const [row] = await run((s) => s.query("SELECT effective_discount_percent FROM sales WHERE id = $1", [draft.id]));
+    assert.equal(row!.effective_discount_percent, "0.0000");
+  });
+
+  it("shows a confirmation that waited for a change the changed version, to the millisecond", async () => {
+    const [reviewed, changed] = [new Date("2026-06-15T10:00:00.123Z"), new Date("2026-06-15T10:00:00.124Z")];
+    const draft = await run((s) => draftSale(s, shop, { updated_at: reviewed }));
+    const version = async (s: Session) =>
+      (await s.query<{ updated_at: Date }>("SELECT updated_at FROM sales WHERE id = $1", [draft.id]))[0]!.updated_at;
+    let seen!: Promise<Date[]>;
+    await run(async (s) => {
+      await s.update("sales", draft.id, { effective_discount_percent: "60", updated_at: changed });
+      seen = run(async (other) => {
+        const before = await version(other);
+        await other.query("SELECT 1 FROM sales WHERE id = $1 FOR UPDATE", [draft.id]);
+        return [before, await version(other)];
+      });
+      await waitForLocks(db, 1);
+    });
+    assert.deepEqual(await seen, [reviewed, changed]);
   });
 
   it("confirms an exceptional discount only with who allowed it", async () => {

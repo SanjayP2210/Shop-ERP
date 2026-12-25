@@ -25,6 +25,11 @@ export class DocumentDatesService {
     }
   }
 
+  /** Whether a date is so far back that only the owner may confirm a document with it. */
+  isBackdated(timezone: string, date: BusinessDate): boolean {
+    return date < addDays(today(timezone), -BACKDATING_DAYS);
+  }
+
   /**
    * The open financial year in which a document is confirmed. It is locked, so that it cannot be closed
    * before the transaction ends. The current year, April to March, is created with its first document.
@@ -37,14 +42,13 @@ export class DocumentDatesService {
     date: BusinessDate,
   ): Promise<FinancialYear> {
     this.assertNotInFuture(timezone, { [field]: date });
-    const now = today(timezone);
-    if (date < addDays(now, -BACKDATING_DAYS) && !requireTenant().permissions.has(BACKDATE)) {
+    if (this.isBackdated(timezone, date) && !requireTenant().permissions.has(BACKDATE)) {
       const message = `Only the owner can confirm a document dated more than ${BACKDATING_DAYS} days ago`;
       throw new ForbiddenException({ code: "BACKDATING_NOT_ALLOWED", message, errors: [{ field, message }] });
     }
     let year = await this.lockYear(tx, tenantId, date);
     if (!year) {
-      await this.createYear(tx, tenantId, now);
+      await this.createYear(tx, tenantId, today(timezone));
       year = await this.lockYear(tx, tenantId, date);
     }
     if (year?.status !== "OPEN") {

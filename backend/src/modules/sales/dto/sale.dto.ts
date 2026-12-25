@@ -9,6 +9,7 @@ import {
   IsPositiveDecimalString,
   IsSearchText,
   IsText,
+  IsTimestamp,
 } from "../../../common/decorators/validation.decorators.ts";
 import { DocumentQueryDto } from "../../../common/dto/document-query.dto.ts";
 import { PaymentStatus } from "../../../generated/prisma/enums.ts";
@@ -82,6 +83,16 @@ export class UpdateSaleDto extends OptionalSaleFields {
   @ValidateNested({ each: true })
   @Type(() => SaleItemDto)
   items?: SaleItemDto[];
+}
+
+export class ConfirmSaleDto {
+  /**
+   * `updatedAt` of the draft that the user reviewed. Needed for an exceptional discount and for a date that only the
+   * owner may confirm. Whenever it is sent, only that version is confirmed.
+   */
+  @IsOmittable()
+  @IsTimestamp()
+  updatedAt?: string;
 }
 
 export class CancelDto {

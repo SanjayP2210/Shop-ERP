@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, P
 import { ApiSuccess } from "../../common/types/api-response.ts";
 import { Permissions } from "../access/index.ts";
 import { IdempotencyKey } from "../settings/index.ts";
-import { CancelDto, CreateSaleDto, ListSalesDto, UpdateSaleDto } from "./dto/sale.dto.ts";
+import { CancelDto, ConfirmSaleDto, CreateSaleDto, ListSalesDto, UpdateSaleDto } from "./dto/sale.dto.ts";
 import { type Sale, type SaleDetails, SalesService } from "./sales.service.ts";
 
 @Controller("sales")
@@ -52,9 +52,10 @@ export class SalesController {
   @HttpCode(200)
   async confirm(
     @Param("id", ParseUUIDPipe) id: string,
+    @Body() { updatedAt }: ConfirmSaleDto,
     @IdempotencyKey() key: string | undefined,
   ): Promise<ApiSuccess<SaleDetails>> {
-    return new ApiSuccess(await this.sales.confirm(id, key), { message: "Sale confirmed" });
+    return new ApiSuccess(await this.sales.confirm(id, updatedAt, key), { message: "Sale confirmed" });
   }
 
   @Permissions(["sales:cancel"])
