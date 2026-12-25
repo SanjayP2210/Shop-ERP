@@ -16,8 +16,8 @@ All under `/api/v1/business`. **"The business" is always the one selected in the
 | --- | --- | --- | --- |
 | `GET /` | `business:view` | | Profile |
 | `PATCH /` | `business:update` | Any of `name`, `gstin`, `stateCode`, `email`, `phone`, `address` | Profile |
-| `GET /settings` | `settings:view` | | `timezone`, `currency` |
-| `PATCH /settings` | `settings:update` | `timezone` | `timezone`, `currency` |
+| `GET /settings` | `settings:view` | | `timezone`, `currency`, `salesPricesIncludeTax` |
+| `PATCH /settings` | `settings:update` | `timezone`, [`salesPricesIncludeTax`](../modules/sales-dispatch-management.md#prices-and-tax), each optional | `timezone`, `currency`, `salesPricesIncludeTax` |
 | `POST /deactivate` | `business:deactivate` | None. Any field is rejected | `null` |
 | `GET /members?page=1&pageSize=50` | `users:view` | | Members by name, with `page`, `pageSize` (at most 100) and `total` in `meta` |
 | `GET /members/:id` | `users:view` | | Member |

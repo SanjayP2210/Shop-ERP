@@ -44,8 +44,21 @@ Technical decisions below are confirmed. Business requirements are **not** yet a
 | AD-36 | Only the `inventory` module writes stock. Postings lock each product `FOR NO KEY UPDATE`, and deadlocked transactions are retried | Movements of a product happen one at a time, without blocking foreign key checks ([transactions](architecture/transaction-architecture.md#isolation-and-locking)). |
 | AD-37 | `inventory` may read products, units and the numbers of source documents for its lists, and never writes them | Like AD-29 and `reporting`, an [exception to table ownership](architecture/backend-architecture.md#dependencies). |
 | AD-38 | Stock adjustments are drafted and then confirmed. An idempotency key stores only the record ID | A confirmed adjustment is immutable, enforced by PostgreSQL. A repeated request shows only what the user may see now. |
+| AD-39 | Selling prices include GST by default. A business setting changes it, and each sale keeps the basis it was created with | [Sales and dispatch](modules/sales-dispatch-management.md) |
+| AD-40 | The total of a sales invoice is rounded to the whole rupee, half up, with a separate round-off line. Tax is rounded to paise on each line, as for purchases | [Sales and dispatch](modules/sales-dispatch-management.md) |
+| AD-41 | A discount above 5 percent of the whole invoice against list prices, a lowered price included, needs an owner or admin. The threshold is not a setting | [Sales and dispatch](modules/sales-dispatch-management.md) |
+| AD-42 | The GST type of a sale follows the customer's state, or else the business's | [Sales and dispatch](modules/sales-dispatch-management.md) |
+| AD-43 | A selling price including GST may not exceed the MRP | [Sales and dispatch](modules/sales-dispatch-management.md) |
+| AD-44 | The user picks the batch of every sales line. Nothing is allocated automatically, and expired batches are blocked | [Sales and dispatch](modules/sales-dispatch-management.md) |
+| AD-45 | Dispatch is a separate numbered document: partial dispatches, no editing, cancellation by owner or admin with a reason, no delivery tracking and no stock change. Staff may view and record dispatches | [Sales and dispatch](modules/sales-dispatch-management.md) |
+| AD-46 | An owner or admin cancels a confirmed sale, with a reason, in an open financial year, while it has no return and no active dispatch. Stock and receivable are reversed with new records | [Sales and dispatch](modules/sales-dispatch-management.md) |
+| AD-47 | A sales return names its confirmed invoice, without a time limit. Goods are sellable, damaged or expired; only sellable goods go back, into their batch | [Sales and dispatch](modules/sales-dispatch-management.md) |
+| AD-48 | A confirmed sales return is a credit note. It first lowers what is owed for the invoice; the rest is customer credit. No cash refund | [Sales and dispatch](modules/sales-dispatch-management.md) |
+| AD-49 | How the 5 percent is measured: without GST, not rounding the tax taken out, rounded up, over the whole invoice against selling prices on its price basis. Goods without a selling price are left out, and the invoice discount counts against the rest. A discount that grew since the draft was saved is not authorized before the draft is saved again | [Sales and dispatch](modules/sales-dispatch-management.md) |
+| AD-50 | The MRP is compared with the unit price before discounts. The rupee round-off is not compared | [Sales and dispatch](modules/sales-dispatch-management.md) |
+| AD-51 | The return that brings back the last of an invoice credits exactly what is left of its rounded total, and no earlier return credits more than that | [Sales and dispatch](modules/sales-dispatch-management.md) |
 
-AD-10 to AD-12 were approved by the project maintainer on 2026-12-24 (Task 1). AD-13 and AD-14 follow the maintainer's Task 2 brief of the same date; the error body also carries the `code` and request ID required by the [error handling rules](DEVELOPMENT_RULES.md#error-handling). AD-15 to AD-18 follow the maintainer's Task 3 brief of the same date. The brief does not say how the refresh token travels; the cookie comes from the [security architecture](architecture/security-architecture.md#authentication-and-sessions), and was approved with AD-19 to AD-21 by the maintainer on 2026-12-24. Details are in [Authentication](architecture/authentication.md). AD-22 to AD-24 were approved by the maintainer on 2026-12-25 in the review of Task 4. AD-25 to AD-28 follow the maintainer's Task 5 brief of 2026-12-25. For AD-26 the brief asks only to ignore case. Ignoring surrounding spaces too, as for supplier invoice numbers ([BR-04](requirements/business-rules.md#identity-and-uniqueness)), was approved with AD-29 by the maintainer on 2026-12-25 in the review of Task 5. AD-30 to AD-32 were approved by the maintainer on 2026-12-25 in the review of Task 6. AD-33 to AD-35 were approved by the maintainer on 2026-12-25 (Task 7). AD-36 to AD-38 come from the implementation of Task 7 and await the maintainer's review.
+AD-10 to AD-12 were approved by the project maintainer on 2026-12-24 (Task 1). AD-13 and AD-14 follow the maintainer's Task 2 brief of the same date; the error body also carries the `code` and request ID required by the [error handling rules](DEVELOPMENT_RULES.md#error-handling). AD-15 to AD-18 follow the maintainer's Task 3 brief of the same date. The brief does not say how the refresh token travels; the cookie comes from the [security architecture](architecture/security-architecture.md#authentication-and-sessions), and was approved with AD-19 to AD-21 by the maintainer on 2026-12-24. Details are in [Authentication](architecture/authentication.md). AD-22 to AD-24 were approved by the maintainer on 2026-12-25 in the review of Task 4. AD-25 to AD-28 follow the maintainer's Task 5 brief of 2026-12-25. For AD-26 the brief asks only to ignore case. Ignoring surrounding spaces too, as for supplier invoice numbers ([BR-04](requirements/business-rules.md#identity-and-uniqueness)), was approved with AD-29 by the maintainer on 2026-12-25 in the review of Task 5. AD-30 to AD-32 were approved by the maintainer on 2026-12-25 in the review of Task 6. AD-33 to AD-35 were approved by the maintainer on 2026-12-25 (Task 7). AD-36 to AD-38 come from the implementation of Task 7 and await the maintainer's review. AD-39 to AD-48 were approved by the maintainer on 2026-12-25 (Task 8). AD-49 to AD-51 come from the implementation of Task 8 and await the maintainer's review.
 
 GitHub Actions is the chosen CI/CD tool.
 
@@ -62,7 +75,6 @@ Design documents start at [system architecture](architecture/system-architecture
 
 - Delivery of password reset tokens (email or SMS), and multi-factor authentication.
 - How the first business and user of an installation are created.
-- Rounding of sales totals.
 - Production Node.js, PostgreSQL and Redis versions. The schema needs PostgreSQL 15 or later.
 - Frontend test frameworks and tooling.
 - Hosting, environments, backup and recovery.
@@ -72,13 +84,10 @@ Design documents start at [system architecture](architecture/system-architecture
 These are open questions for the business owner, not agreed requirements. Recommended defaults are in [Open questions](requirements/open-questions.md), which also lists [architecture gaps](requirements/open-questions.md#architecture-gaps) to resolve.
 
 - Full scope and priority of features for the first release.
-- Which discounts are exceptional and need an owner or admin ([OQ-29](requirements/open-questions.md#oq-29-exceptional-discounts)).
-- Sales pricing and tax, sales invoice format. Confirming the GST rules with an accountant.
+- Sales invoice format. Confirming the GST rules with an accountant.
 - Product details, units of measure and which products need batch or expiry tracking.
-- Sales, return and cancellation workflows, and cancellation of purchases.
+- Cancellation of purchases and of sales returns.
 - Credit terms, payment methods and payment allocation.
-- Dispatch process.
-- Handling of damaged goods returned by customers.
 - Accounting scope.
 - Required reports and dashboards.
 - Migration of existing data and opening balances.

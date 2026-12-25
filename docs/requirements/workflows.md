@@ -300,8 +300,8 @@ flowchart TD
 | Aspect | Detail |
 | --- | --- |
 | Starting condition | Confirmed invoice |
-| User action | Owner cancels with a reason |
-| Validation | Permission; reason given; not already cancelled; no confirmed return; financial year open; time limit if adopted |
+| User action | Owner or admin cancels with a reason |
+| Validation | Permission; reason given; not already cancelled; no return, and for a sale no active dispatch; financial year open |
 | State changes | Invoice marked cancelled; reversal records linked; allocations released |
 | Stock impact | Sold quantities restored to their batches. For a purchase, received quantities are removed, and refused if no longer in stock |
 | Ledger impact | Opposite entry to the original |
@@ -309,4 +309,4 @@ flowchart TD
 | Final result | No net stock or ledger effect; original and reversal both visible |
 | Failure scenarios | Return exists; purchase goods already sold; closed year; second cancellation |
 
-Cancelling a draft is simply deleting it; it has no number or effects. Whether invoices already reported for GST may be cancelled is Pending ([OQ-16](open-questions.md#oq-16-cancellation-rules)).
+Cancelling a draft is simply deleting it; it has no number or effects. A confirmed sale is cancelled only while its financial year is open; whether it was already reported for GST is not tracked ([OQ-16](open-questions.md#oq-16-cancellation-rules)).

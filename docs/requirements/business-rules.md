@@ -31,9 +31,9 @@ Uniqueness is always within one business.
 | BR-11 | The server calculates every total; a total sent by the browser is never trusted | P |
 | BR-12 | A discount is a percentage (0 to 100) or an amount, not above the value it reduces | P |
 | BR-13 | An invoice-level discount is apportioned across lines by value before tax, with any remainder distributed so the parts add up exactly | P |
-| BR-14 | The tax-inclusive selling price per unit may not exceed MRP when one is recorded. With batch-specific MRP, the batch value applies | P |
+| BR-14 | The tax-inclusive selling price per unit may not exceed MRP when one is recorded. With batch-specific MRP, the batch value applies | D ([AD-43](../ARCHITECTURE_DECISIONS.md)) |
 | BR-15 | GST is calculated per line at the rate held on the line. Same state as the business: CGST and SGST, half the rate each. Different state: IGST. The accountant confirms place-of-supply exceptions ([OQ-05](open-questions.md#oq-05-gst-registration-and-tax-treatment)) | D |
-| BR-16 | Each tax component is rounded half-up to 2 decimals per line. Any invoice round-off to whole rupees is shown separately ([OQ-07](open-questions.md#oq-07-rounding)) | D (per line and purchases), P |
+| BR-16 | Each tax component is rounded half-up to 2 decimals per line. Any invoice round-off to whole rupees is shown separately ([OQ-07](open-questions.md#oq-07-rounding)) | D |
 
 ### Calculation order
 
@@ -84,15 +84,15 @@ Illustration (the rate is an example only): 10 units at 125.00, 10% discount, 5%
 | ID | Rule | Status |
 | --- | --- | --- |
 | BR-23 | Total returned quantity of an original line never exceeds its purchased or sold quantity | R |
-| BR-24 | A return refers to an original confirmed document and uses its price, discount and tax ([OQ-17](open-questions.md#oq-17-return-conditions)) | P |
-| BR-25 | Confirmed documents are not edited ([OQ-15](open-questions.md#oq-15-editing-after-confirmation)) | D (sales, by staff, [OQ-03](open-questions.md#oq-03-staff-permissions)), P |
+| BR-24 | A return refers to an original confirmed document and uses its price, discount and tax ([OQ-17](open-questions.md#oq-17-return-conditions)) | D |
+| BR-25 | Confirmed documents are not edited ([OQ-15](open-questions.md#oq-15-editing-after-confirmation)) | D |
 | BR-26 | Confirmed financial transactions are never physically deleted; corrections are linked reversals with reason, user and time | R |
-| BR-27 | A document is cancelled at most once, and not while it has a confirmed return or when reversal would make stock negative | P |
+| BR-27 | A document is cancelled at most once, and not while it has a confirmed return or when reversal would make stock negative. A sale is not cancelled while it has any return or an active dispatch ([OQ-16](open-questions.md#oq-16-cancellation-rules)) | D (sales), P |
 | BR-28 | No posting is dated in a closed financial year, or in the future ([OQ-09](open-questions.md#oq-09-financial-year-and-backdating)) | D |
 | BR-29 | Audit records, stock movements and ledger entries are append-only | P |
 | BR-30 | Master data referenced by any transaction is deactivated, not deleted | P |
 | BR-31 | Every confirmation of a sale records the signed-in user | D ([OQ-03](open-questions.md#oq-03-staff-permissions)) |
-| BR-32 | An exceptional discount on a sale needs an owner or admin ([OQ-29](open-questions.md#oq-29-exceptional-discounts)) | D ([OQ-03](open-questions.md#oq-03-staff-permissions)) |
+| BR-32 | A discount above 5 percent of a whole invoice against list prices needs an owner or admin ([OQ-29](open-questions.md#oq-29-exceptional-discounts)) | D ([OQ-03](open-questions.md#oq-03-staff-permissions)) |
 
 ## Atomicity
 

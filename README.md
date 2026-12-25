@@ -87,4 +87,4 @@ Then follow the [backend README](backend/README.md), which covers the database, 
 
 ## Development status
 
-The database schema, the backend foundation, authentication and authorization are in place. The API offers sign-in, health checks, business and member management, product management, supplier and customer management, purchases and purchase returns, and inventory. Sales, payments, reports and the user interface do not exist yet. See [project status](docs/PROJECT_STATUS.md).
+The database schema, the backend foundation, authentication and authorization are in place. The API offers sign-in, health checks, business and member management, product management, supplier and customer management, purchases and purchase returns, inventory, sales, dispatches and sales returns. Payments, reports and the user interface do not exist yet. See [project status](docs/PROJECT_STATUS.md).

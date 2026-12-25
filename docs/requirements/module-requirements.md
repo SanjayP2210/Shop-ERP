@@ -175,7 +175,7 @@ Workflow: [Stock adjustment](workflows.md#13-stock-adjustment).
 
 Also shown: sales history, outstanding receivable and customer ledger.
 
-Rules match suppliers: duplicate GSTIN is rejected (branches sharing one GSTIN use extra addresses), duplicate phone or name warns, inactive customers cannot receive new invoices, and customers with transactions are never deleted. Walk-in buyers are Pending ([OQ-22](open-questions.md#oq-22-walk-in-customers)). Credit limits are Pending ([OQ-19](open-questions.md#oq-19-credit-terms-and-limits)).
+Rules match suppliers: duplicate GSTIN is rejected (branches sharing one GSTIN use extra addresses), duplicate phone or name warns, inactive customers cannot receive new invoices, and customers with transactions are never deleted. Every sale names a customer; an ordinary record named Walk-in may be used (Decided, [OQ-22](open-questions.md#oq-22-walk-in-customers)). Credit limits are Pending ([OQ-19](open-questions.md#oq-19-credit-terms-and-limits)).
 
 Store only the customer data the business needs. Patient or medical information is not collected.
 
@@ -194,7 +194,7 @@ Effect timing:
 | Record receipt | None | Credit: amount received | Money in |
 | Cancel | Restored | Reversed | Receipt retained as advance unless refunded |
 
-Stock leaves at invoice confirmation (Proposed, [OQ-02](open-questions.md#oq-02-dispatch)).
+Stock leaves at invoice confirmation. What was handed over or sent is recorded by separate dispatches, which move no stock (Decided, [OQ-02](open-questions.md#oq-02-dispatch)).
 
 Who may do what (Decided, [OQ-03](open-questions.md#oq-03-staff-permissions)):
 
@@ -202,7 +202,7 @@ Who may do what (Decided, [OQ-03](open-questions.md#oq-03-staff-permissions)):
 - Confirmation checks stock, and saves the stock movements, balances and customer ledger entry in the same transaction as the invoice, or saves nothing.
 - Every confirmation records the signed-in user, taken from the session and never from the request.
 - Nobody edits or deletes a confirmed sale. Only an owner or admin cancels it.
-- An exceptional discount needs an owner or admin. What counts as exceptional is Pending ([OQ-29](open-questions.md#oq-29-exceptional-discounts)).
+- An exceptional discount needs an owner or admin. Exceptional is more than 5 percent below the list prices of the whole invoice (Decided, [OQ-29](open-questions.md#oq-29-exceptional-discounts)).
 
 | Scenario | At confirmation | Payment status |
 | --- | --- | --- |
@@ -322,7 +322,7 @@ Workflow: [Purchase return](workflows.md#11-purchase-return).
 **Purpose:** record goods taken back from a customer and reduce what is receivable.
 
 - Made against one confirmed invoice ([OQ-17](open-questions.md#oq-17-return-conditions)).
-- The user selects lines and quantities, gives a reason and marks each as **sellable** or **not sellable**.
+- The user selects lines and quantities, gives a reason and marks each as **sellable**, **damaged** or **expired**.
 - Return value uses the original line's price, discount and tax, proportionately.
 - Eligible quantity = sold − already returned on confirmed returns. It cannot be exceeded (Required).
 - Only sellable quantity returns to stock, into the original batch at the original cost. Non-sellable quantity is recorded on the return but does not increase stock ([OQ-14](open-questions.md#oq-14-damaged-expired-and-non-sellable-goods)).

@@ -1,6 +1,6 @@
 # Transaction Architecture
 
-How financial and stock data stays correct. [Purchases](purchase-management.md) and [stock](inventory-management.md) implement these rules. Sales and payments do not exist yet.
+How financial and stock data stays correct. [Purchases](purchase-management.md), [stock](inventory-management.md) and [sales](../modules/sales-dispatch-management.md#concurrency-and-integrity) implement these rules. Payments do not exist yet.
 
 The **safety rules** are Accepted where they come from [CLAUDE.md](../../CLAUDE.md): transactions for critical operations, no deletion of confirmed transactions, movement history, no overselling. The **mechanisms** are Proposed. The **business workflows** below are illustrations and are Pending confirmation.
 
@@ -76,7 +76,7 @@ A concurrent duplicate waits on the unique index until the first transaction fin
 | Purchase return | Return document, stock-out movements, ledger debit | Cumulative returned ≤ purchased; stock available |
 | Financial reversal | Reversing records linked to the original, original marked reversed | One reversal per original |
 
-Whether confirmation also records payment (cash sale), whether returns must reference an invoice, how returns against paid invoices become credit, and when stock leaves (invoice or dispatch) are Pending confirmation.
+Stock leaves at confirmation, returns reference an invoice, and a return against a paid invoice leaves customer credit ([Sales and dispatch](../modules/sales-dispatch-management.md)). Whether confirmation also records a payment (cash sale) is Pending, for the payments module.
 
 ```mermaid
 sequenceDiagram
