@@ -72,7 +72,9 @@ A concurrent duplicate waits on the unique index until the first transaction fin
 | Customer receipt | Receipt, cash or bank transaction, customer ledger, any allocations | Positive amount |
 | Supplier payment | Payment, cash or bank transaction, supplier ledger, any allocations | Positive amount; account balance rule Pending |
 | Payment allocation | Allocation rows, invoice settled amounts | Total allocated ≤ payment amount and ≤ each invoice's outstanding; same party |
-| Sales return | Return document, stock-in movements, ledger credit | Cumulative returned ≤ sold, per original line |
+| Sales return | Return document, stock-in movements, ledger credit, what can still be dispatched | Cumulative returned ≤ sold, per original line; no contradiction with a later dispatch |
+| Dispatch | Dispatch, dispatched quantity | Cumulative dispatched ≤ dispatchable, per original line |
+| Cancellation of a dispatch | Status, dispatched quantity, what can still be dispatched | Active; no return of its lines after it |
 | Purchase return | Return document, stock-out movements, ledger debit | Cumulative returned ≤ purchased; stock available |
 | Financial reversal | Reversing records linked to the original, original marked reversed | One reversal per original |
 

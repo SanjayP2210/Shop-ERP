@@ -39,7 +39,7 @@ When an item is decided, record it here with the date and approver, update the a
 | OQ-27 | Regulatory requirements | Phase 2 |
 | OQ-28 | Service targets | Phase 7 |
 | OQ-29 | Exceptional discounts | Decided |
-| OQ-30 | Dispatch of returned goods | Phase 4 |
+| OQ-30 | Dispatch of returned goods | Decided |
 
 ## Business questions
 
@@ -223,9 +223,9 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-30 Dispatch of returned goods
 
-- **Why it matters:** what is pending of a line is what was invoiced less what was dispatched (AD-45). Goods returned before they were dispatched therefore stay pending, although a sellable return put them back into stock. Dispatching them would send out goods that stock counts as in the shop.
+- **Decided:** goods returned before they were dispatched are [no longer dispatchable](../modules/sales-dispatch-management.md#what-can-be-dispatched), and a dispatch is not cancelled once goods of it were returned (AD-52). Approved by the project maintainer on 2026-12-25 (Task 8). How returned goods are told apart (AD-53) awaits the maintainer's review.
+- **Why it matters:** a sellable return puts goods back into stock. Dispatching them after that would send out goods that stock counts as in the shop.
 - **Recommended default:** when a return is confirmed, record how many of its goods had not been dispatched and take those off what is pending; refuse to cancel a dispatch whose goods have been returned.
-- **Open.** Raised by Task 8, which implements AD-45 as approved.
 
 ## Architecture gaps
 

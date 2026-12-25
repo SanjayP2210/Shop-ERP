@@ -194,7 +194,7 @@ Effect timing:
 | Record receipt | None | Credit: amount received | Money in |
 | Cancel | Restored | Reversed | Receipt retained as advance unless refunded |
 
-Stock leaves at invoice confirmation. What was handed over or sent is recorded by separate dispatches, which move no stock (Decided, [OQ-02](open-questions.md#oq-02-dispatch)).
+Stock leaves at invoice confirmation. What was handed over or sent is recorded by separate dispatches, which move no stock (Decided, [OQ-02](open-questions.md#oq-02-dispatch)). Goods returned before they were dispatched can no longer be (Decided, [OQ-30](open-questions.md#oq-30-dispatch-of-returned-goods)).
 
 Who may do what (Decided, [OQ-03](open-questions.md#oq-03-staff-permissions)):
 

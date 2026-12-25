@@ -93,6 +93,7 @@ Illustration (the rate is an example only): 10 units at 125.00, 10% discount, 5%
 | BR-30 | Master data referenced by any transaction is deactivated, not deleted | P |
 | BR-31 | Every confirmation of a sale records the signed-in user | D ([OQ-03](open-questions.md#oq-03-staff-permissions)) |
 | BR-32 | A discount above 5 percent of a whole invoice against list prices needs an owner or admin ([OQ-29](open-questions.md#oq-29-exceptional-discounts)) | D ([OQ-03](open-questions.md#oq-03-staff-permissions)) |
+| BR-33 | Goods returned before they were dispatched are not dispatched any more, and a dispatch is not cancelled once any of its goods were returned ([OQ-30](open-questions.md#oq-30-dispatch-of-returned-goods)) | D |
 
 ## Atomicity
 

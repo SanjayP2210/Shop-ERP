@@ -254,9 +254,9 @@ flowchart TD
 
 | Aspect | Detail |
 | --- | --- |
-| Starting condition | Confirmed invoice with eligible quantity; customer brings goods back |
+| Starting condition | Confirmed invoice with eligible quantity; customer brings goods back, or gives up goods not yet dispatched |
 | User action | Create return from the invoice; select lines, quantities, reason and condition; owner confirms |
-| Validation | Quantity above zero, not above sold less returned; invoice not cancelled; return period if adopted |
+| Validation | Quantity above zero, not above sold less returned; date possible with the later dispatches; invoice not cancelled; return period if adopted |
 | State changes | Return and credit note confirmed; invoice outstanding updated |
 | Stock impact | Increase for sellable quantity only |
 | Ledger impact | Customer credit (return value including tax) |

@@ -681,7 +681,8 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `unit_cost` | numeric(18,4) | Yes | Stock cost per unit recorded at confirmation, used for gross profit |
 | `list_price` | numeric(18,4) | Yes | Selling price of the product on the price basis of the sale. What discounts are measured against |
 | `returned_quantity` | numeric(18,3) | No | Default `0`. Running total of confirmed returns. A CHECK stops it exceeding quantity |
-| `dispatched_quantity` | numeric(18,3) | No | Default `0`. Running total of active dispatches. A CHECK stops it exceeding quantity |
+| `dispatched_quantity` | numeric(18,3) | No | Default `0`. Running total of active dispatches. A CHECK stops it exceeding `dispatchable_quantity` |
+| `dispatchable_quantity` | numeric(18,3) | No | What can be dispatched in all: `quantity`, less the goods [returned without having been dispatched](../modules/sales-dispatch-management.md#what-can-be-dispatched). Never rises |
 
 - **Unique:** `sale_id, line_number`
 - **Indexes:** `product_id`

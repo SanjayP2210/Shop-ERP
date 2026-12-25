@@ -1,6 +1,6 @@
 # Sales and Dispatch Management
 
-What Task 8 implemented: sales invoices, dispatches and sales returns with their credit notes, in the `sales` module. Backend only. The rules are [AD-39 to AD-48](../ARCHITECTURE_DECISIONS.md#confirmed-technical-decisions). Stock and cost are those of [inventory management](../architecture/inventory-management.md).
+What Task 8 implemented: sales invoices, dispatches and sales returns with their credit notes, in the `sales` module. Backend only. The rules are [AD-39 to AD-48 and AD-52](../ARCHITECTURE_DECISIONS.md#confirmed-technical-decisions). Stock and cost are those of [inventory management](../architecture/inventory-management.md).
 
 ## Module boundaries
 
@@ -137,11 +137,51 @@ By an owner or admin, with a reason, while the invoice's financial year is open,
 
 ## Dispatches
 
-A dispatch records goods of one confirmed invoice leaving the shop. It moves no stock. An invoice may have several; together they never exceed the quantity of any line. What is pending of a line is its invoiced quantity less that of the active dispatches. A dispatch is never edited. Cancelling it, with a reason, makes its goods pending again.
+A dispatch records goods of one confirmed invoice leaving the shop. It moves no stock. An invoice may have several. A dispatch is never edited. Cancelling it, with a reason, makes its goods pending again. There is no delivery tracking.
 
-The status of an invoice (`PENDING`, `PARTIALLY_DISPATCHED`, `FULLY_DISPATCHED`) is derived from the dispatched quantity of its lines. The database checks at every commit that this quantity equals that of the active dispatches, and never exceeds what was sold.
+### What can be dispatched
 
-There is no delivery tracking.
+Goods that were returned before they were dispatched are no longer dispatchable. Goods that had been dispatched when they came back do not change what is pending. For every line of an invoice:
+
+```text
+pending      = dispatchable - dispatched
+dispatched   = sum of its active dispatches
+dispatchable = invoiced - returned without having been dispatched
+```
+
+A return does not say whether its goods had been dispatched. The documents of the line decide (AD-53): its active dispatches and confirmed returns in the order of their dates. A return takes the goods that the customer has at that point. Only what it takes beyond these had never been dispatched.
+
+Documents of one day count in the order in which they were entered. The goods of a return came back at some time between its draft and its confirmation. So the draft counts for what can be dispatched, and the confirmation for [cancelling a dispatch](#cancelling-a-dispatch-after-a-return).
+
+| An invoice for 10, step by step | Dispatchable | Dispatched | Pending |
+| --- | --- | --- | --- |
+| 2 are returned before any dispatch | 8 | 0 | 8 |
+| 5 are dispatched | 8 | 5 | 3 |
+| 2 of these are returned | 8 | 5 | 3 |
+| 4 more are returned. The customer had 3, so 1 had not been dispatched | 7 | 5 | 2 |
+
+Documents that are recorded late count at their date:
+
+- 5 of 10 were dispatched today, and then 2 are recorded as returned yesterday. The customer had none yesterday, so these 2 had not been dispatched, and 3 are pending.
+- 9 of 10 were dispatched today, and then 2 are recorded as returned yesterday. That contradicts the dispatch, as only 8 were left. The return is not confirmed (`409 RETURN_CONTRADICTS_DISPATCH`) until its date is corrected or the later dispatch is cancelled.
+
+`dispatchableQuantity` never rises. So returned goods cannot be dispatched again, whatever is cancelled or recorded later. It is on the lines of invoices and dispatches, next to `dispatchedQuantity` and `returnedQuantity`.
+
+### Cancelling a dispatch after a return
+
+A dispatch is not cancelled once goods of one of its lines were returned after it: `409 DISPATCH_HAS_RETURNS`. After it means at a later date, or at the same date and confirmed after the dispatch was recorded. Returns before the dispatch, or of other lines, do not matter.
+
+A return names the line of the invoice, not the dispatch. If several dispatches of a line came before its return, the records do not tell which of them its goods had left with, so none of them can be cancelled (AD-53).
+
+### Status
+
+The status of an invoice is derived from its lines:
+
+| Status | When |
+| --- | --- |
+| `PENDING` | Nothing is dispatched |
+| `PARTIALLY_DISPATCHED` | Something is dispatched, and something is pending |
+| `FULLY_DISPATCHED` | Something is dispatched, and nothing is pending |
 
 ## Sales returns and credit notes
 
@@ -152,7 +192,7 @@ A return names one confirmed invoice; there is no time limit. Every line has a q
 | `SELLABLE` | Back into the batch it came from, at the cost it left with. Refused if the batch has expired |
 | `DAMAGED`, `EXPIRED` | None. Recorded on the return only |
 
-A line can be returned up to what was sold less what confirmed returns took back. Each amount is the invoice line's in proportion, so that the returns of a line add up to exactly its amounts. The invoice total was rounded to whole rupees, so the return that brings back the last of the invoice credits exactly what is left of the total, and no earlier return credits more than that. The difference is the round-off of the credit note.
+A line can be returned up to what was sold less what confirmed returns took back, at a date that does not [contradict a later dispatch](#what-can-be-dispatched). Each amount is the invoice line's in proportion, so that the returns of a line add up to exactly its amounts. The invoice total was rounded to whole rupees, so the return that brings back the last of the invoice credits exactly what is left of the total, and no earlier return credits more than that. The difference is the round-off of the credit note.
 
 A confirmed return is the credit note, numbered `CRN/…`. Its total first lowers what is owed for the invoice (`appliedAmount`). The rest is `creditBalance`, credit of the customer. No money is paid out.
 
@@ -168,12 +208,13 @@ For that module:
 ## Concurrency and integrity
 
 - Confirmation locks the business, the draft, the financial year, the products (`FOR NO KEY UPDATE`), their stock and last the number series. Deadlocked transactions run again.
-- Cancellation, dispatches and returns of one invoice wait for each other on the lock of the sale.
-- The database is the last protection: non-negative stock, one movement per sale line and per reversal, one ledger entry per document, dispatched and returned quantities within what was sold, immutable confirmed documents and dispatches, and Row-Level Security on every table.
+- Cancellation, dispatches and returns of one invoice wait for each other on the lock of the sale, and read its quantities only then. So a dispatch cannot be cancelled while a return of its goods is being confirmed, and two dispatches cannot take the same goods.
+- The database is the last protection: non-negative stock, one movement per sale line and per reversal, one ledger entry per document, returned quantities within what was sold, immutable confirmed documents and dispatches, and Row-Level Security on every table.
+- For dispatches it checks that the dispatched quantity of a line is that of its active dispatches and within what is dispatchable, that this never rises and accounts for every return, and that no dispatch is cancelled if goods of its lines were returned after it. It compares totals. Which returned goods had been dispatched is worked out by the service.
 
 ## Audit
 
-`sale.create`, `update`, `delete-draft`, `confirm`, `authorize-discount`, `cancel`; `dispatch.create`, `cancel`; `sales-return.create`, `update`, `delete-draft`, `confirm`; `credit-note.create` (credit applied and left over); and `stock.post` for every stock change. Records are written in the transaction of the change.
+`sale.create`, `update`, `delete-draft`, `confirm`, `authorize-discount`, `cancel`; `dispatch.create`, `cancel`; `sales-return.create`, `update`, `delete-draft`, `confirm`; `credit-note.create` (credit applied and left over); and `stock.post` for every stock change. `sales-return.confirm` and `dispatch.cancel` list what can no longer be dispatched because of them (`noLongerDispatchable`). Records are written in the transaction of the change.
 
 ## Migration
 
@@ -183,7 +224,14 @@ For that module:
 - Columns: `businesses.sales_prices_include_tax`; `sales.effective_discount_percent`, `discount_authorized_by_id`; `sale_items.list_price`, `dispatched_quantity`; `sales_return_items.disposition`.
 - Changed: the unique index of return lines is now per disposition; `sale_items_guard` also allows the dispatched quantity of a confirmed sale to change.
 
-It expects `sales_return_items` to be empty, as no released version writes it, and otherwise fails without changing anything. To deploy:
+It expects `sales_return_items` to be empty, as no released version writes it, and otherwise fails without changing anything.
+
+`20261225210000_returned_goods_and_dispatch` adds `sale_items.dispatchable_quantity`. The other totals of a line cannot tell whether returned goods had been dispatched. The documents can, but the number is stored too: sales are searched by it, the database checks it, and goods that were taken off stay off when a dispatch is recorded late.
+
+- Changed: `sale_items_dispatched_quantity_check` limits the dispatched quantity to the dispatchable one; `sale_items_guard` lets the dispatchable quantity of a confirmed sale change.
+- New: `sale_items_undispatched_return_check`, and the triggers `sale_items_dispatchable` and `dispatches_cancellation`.
+
+It changes no existing value. For lines that already have dispatches or returns, the new column is calculated from them by the rule above. To deploy:
 
 ```bash
 cd backend
@@ -195,7 +243,12 @@ npm run db:seed          # adds the dispatch permissions to existing roles
 
 ## Known limitations
 
-- A dispatch is not needed before a return, and a return does not lower what is still to be dispatched. Goods that came back before they were dispatched can therefore still be dispatched, although a sellable return put them back into stock ([OQ-30](../requirements/open-questions.md#oq-30-dispatch-of-returned-goods)).
+- A return cannot say that its goods were never sent. While the customer still has goods of the line, they count as dispatched. If 4 of 10 were sent and 2 of the other 6 are given back, those 2 stay pending, and must not be dispatched although it is possible.
+- If several dispatches of a line came before its return, none of them can be cancelled, also one that was recorded by mistake.
+- A return whose draft was entered before a dispatch of the same day counts as not dispatched, as far as that is possible. If its goods came out of that dispatch, delete the draft and enter the return again.
+- Documents of one day that are only entered on a later day count in the order of their entry, as nothing tells the time at which the goods moved. Enter them in the order in which it happened.
+- A dispatch recorded late, with a date before a confirmed return, does not bring back what that return took off. If 2 of 10 were returned, and only then a dispatch of 5 from the day before is recorded, 3 are pending, although 5 are still in the shop. Such a dispatch can never be cancelled, not even if its date was a mistake.
+- An invoice that came back completely before any dispatch stays `PENDING`, with nothing pending.
 - The delivery address is the customer's default one; another cannot be chosen per invoice.
 - A line sold above list price can offset a discount on another, as the discount is measured over the invoice.
 - On an invoice with goods that have no list price, any invoice discount counts against the other goods, so an owner or admin may be needed for a small one.
