@@ -145,17 +145,65 @@ export const cancelled = (shop: Shop) => ({
   status: "CANCELLED", cancelled_at: now(), cancelled_by_id: shop.userId, cancellation_reason: "Entered in error",
 });
 
-export const insertPayment = (s: Session, shop: Shop, values: Row = {}) =>
+const ENTRY_TYPES: Record<string, [type: string, side: "debit" | "credit"]> = {
+  CUSTOMER_RECEIPT: ["RECEIPT", "credit"], CUSTOMER_REFUND: ["REFUND", "debit"],
+  SUPPLIER_PAYMENT: ["PAYMENT", "debit"], SUPPLIER_REFUND: ["REFUND", "credit"],
+};
+
+/** Without its ledger entry, which the database misses at commit. */
+export const insertUnpostedPayment = (s: Session, shop: Shop, values: Row = {}) =>
   s.insert("payments", {
     tenant_id: shop.tenantId, payment_number: next("PAY"), financial_year_id: shop.yearId,
     payment_type: "CUSTOMER_RECEIPT", payment_date: DAY, customer_id: shop.customerId, amount: "700.00",
     payment_method_id: shop.cashId, created_by_id: shop.userId, updated_at: now(), ...values,
   });
 
-export const insertAllocation = (s: Session, shop: Shop, values: Row) =>
+export async function insertPayment(s: Session, shop: Shop, values: Row = {}): Promise<string> {
+  const id = await insertUnpostedPayment(s, shop, values);
+  const { payment_type = "CUSTOMER_RECEIPT", customer_id = shop.customerId, supplier_id, amount = "700.00" } = values;
+  const [entry_type, side] = ENTRY_TYPES[payment_type as string]!;
+  const party = supplier_id ? { supplier_id } : { customer_id };
+  await s.insert(supplier_id ? "supplier_ledger_entries" : "customer_ledger_entries", {
+    tenant_id: shop.tenantId, ...party, entry_date: DAY, entry_type, [side]: amount, payment_id: id,
+    created_by_id: shop.userId,
+  });
+  return id;
+}
+
+/** Without the totals of its source and target, which the database compares at commit. */
+export const insertUntotalledAllocation = (s: Session, shop: Shop, values: Row) =>
   s.insert("payment_allocations", {
     tenant_id: shop.tenantId, amount: "100.00", allocation_date: DAY, created_by_id: shop.userId, ...values,
   });
+
+const settleDocument = (table: string, column: string) => `
+  UPDATE ${table} SET ${column} = ${column} + $2, outstanding_amount = outstanding_amount - $2,
+    payment_status = (CASE WHEN outstanding_amount = $2 THEN 'PAID' WHEN paid_amount + credited_amount + $2 = 0
+      THEN 'UNPAID' ELSE 'PARTIALLY_PAID' END)::"PaymentStatus" WHERE id = $1`;
+
+/** Adds to the totals of what an allocation names. A negative amount takes it off again. */
+export async function addToTotals(s: Session, allocation: Row, amount: string): Promise<void> {
+  const credited = allocation.source_sales_return_id ?? allocation.source_purchase_return_id;
+  const column = credited ? "credited_amount" : "paid_amount";
+  const allocated = (table: string) => `UPDATE ${table} SET allocated_amount = allocated_amount + $2 WHERE id = $1`;
+  const statements: [unknown, string][] = [
+    [allocation.source_payment_id, allocated("payments")],
+    [allocation.target_refund_id, allocated("payments")],
+    [allocation.source_sales_return_id, allocated("sales_returns")],
+    [allocation.source_purchase_return_id, allocated("purchase_returns")],
+    [allocation.source_opening_balance_id, allocated("opening_balances")],
+    [allocation.target_opening_balance_id, allocated("opening_balances")],
+    [allocation.target_sale_id, settleDocument("sales", column)],
+    [allocation.target_purchase_id, settleDocument("purchases", column)],
+  ];
+  for (const [id, sql] of statements) if (id) await s.query(sql.replaceAll("$2", "$2::numeric"), [id, amount]);
+}
+
+export async function insertAllocation(s: Session, shop: Shop, values: Row): Promise<string> {
+  const id = await insertUntotalledAllocation(s, shop, values);
+  await addToTotals(s, values, (values.amount as string | undefined) ?? "100.00");
+  return id;
+}
 
 /** Opening stock: adjustment, movement and balance, as the inventory service writes them. */
 export async function openStock(
