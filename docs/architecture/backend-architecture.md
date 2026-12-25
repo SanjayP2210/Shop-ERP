@@ -55,7 +55,7 @@ flowchart TD
 - `sales` and `purchases` never call `payments`. Each document keeps its settled amount, which `payments` updates through an exported method.
 - `accounting` and `inventory` receive the source document type and ID; they never call back into the source module.
 - `reporting` may read other modules' tables, through read-only queries or views.
-- `catalog` may read whether `stock_movements` exist, to [protect the unit and batch tracking](product-management.md#rules). It cannot ask `inventory`, which depends on it.
+- `catalog` may read whether `stock_movements` exist, to [protect the unit and batch tracking](product-management.md#rules). It cannot ask `inventory`, which depends on it (AD-29).
 - These two are the only exceptions to table ownership. Neither writes.
 
 ## Layers
