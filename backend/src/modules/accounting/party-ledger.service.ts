@@ -171,7 +171,8 @@ export class PartyLedgerService {
         FROM (
           SELECT *, sum(${balance}) OVER (ORDER BY entry_date, posting_seq) AS balance FROM ${entries} WHERE ${mine}
         ) e
-        JOIN ${entries} s ON s.tenant_id = e.tenant_id AND s.id = coalesce(e.reverses_entry_id, e.id)
+        JOIN ${entries} s ON s.tenant_id = e.tenant_id AND s.${column} = e.${column}
+          AND s.id = coalesce(e.reverses_entry_id, e.id)
         WHERE e.entry_date BETWEEN ${from}::date AND ${to}::date
         ORDER BY e.entry_date, e.posting_seq LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`;
 
