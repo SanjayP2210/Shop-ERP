@@ -1,5 +1,12 @@
 import { IsEmail, IsOptional, Matches, MaxLength } from "class-validator";
-import { IsLine, IsOmittable, IsText, Trim } from "../../../common/decorators/validation.decorators.ts";
+import {
+  IsGstin,
+  IsLine,
+  IsOmittable,
+  IsStateCode,
+  IsText,
+  Trim,
+} from "../../../common/decorators/validation.decorators.ts";
 
 /** Fields left out stay as they are. `null` clears a field, except the name. */
 export class UpdateBusinessDto {
@@ -7,14 +14,12 @@ export class UpdateBusinessDto {
   @IsLine(200)
   name?: string;
 
-  /** The same rule as the database: special registrations differ from the pattern of regular taxpayers. */
   @IsOptional()
-  @Trim()
-  @Matches(/^[0-9]{2}[0-9A-Z]{13}$/, { message: "gstin must be 2 digits followed by 13 digits or capital letters" })
+  @IsGstin()
   gstin?: string | null;
 
   @IsOptional()
-  @Matches(/^[0-9]{2}$/, { message: "stateCode must be a two-digit GST state code" })
+  @IsStateCode()
   stateCode?: string | null;
 
   @IsOptional()

@@ -22,6 +22,12 @@ model Customer {
   gstin          String?             @db.VarChar(15)
   stateCode      String              @map("state_code") @db.Char(2)
   billingAddress String?             @map("billing_address") @db.Text
+  /// City, postal code and country belong to the billing address. Its state is state_code.
+  city           String?             @db.VarChar(100)
+  postalCode     String?             @map("postal_code") @db.VarChar(10)
+  /// ISO 3166-1 alpha-2 code.
+  country        String?             @db.Char(2)
+  notes          String?             @db.Text
   status         RecordStatus        @default(ACTIVE)
   createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   createdById    String?             @map("created_by_id") @db.Uuid

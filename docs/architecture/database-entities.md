@@ -251,7 +251,11 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `gstin` | varchar(15) | Yes | |
 | `state_code` | char(2) | No | |
 | `billing_address` | text | Yes | |
+| `city` | varchar(100) | Yes | Of the billing address |
+| `postal_code` | varchar(10) | Yes | Of the billing address |
+| `country` | char(2) | Yes | Of the billing address. ISO 3166-1 alpha-2 |
 | `shipping_address` | text | Yes | |
+| `notes` | text | Yes | |
 | `status` | RecordStatus | No | Default `ACTIVE` |
 
 - **Unique:** `supplier_code`; `gstin`
@@ -277,6 +281,10 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `gstin` | varchar(15) | Yes | |
 | `state_code` | char(2) | No | |
 | `billing_address` | text | Yes | |
+| `city` | varchar(100) | Yes | Of the billing address |
+| `postal_code` | varchar(10) | Yes | Of the billing address |
+| `country` | char(2) | Yes | Of the billing address. ISO 3166-1 alpha-2 |
+| `notes` | text | Yes | |
 | `status` | RecordStatus | No | Default `ACTIVE` |
 
 - **Unique:** `customer_code`; `gstin`

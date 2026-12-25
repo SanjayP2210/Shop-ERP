@@ -2,7 +2,7 @@
 
 What Task 2 implemented. The overall design, including parts not built yet, is in [Backend architecture](backend-architecture.md). Setup and commands are in the [backend README](../../backend/README.md), and settings in [Backend environment](backend-environment.md).
 
-Task 3 added [authentication and authorization](authentication.md), Task 4 [business management](business-management.md), and Task 5 [product management](product-management.md). Redis, the job worker and the trading modules (purchases, sales and so on) are **not** implemented.
+Task 3 added [authentication and authorization](authentication.md), Task 4 [business management](business-management.md), Task 5 [product management](product-management.md), and Task 6 [suppliers and customers](supplier-customer-management.md). Redis, the job worker and the trading modules (purchases, sales and so on) are **not** implemented.
 
 ## Structure
 
@@ -15,7 +15,7 @@ backend/src/
 ├── config/                 # Validated environment, logger
 ├── database/               # Prisma Client and tenant transactions
 ├── health/
-├── modules/                # access, audit, auth, catalog, tenants
+├── modules/                # access, audit, auth, catalog, customers, parties, suppliers, tenants
 └── generated/prisma/       # Generated, not committed
 ```
 
@@ -125,8 +125,8 @@ Rules for future services:
 
 | Suite | Covers |
 | --- | --- |
-| Unit (Jest, `src/**/*.spec.ts`) | Configuration, validation, log level, health, access guards, permission catalogue, password rules, cookie, origin and CSRF checks, shared and catalog input rules, search text, audit values |
-| End-to-end (Jest and Supertest, `test/e2e/`) | The real application on real PostgreSQL, as a restricted login role: startup, shutdown, outage, responses, errors, CORS, authentication, authorization, the permissions of each role, the permission seed, business and member management, product and master data management, tenant isolation |
-| Database (Node.js runner, `test/*.test.ts`) | What the schema guarantees: tenant isolation, documents, stock, payments, confirming a sale, and uniqueness in the catalog with its migration |
+| Unit (Jest, `src/**/*.spec.ts`) | Configuration, validation, log level, health, access guards, permission catalogue, password rules, cookie, origin and CSRF checks, shared, catalog, supplier and customer input rules, search text, audit values |
+| End-to-end (Jest and Supertest, `test/e2e/`) | The real application on real PostgreSQL, as a restricted login role: startup, shutdown, outage, responses, errors, CORS, authentication, authorization, the permissions of each role, the permission seed, business and member management, product and master data management, suppliers and customers, tenant isolation |
+| Database (Node.js runner, `test/*.test.ts`) | What the schema guarantees: tenant isolation, documents, stock, payments, confirming a sale, uniqueness in the catalog with its migration, and suppliers and customers |
 
 `createApplication` in `test/support/application.ts` starts the application for a test, optionally with test-only controllers.
