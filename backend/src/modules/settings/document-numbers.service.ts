@@ -13,7 +13,11 @@ const SERIES = {
   /** The number of a sales return is that of its credit note. */
   SALES_RETURN: "CRN",
   DISPATCH: "DSP",
-} as const satisfies Partial<Record<DocumentType, string>>;
+  CUSTOMER_RECEIPT: "RCT",
+  SUPPLIER_PAYMENT: "PAY",
+  CUSTOMER_REFUND: "CRF",
+  SUPPLIER_REFUND: "SRF",
+} as const satisfies Record<DocumentType, string>;
 
 /** Numbers such as `PUR/26-27/00001` (OQ-08), counted per business, type of document and financial year. */
 @Injectable()
