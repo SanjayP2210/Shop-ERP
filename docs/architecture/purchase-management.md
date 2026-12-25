@@ -6,7 +6,7 @@ What Task 7 implemented for purchase bills and purchase returns. What they do to
 | --- | --- |
 | `purchases` | Purchase bills and returns: endpoints, calculation, confirmation |
 | `settings` | [Dates, financial years](#dates-and-financial-years), [document numbers](#numbers), [repeated requests](#repeated-requests). No endpoints yet |
-| `accounting` | Writes the supplier ledger entry of a confirmed bill or return. No endpoints, balances or payments yet |
+| `accounting` | Writes the supplier ledger entry of a confirmed bill or return. [Balances and statements](../accounting-financial-management.md) came with Task 9 |
 
 ## Lifecycle
 
@@ -190,8 +190,7 @@ Every query runs through `TenantDatabase`, filters by the business of the sessio
 
 ## For the next tasks
 
-- **Payments** raise `paid_amount` of a bill and lower its outstanding amount. Bills and returns already have their supplier ledger entry, so payables can be calculated from the first confirmed bill. No payable is shown anywhere yet.
-- **Accounting** adds balances, statements and opening balances to the entries that exist.
+- **Payments, balances and statements** exist since Task 9: [Accounting and financial management](../accounting-financial-management.md).
 - **Cancellation** needs the rules of OQ-16. The permissions, statuses and reversal columns exist.
 
 ## To confirm

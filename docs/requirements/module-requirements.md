@@ -246,7 +246,7 @@ Allocation:
 
 - A payment may settle several invoices, and an invoice may be settled by several payments.
 - Allocation targets are confirmed invoices and opening balances of the same party.
-- The system suggests oldest first; the user may change it ([OQ-20](open-questions.md#oq-20-payment-allocation-and-advances)).
+- Unpaid documents are listed oldest first, and the user names those that a payment settles ([OQ-20](open-questions.md#oq-20-payment-allocation-and-advances)).
 - Any unallocated amount is an **advance**, available for later allocation or refund.
 
 Outstanding and status:
@@ -261,7 +261,9 @@ Duplicate prevention: see [BR-18 and BR-19](business-rules.md#payments-and-balan
 
 Payment history is available per party and per invoice, including reversed entries.
 
-Cheques are Pending ([OQ-21](open-questions.md#oq-21-cheque-handling)).
+A cheque counts when it is received, and is not recorded before its own date ([OQ-21](open-questions.md#oq-21-cheque-handling)).
+
+Implemented in [Accounting and financial management](../accounting-financial-management.md).
 
 Workflows: [customer collection](workflows.md#9-customer-payment-collection), [supplier payment](workflows.md#10-supplier-payment).
 

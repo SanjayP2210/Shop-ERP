@@ -18,9 +18,9 @@ A module owns its tables. Only the owner writes them; others go through its expo
 | Purchases | `purchases` | Purchase documents, purchase returns | Returns share the document's rules |
 | Sales | `sales` | Sales documents, sales returns | As above |
 | Inventory, batch management | `inventory` | Stock movements, balances, batches | Merged: batch rules cannot be enforced apart from stock |
-| Receipts, payments | `payments` | Receipts, supplier payments, allocations | Merged: one set of allocation rules for both directions |
-| Accounting | `accounting` | Ledger entries, party balances, outstanding queries | Separate: the single place that posts to ledgers. Scope is Pending confirmation |
-| Cash and bank | `cash-bank` | Cash and bank accounts and their transactions | Separate |
+| Receipts, payments | `payments` | Receipts, supplier payments, refunds, allocations; outstanding queries | Merged: one set of allocation rules for both directions |
+| Accounting | `accounting` | Ledger entries, statements, opening balances | Separate: the single place that posts to ledgers. No double entry |
+| Cash and bank | `cash-bank` | Cash and bank accounts and their transactions | Separate. Not built yet (AD-55) |
 | Expenses | `expenses` | Expense records and categories | Separate |
 | Reports, dashboard | `reporting` | No tables; read-only queries | Merged: both are read models |
 | Audit logs | `audit` | Audit trail | Separate, used by all |
@@ -37,6 +37,8 @@ flowchart TD
     payments --> purchases
     payments --> accounting
     payments --> cashbank["cash-bank"]
+    accounting --> customers
+    accounting --> suppliers
     expenses --> accounting
     expenses --> cashbank
     sales --> inventory
@@ -57,6 +59,7 @@ flowchart TD
 - `reporting` may read other modules' tables, through read-only queries or views.
 - `catalog` may read whether `stock_movements` exist, to [protect the unit and batch tracking](product-management.md#rules). It cannot ask `inventory`, which depends on it (AD-29).
 - `inventory` reads products, units and the numbers of the documents behind movements, for its lists (AD-37).
+- `payments` reads documents, returns and opening balances for the outstanding lists, and the numbers of what it allocated (AD-63).
 - These are the only exceptions to table ownership. None of them writes.
 
 ## Layers

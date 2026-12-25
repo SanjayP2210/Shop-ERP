@@ -1,255 +1,250 @@
 # Accounting and Financial Management
 
-Task 9. **Status: proposal. Nothing on this page is implemented yet**, except what [Already there](#already-there) lists.
+What Task 9 implemented: receipts from customers, payments to suppliers, refunds, their allocation and reversal, opening balances, ledgers and outstanding amounts. Backend only.
 
-The repository has no approved specification for this task: most payment rules are Proposed, and the open questions behind them are Pending. This page therefore holds the gap analysis, the proposed scope and the decision register. The technical design follows once the open decisions are made.
+The rules were approved by the project maintainer on 2026-12-25 (AD-55 to AD-61 in [Architecture decisions](ARCHITECTURE_DECISIONS.md)). They are not confirmed by the business owner or an accountant yet.
 
-Inspected on 2026-12-25: `main` at `02e79aa`, the merge of Task 8 (PR #14).
+## Modules
 
-## Gap analysis
-
-### Already there
-
-| Area | State |
+| Module | Part |
 | --- | --- |
-| Receivables | Confirming a sale debits the customer ledger and sets the invoice's outstanding amount. A credit note credits the ledger, lowers the outstanding amount first and leaves the rest as customer credit. Cancelling a sale posts a reversal |
-| Payables | Confirming a purchase bill credits the supplier ledger. A purchase return debits it in the same way |
-| Tables | Task 1 created `payments`, `payment_allocations`, `payment_methods`, `opening_balances`, `customer_ledger_entries` and `supplier_ledger_entries`, with Row-Level Security, composite foreign keys and grants without `DELETE` |
-| Rules in the database | A payment has one party, of the right kind, and a positive amount. A posted payment cannot be edited, only reversed once. Source and target of an allocation are in effect and belong to one party. Outstanding is never negative and always follows from the amounts. A document posts to a ledger once |
-| Permissions | `payments:*`, `customer-receipts:create`, `supplier-payments:create`, `refunds:create`, `opening-balances:*`, `customer-ledgers:view` and `supplier-ledgers:view` exist, and the default roles have them. No endpoint uses them |
-| Shared services | Financial years and dates, document numbers, idempotency, audit, exact decimals, tenant transactions with retry |
+| `payments` | Receipts, supplier payments, refunds, allocations and outstanding lists. The only writer of `payments` and `payment_allocations` |
+| `accounting` | The only writer of both ledgers and of `opening_balances`. Statements |
+| `settings` | Payment methods, number series, dates and financial years, idempotency |
+| `sales`, `purchases` | `SaleSettlementService` and `PurchaseSettlementService` change the settled amount of an invoice or bill, and the used credit of a return, in the transaction of `payments` |
 
-### Missing
+`payments` calls the other modules, and none of them calls it. Stock is never touched.
 
-| Area | What is missing |
-| --- | --- |
-| Money in and out | Receipts, supplier payments, refunds, allocation, reversal. `paid_amount` is always 0, so every invoice and bill is unpaid, those of cash customers included |
-| Payment methods | No business has any, nothing creates them, and there is no endpoint |
-| Balances | The ledgers are only written. No statement, balance, advance or list of outstanding amounts can be read |
-| Opening balances | The table exists. Nothing writes it |
-| Numbers | No series for receipts, payments and refunds |
-| Cash and bank | No accounts, neither in the schema nor in the code |
+## Balances
 
-### Balances
-
-Only the ledger decides what a party owes. Allocations say which invoices are settled, and never post to the ledger again. That is what keeps a credit note from counting twice.
+Only the ledger decides what a party owes. Allocations say which documents are settled, and never post to the ledger. That keeps a credit note from counting twice.
 
 | Balance | Calculated from | Stored |
 | --- | --- | --- |
 | Customer owes | Customer ledger, debit − credit | No |
 | Business owes a supplier | Supplier ledger, credit − debit | No |
-| Outstanding of an invoice or bill | `grand_total - paid_amount - credited_amount` | Yes, already |
-| Advance left of a payment | `amount - allocated_amount` | Yes, already |
-| Credit left of a return | `grand_total - applied_amount - allocated_amount` | Yes, already |
+| Outstanding of an invoice or bill | `grand_total - paid_amount - credited_amount` | Yes |
+| Advance left of a payment | `amount - allocated_amount` | Yes |
+| Credit left of a return | `grand_total - applied_amount - allocated_amount` | Yes |
 
-The two views must always agree, for each party:
+The two views agree for each party. The E2E tests check this after every workflow:
 
 ```text
 ledger balance = outstanding invoices + opening amount still due
                - advances left - return credits left - opening advance left
 ```
 
-The tests of this task check this equation after every workflow.
+| Event | Customer ledger | Supplier ledger |
+| --- | --- | --- |
+| Receipt or supplier payment | Credit `RECEIPT` | Debit `PAYMENT` |
+| Refund | Debit `REFUND` | Credit `REFUND` |
+| Opening amount due | Debit `OPENING_BALANCE` | Credit `OPENING_BALANCE` |
+| Opening advance | Credit `OPENING_BALANCE` | Debit `OPENING_BALANCE` |
+| Reversal of any of them | Opposite `REVERSAL` | Opposite `REVERSAL` |
 
-### Integration points
+## Rules
 
-| Module | What Task 9 needs from it |
+### Payments
+
+- A payment counts as soon as it is saved. There is no draft, it is never edited or deleted, and it is corrected by reversing it and entering it again.
+- It has one customer or supplier, who may be inactive, and one active payment method.
+- Its date is not in the future or in a closed financial year. Only the owner enters one dated more than 7 days back.
+- It is numbered per type and financial year: `RCT` receipt, `PAY` supplier payment, `CRF` refund to a customer, `SRF` refund from a supplier.
+- **Cheques** need their number and date, and are not recorded before that date. They count when they are received. If one bounces, reverse the receipt.
+- **Short payments** leave the rest outstanding. There is no write-off, settlement discount or deducted tax.
+
+### Allocation
+
+- The user names the invoices, up to 100 in one request. What is left is an advance. Nothing is allocated automatically.
+- An opening amount due is settled like an invoice.
+- Advances, credits of returns and opening advances can be allocated later, to documents of the same customer or supplier.
+- No allocation exceeds what is left of its source or what is outstanding.
+- Releasing an allocation needs a reason. It stays as history.
+- An allocation saved with its payment is dated when both the payment and the document exist. A later one is dated today.
+
+### Refunds
+
+A refund names the credits and advances that it pays out, and its amount is their sum. So it never exceeds them. It is not dated before any of them.
+
+### Reversal
+
+- Always the whole payment, with a reason, dated today. The year of the payment may be closed, as only the current year changes.
+- Its allocations are released: the invoices are unpaid again, or the refunded credits available again.
+- A receipt of which part was refunded is reversed only after the refund.
+- An invoice settled by a payment or credit is cancelled only after that is released.
+
+### Repeated and similar payments
+
+- `Idempotency-Key` is mandatory for everything that creates a payment or allocation. A repeated request returns the first result.
+- A payment that looks like an existing one is refused with `409 POSSIBLE_DUPLICATE`, until the user sends `confirmDuplicate: true`. That means the same party, type, amount, date, method and reference, or a UPI or bank reference that was used before. The audit record names the similar payment.
+
+### Opening balances
+
+One per customer or supplier, as an amount due or an advance. A wrong one is reversed and entered again, once nothing is allocated to or from it. Its date follows the rules of payments, so old debts age from that date.
+
+## API
+
+All paths start with `/api/v1`. Amounts are decimal strings.
+
+| Endpoint | Permission |
 | --- | --- |
-| `sales`, `purchases` | A new exported method that changes the settled amount of a confirmed document in the caller's transaction. `payments` never writes their tables |
-| Sales returns, purchase returns | The same for the used part of a credit |
-| `accounting` | Entries for payments, refunds and opening balances, their reversals, and reading statements and balances |
-| `customers`, `suppliers` | Finding a party that may be inactive, as old debts are still paid |
-| `settings` | Three-letter prefixes for new number series, and payment methods |
-| `inventory` | Nothing. Payments never touch stock |
+| `POST /customer-receipts` | `customer-receipts:create` |
+| `POST /supplier-payments` | `supplier-payments:create` and `inventory:view-cost` |
+| `POST /customer-refunds` | `refunds:create` |
+| `POST /supplier-refunds` | `refunds:create` and `inventory:view-cost` |
+| `GET /payments`, `GET /payments/:id` | `payments:view` |
+| `POST /payments/:id/reverse` | `payments:reverse` ¹ |
+| `POST /payment-allocations`, `POST /payment-allocations/:id/release` | `payments:allocate` ¹ |
+| `GET /opening-balances`, `GET /opening-balances/:id` | `opening-balances:create` or `opening-balances:reverse` |
+| `POST /opening-balances` | `opening-balances:create` ¹ |
+| `POST /opening-balances/:id/reverse` | `opening-balances:reverse` ¹ |
+| `GET /customer-ledgers/:customerId` | `customer-ledgers:view` |
+| `GET /supplier-ledgers/:supplierId` | `supplier-ledgers:view` |
+| `GET /outstanding/customers` | `reports:view-operational` |
+| `GET /outstanding/customers/:id` | `customer-ledgers:view` |
+| `GET /outstanding/suppliers` | `reports:view-financial` and `inventory:view-cost` |
+| `GET /outstanding/suppliers/:id` | `supplier-ledgers:view` and `inventory:view-cost` |
+| `GET /payment-methods` | `settings:view`, or any permission to record a payment or refund |
+| `POST /payment-methods`, `PATCH /payment-methods/:id`, `POST /payment-methods/:id/activate` and `/deactivate` | `settings:update` |
 
-### Findings
+¹ For a supplier, `inventory:view-cost` as well.
 
-1. **Staff and supplier amounts contradict each other.** The decided permission matrix lets staff view supplier ledgers. Tasks 5 and 7 hide every purchase amount from them, because it shows the cost of goods. A supplier ledger consists of those amounts. See [FD-07](#fd-07-supplier-amounts-for-staff).
-2. **Cancelling an invoice that a credit note of another invoice settled would fail with an internal error.** `SalesService` checks `paid_amount` only, while such a credit raises `credited_amount`, and then the database refuses the cancellation. It cannot happen today, as nothing allocates credits. Task 9 makes it possible, so it must extend that check.
-3. **The database trusts the running totals.** It checks that `allocated_amount` and `paid_amount` stay within limits, but not that they equal the allocations behind them. Task 8 added such a check for dispatches. Payments need the same.
-4. **A payment sent twice would be saved twice.** A repeated draft of an invoice does no harm. A payment has no draft, so the `Idempotency-Key` header must be mandatory for it.
-5. **Staff could not choose a payment method.** They record receipts, but payment methods need `settings:view`, which they do not have.
-6. **Outdated documents.** Task 8 was still marked as in review, and ADR-004 calls the round-off of sales pending although AD-40 decided it.
+A receipt that settles an invoice and part of an opening balance, and leaves an advance of 100.00:
 
-## Proposed scope
+```http
+POST /api/v1/customer-receipts
+Idempotency-Key: 5f0c0c1e-8d0b-4a53-9d0e-6f3c8a1f2b77
 
-### Must have
+{
+  "customerId": "…",
+  "paymentDate": "2026-12-25",
+  "amount": "1000.00",
+  "paymentMethodId": "…",
+  "referenceNumber": "412345678901",
+  "allocations": [
+    { "type": "SALE", "id": "…", "amount": "700.00" },
+    { "type": "OPENING_BALANCE", "id": "…", "amount": "200.00" }
+  ]
+}
+```
 
-| Capability | Notes |
-| --- | --- |
-| Payment methods | Cash, UPI, bank transfer and cheque for every business, and endpoints to add, rename and deactivate |
-| Customer receipts | Settling one or more invoices, in part or in full, or as an advance |
-| Supplier payments | The same for purchase bills |
-| Later allocation | Using advances and return credits, and releasing an allocation |
-| Reversal | With reason, opposite ledger entry and released allocations |
-| Opening balances of parties | One per customer or supplier |
-| Ledgers and balances | Statement with opening, running and closing balance, and a summary per party |
-| Outstanding lists | Customers and suppliers with balance, unpaid documents and age in days |
+- `POST /supplier-payments` is the same with `supplierId` and the type `PURCHASE`.
+- A refund has `credits` instead of `amount` and `allocations`. Their types are `PAYMENT`, `SALES_RETURN` or `PURCHASE_RETURN`, and `OPENING_BALANCE`.
+- `POST /payment-allocations` takes `partyKind`, one `source` and `targets`.
+- `GET /payments` filters by `search`, `paymentType`, `status`, `customerId`, `supplierId`, `paymentMethodId`, `dateFrom` and `dateTo`.
+- A statement takes `dateFrom` and `dateTo`. It returns the opening balance, totals and closing balance of the period, and a page of entries, each with the balance after it.
+- `GET /outstanding/customers/:id` returns the unpaid documents, oldest first with their age in days, and all unused credits. This is what a user chooses from when allocating.
 
-### Optional
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `IDEMPOTENCY_KEY_REQUIRED` | 400 | The header is missing |
+| `ALLOCATION_NOT_AVAILABLE` | 400 | No such record in effect for this party |
+| `ALLOCATION_REPEATED`, `ALLOCATION_EXCEEDS_PAYMENT` | 400 | The request contradicts itself |
+| `ALLOCATION_TOO_HIGH`, `CREDIT_TOO_LOW` | 409 | More than is outstanding, or than is left |
+| `CHEQUE_DETAILS_REQUIRED`, `CHEQUE_POST_DATED`, `CHEQUE_DATE_NOT_ALLOWED` | 400 | See [Payments](#payments) |
+| `POSSIBLE_DUPLICATE` | 409 | See [Repeated and similar payments](#repeated-and-similar-payments) |
+| `REFUND_BEFORE_CREDIT` | 400 | The refund is dated before a credit |
+| `PAYMENT_NOT_POSTED`, `PAYMENT_REFUNDED` | 409 | Already reversed, or partly refunded |
+| `REFUND_ALLOCATION`, `ALLOCATION_RELEASED` | 409 | It cannot be released |
+| `OPENING_BALANCE_EXISTS`, `OPENING_BALANCE_ALLOCATED`, `OPENING_BALANCE_NOT_POSTED` | 409 | See [Opening balances](#opening-balances) |
 
-| Capability | Recommendation |
-| --- | --- |
-| Refunds of credits and advances | Include ([FD-02](#fd-02-refunds)) |
-| Cash sale or purchase in one step | Next task ([FD-03](#fd-03-sale-or-purchase-with-payment-in-one-step)) |
-| Cash and bank accounts | Next task, with expenses ([FD-01](#fd-01-cash-and-bank-accounts)) |
+## Security
 
-### Deferred
+- **No new permission or role**, and no change to the default roles. Staff record customer receipts and view ledgers. Owners and admins do the rest.
+- **Supplier amounts** follow the rule of purchase bills: without `inventory:view-cost` they are missing from the response. Staff see the entries of a supplier ledger with date, type and document, but no amount or balance.
+- **Tenants.** The business comes from the session. Every query filters by it, Row-Level Security applies as well, and composite foreign keys keep references within one business. A record of another business is answered like one that does not exist.
+- **Audit.** Written in the same transaction as the change: `customer-receipt.create`, `supplier-payment.create`, `customer-refund.create`, `supplier-refund.create`, `payment.reverse`, `payment-allocation.create`, `payment-allocation.release`, `opening-balance.create`, `opening-balance.reverse`, and `payment-method.create`, `.update`, `.activate` and `.deactivate`.
+
+## Integrity and concurrency
+
+Each operation is one transaction, repeated after a deadlock. It locks in this order:
+
+1. idempotency key, then the business (shared)
+2. credits: payments, returns, opening balances
+3. what is settled: opening balances, then invoices or bills
+4. financial year, then the customer or supplier, then the UPI or bank reference
+5. the number series, last
+
+Limits are checked after locking. An allocation of a payment is added or released only while that payment is locked, so a reversal sees all of them.
+
+The database checks on its own, when a transaction commits:
+
+- The settled amounts of invoices, bills, returns, payments and opening balances equal their active allocations.
+- A refund is fully allocated to the credits that it pays out.
+- Every payment and opening balance has its ledger entry with the same amount, and a reversed one has the opposite entry.
+
+## Migration
+
+`20261226000000_payment_integrity` adds these checks and makes the names of payment methods unique whatever their case. It adds no table or column, and changes no value.
+
+It runs in one transaction and fails without changing anything if existing rows break a rule. No released version writes payments, allocations or opening balances, so only rows entered by hand can.
+
+**Before it**, back up the database, and look for rows that would stop it. Both queries should return 0 rows or only zeros. Run them as a role that sees all businesses, as Row-Level Security hides the rows otherwise:
+
+```sql
+SELECT (SELECT count(*) FROM payments) AS payments, (SELECT count(*) FROM payment_allocations) AS allocations,
+  (SELECT count(*) FROM opening_balances) AS opening_balances;
+SELECT tenant_id, lower(btrim(name)) FROM payment_methods GROUP BY 1, 2 HAVING count(*) > 1;
+```
+
+If payments exist already, the migration checks them. Its error names the first record that is wrong.
+
+**Deploy** in this order. The old version works with the new database, so the application can keep running until the last step:
+
+```bash
+cd backend
+npm ci
+npm run db:generate
+npm run db:migrate:deploy
+npm run db:seed          # gives businesses without payment methods Cash, UPI, Bank transfer and Cheque
+npm run build            # then start the new version
+```
+
+**Roll back** by starting the previous version. The checks can stay, but that version does not know payments: it could try to cancel an invoice that a credit settled, which the database then refuses. Do not remove payments that were entered. Prisma has no down migrations.
+
+**After it**, all invoices and bills confirmed so far are unpaid, those of cash customers included. Enter their receipts and payments.
+
+## Known limitations
+
+- A cash sale is two requests, confirming and then the receipt. In between, the invoice is unpaid.
+- No cash or bank accounts, so there is no balance of the drawer or a bank, and no expenses.
+- Charges of the bank for a bounced cheque are not recorded.
+- If a payment is saved while a statement or an outstanding list is read, its totals and rows can differ until the page is loaded again. What is saved is not affected.
+- A ledger is a statement by date. An entry with an earlier date changes the balances shown after it.
+- The credits in `GET /outstanding/customers/:id` are not paged.
+- No printed receipts, no frontend.
+
+## Not included
 
 | Capability | Why |
 | --- | --- |
-| Cash and bank accounts, transfers, cash in and out, cashbook, expenses | See FD-01 |
-| Discount or write-off at settlement, tax deducted by the customer | See [FD-08](#fd-08-short-payments) |
+| Cash and bank accounts, transfers, cash in and out, expenses | Next task. A drawer balance would be wrong while expenses and withdrawals are not recorded |
+| Sale or purchase with payment in one request | With the sales screen ([AG-01](requirements/open-questions.md#ag-01-combined-document-and-payment)) |
+| Discount or write-off at settlement, tax deducted by the customer | Needs the business owner and an accountant |
 | Credit limits and due dates | [OQ-19](requirements/open-questions.md#oq-19-credit-terms-and-limits) is pending |
-| Cancelling purchases and returns | The rules are not decided ([OQ-16](requirements/open-questions.md#oq-16-cancellation-rules)) |
-| Closing a financial year | No endpoint exists, and it has rules of its own |
-| Double entry, chart of accounts, journals, bank reconciliation, financial statements | Out of scope of the first release |
+| Cancelling purchases and returns | Rules not decided ([OQ-16](requirements/open-questions.md#oq-16-cancellation-rules)) |
+| Closing a financial year | Has rules of its own |
+| Payment reports by method, collections, balances of a past date, exports | Reports and MIS |
+| Double entry, journals, bank reconciliation, financial statements | Out of scope of the first release |
 
-**Left to Reports and MIS:** the payment report by method, daily and monthly collections, purchase and sales summaries, profit, balances as of a past date, exports and printing. Task 9 provides lists with filters, which serve as receipt and payment registers.
+## Decisions
 
-## Decided rules
+Approved by the project maintainer on 2026-12-25, after a comparison of the options:
 
-These follow from approved requirements and need no new decision. The numbers in the last column are those of the questions in the task brief.
-
-| Rule | Source | Brief |
+| ID | Question | Decided |
 | --- | --- | --- |
-| Party ledgers only, no double entry | [Out of scope](requirements/business-requirements.md#out-of-scope), Task 9 brief | |
-| A confirmed payment is never edited or deleted. It is corrected by a linked reversal with reason, user and time | BR-26, `CLAUDE.md` | 7, 8 |
-| No date in the future or in a closed financial year. Only the owner records something dated more than 7 days back | [OQ-09](requirements/open-questions.md#oq-09-financial-year-and-backdating), BR-28 | 18 |
-| Staff record customer receipts. Owners and admins also view the list of payments, record supplier payments and refunds, change allocations, reverse, and post opening balances. No new role | [OQ-03](requirements/open-questions.md#oq-03-staff-permissions), [matrix](requirements/business-requirements.md#permission-matrix) | 19 |
-| Numbers count per type and financial year, like `RCT/26-27/00001`, and are never reused | [OQ-08](requirements/open-questions.md#oq-08-document-numbering) | |
-| A credit note first lowers its own invoice, and the rest is customer credit. The ledger is credited once, by the credit note | AD-48 | |
-| A sale with allocated payments is not cancelled until they are released | Task 8 | |
-| Every action is audited with business, user, action, record, time, values before and after, and the reason of a reversal. Audit records are append-only | `CLAUDE.md`, Task 9 brief | 20 |
-| Cash, UPI, bank transfer, cheque, and other methods that the business adds | [Payment management](requirements/module-requirements.md#payment-management) | |
-
-## Decision register
-
-Every decision below has the status **OPEN – BUSINESS DECISION REQUIRED**. No code depends on them yet. Approved ones become `AD` entries in [Architecture decisions](ARCHITECTURE_DECISIONS.md).
-
-### FD-01 Cash and bank accounts
-
-| | |
-| --- | --- |
-| Question | Does Task 9 keep accounts for the cash drawer and the banks, with opening balances (brief: 17, [OQ-01](requirements/open-questions.md#oq-01-expenses-cash-and-bank-accounts))? |
-| Options | A: only record the method of each payment. B: accounts with opening balance, transfers, cash in and out, and balances |
-| Recommended | A, and B in the next task together with expenses |
-| Reason | The drawer also pays for expenses, and the owner takes money out. While these are not recorded, a cash balance would be wrong from the first day |
-| Financial impact | A: totals per method, but no balance of the drawer or bank |
-| Security impact | B needs new permissions |
-| Database impact | A: none. B: new tables, and an account on every payment. Adding it later means assigning the existing payments to accounts by their method |
-
-### FD-02 Refunds
-
-| | |
-| --- | --- |
-| Question | Can a customer's credit or advance be paid out, and a supplier's be received back ([OQ-18](requirements/open-questions.md#oq-18-refunds-and-credit-notes))? |
-| Options | A: include refunds. B: credit can only be used on other invoices |
-| Recommended | A |
-| Reason | Otherwise the credit of a customer who does not buy again stays on the books for good, even if the shop paid it back |
-| Financial impact | A refund names the credits it pays out, and never exceeds them (BR-20). It debits the customer or credits the supplier |
-| Security impact | Owner and admin only, with the existing `refunds:create` |
-| Database impact | None. The tables support refunds |
-
-### FD-03 Sale or purchase with payment in one step
-
-| | |
-| --- | --- |
-| Question | Is a cash sale one request that confirms the invoice and saves the receipt together ([AG-01](requirements/open-questions.md#ag-01-combined-document-and-payment))? |
-| Options | A: two requests, confirm and then receipt. B: one transaction for both |
-| Recommended | A now. B with the sales screen |
-| Reason | If the second request fails, the invoice is unpaid, which is true until the receipt is entered. B changes the confirmation of Tasks 7 and 8 |
-| Financial impact | A: an invoice may show as unpaid for a moment, or until someone notices a forgotten receipt |
-| Security impact | None |
-| Database impact | None |
-
-### FD-04 Allocation and advances
-
-| | |
-| --- | --- |
-| Question | How is a payment matched to invoices (brief: 1 to 6, [OQ-20](requirements/open-questions.md#oq-20-payment-allocation-and-advances))? |
-| Options | A: the user names the invoices, any number of them. What is left is an advance. B: the oldest are settled automatically. C: every payment must be allocated completely |
-| Recommended | A. Unpaid documents are listed oldest first. Advances and return credits can be allocated later to any unpaid document of the same party. The same rules apply to suppliers |
-| Reason | Customers often say which invoice they pay. Settling others silently causes disputes |
-| Financial impact | Allocation never exceeds the payment or the outstanding amount, and changes no balance |
-| Security impact | Whoever records a payment allocates it. Changing that later needs `payments:allocate` (owner, admin) |
-| Database impact | Checks that the running totals equal the allocations |
-
-### FD-05 Recording and reversing
-
-| | |
-| --- | --- |
-| Question | Are payments drafted before they are confirmed, and how are they reversed (brief: 8 to 11, 18)? |
-| Options | Recording: A, saved and posted at once. B, a draft that is confirmed. Reversing: A, always the whole payment. B, a part of it |
-| Recommended | A for both. A reversal releases the allocations, so that the invoices are unpaid again, and is dated today. It is possible even if the year of the payment is closed. A receipt whose advance was refunded cannot be reversed before the refund |
-| Reason | The money has already changed hands, so a draft would only delay the truth. The schema and the permissions of Tasks 1 and 3 have no draft for payments. A wrong amount is reversed and entered again. A cheque from March can bounce in April |
-| Financial impact | The closed year keeps its figures, as the reversal counts in the current one |
-| Security impact | `payments:reverse` (owner, admin). A reason is mandatory |
-| Database impact | None for A. Drafts or partial reversals need schema changes |
-
-### FD-06 Cheques
-
-| | |
-| --- | --- |
-| Question | When does a cheque count as paid (brief: 12, 13, [OQ-21](requirements/open-questions.md#oq-21-cheque-handling))? |
-| Options | A: when it is received; if it bounces, the receipt is reversed. B: like A, but a post-dated cheque is only recorded from its date on. C: only when it has cleared, with a status |
-| Recommended | B |
-| Reason | C needs someone to update every cheque. With A, an invoice would look paid by a cheque that cannot be deposited yet |
-| Financial impact | Between receipt and clearing, the invoice shows as paid. Charges of the bank for a bounced cheque are not recorded |
-| Security impact | None |
-| Database impact | None for A and B. C needs a status and its history |
-
-### FD-07 Supplier amounts for staff
-
-| | |
-| --- | --- |
-| Question | May staff see the amounts in supplier ledgers ([finding 1](#findings))? |
-| Options | A: hide the amounts, as on purchase bills. B: show them. C: take `supplier-ledgers:view` away from staff |
-| Recommended | A: entries with date, type and document, but without amounts or balance, for users without `inventory:view-cost` |
-| Reason | It is the rule that purchase bills already follow. With B, the total of a bill with one product shows its cost, which the bill itself hides |
-| Financial impact | None |
-| Security impact | A keeps the cost and margin confidential. B discloses purchase totals to staff |
-| Database impact | None for A and B. C changes the default role and needs a migration for existing ones |
-
-### FD-08 Short payments
-
-| | |
-| --- | --- |
-| Question | A customer owes 1,000 and pays 990 for good, because of a discount or tax deducted. What happens to the 10? |
-| Options | A: it stays outstanding. B: a write-off or deduction with a reason |
-| Recommended | A in Task 9. Decide B with the business owner and an accountant |
-| Reason | No requirement mentions it, and the treatment for tax and GST must come from an accountant |
-| Financial impact | A: small remainders stay in the outstanding lists |
-| Security impact | B would need its own permission, as it gives money away |
-| Database impact | B needs a new kind of ledger entry |
-
-### FD-09 Opening balances of parties
-
-| | |
-| --- | --- |
-| Question | How do existing debts and advances enter the system (brief: 15, 16, [OQ-26](requirements/open-questions.md#oq-26-existing-data-and-opening-balances))? |
-| Options | A: one amount per customer or supplier, with date and direction. B: every old invoice |
-| Recommended | A. Payments can be allocated to it like to an invoice. A wrong one is reversed and entered again, once its allocations are released |
-| Reason | Quick to enter at the start, and the tables are built for it |
-| Financial impact | The age of old debts counts from the date of the opening balance. The date falls into an open financial year, so none is dated 31 March 2026 or before |
-| Security impact | `opening-balances:create` and `opening-balances:reverse` (owner, admin). More than 7 days back: owner only |
-| Database impact | None for A. B needs a new table |
-
-### FD-10 References and duplicates
-
-| | |
-| --- | --- |
-| Question | Which references are stored, and what if a payment seems to be entered twice (brief: 14, BR-18, BR-19)? |
-| Options | A: optional reference, and a warning that the user must confirm. B: mandatory and unique references |
-| Recommended | A. A cheque needs its number and date. A payment with the same party, amount, date, method and reference, or a repeated UPI or bank reference, is refused until the user confirms it. The confirmation is audited |
-| Reason | References are often missing or mistyped, and one transfer can legitimately be entered as two payments |
-| Financial impact | Fewer payments entered twice |
-| Security impact | The reference is not a secret. No card or bank account numbers are stored |
-| Database impact | None |
+| FD-01 | Cash and bank accounts | Only the method of each payment. Accounts come later with expenses |
+| FD-02 | Refunds | Included |
+| FD-03 | Sale with payment in one step | Two requests for now |
+| FD-04 | Allocation | The user names the invoices, the rest is an advance |
+| FD-05 | Recording and reversing | Posted at once, reversed as a whole, dated today |
+| FD-06 | Cheques | Count on receipt, not before the date of the cheque |
+| FD-07 | Supplier amounts for staff | Entries without amounts |
+| FD-08 | Short payments | Stay outstanding |
+| FD-09 | Opening balances | One amount per party |
+| FD-10 | References and duplicates | Optional reference, and similar payments must be confirmed |
 
 ## To confirm with an accountant
-
-None of these stops the implementation as recommended above:
 
 - Legal limits on cash received or paid. The system neither checks nor warns.
 - GST on advances.

@@ -1,6 +1,6 @@
 # Transaction Architecture
 
-How financial and stock data stays correct. [Purchases](purchase-management.md), [stock](inventory-management.md) and [sales](../modules/sales-dispatch-management.md#concurrency-and-integrity) implement these rules. Payments do not exist yet.
+How financial and stock data stays correct. [Purchases](purchase-management.md), [stock](inventory-management.md) and [sales](../modules/sales-dispatch-management.md#concurrency-and-integrity) implement these rules. So do [payments](../accounting-financial-management.md#integrity-and-concurrency).
 
 The **safety rules** are Accepted where they come from [CLAUDE.md](../../CLAUDE.md): transactions for critical operations, no deletion of confirmed transactions, movement history, no overselling. The **mechanisms** are Proposed. The **business workflows** below are illustrations and are Pending confirmation.
 
@@ -33,7 +33,7 @@ The **safety rules** are Accepted where they come from [CLAUDE.md](../../CLAUDE.
 
 Two independent protections:
 
-- **Idempotency key.** The client sends `Idempotency-Key` per user intent. The server stores it, unique per tenant, with the operation, a hash of the request and the user, and the ID of the affected record, in the same transaction as the work. A repeated request reads the record again, so it shows only what the user may see now.
+- **Idempotency key.** The client sends `Idempotency-Key` per user intent. It is mandatory for payments and allocations, which have no draft. The server stores it, unique per tenant, with the operation, a hash of the request and the user, and the ID of the affected record, in the same transaction as the work. A repeated request reads the record again, so it shows only what the user may see now.
 - **State guard.** Status changes are conditional (`... WHERE id = ? AND status = 'DRAFT'`); zero rows updated means someone else already acted.
 
 ```mermaid
@@ -69,8 +69,8 @@ A concurrent duplicate waits on the unique index until the first transaction fin
 | --- | --- | --- |
 | Purchase confirmation | Status, batches, stock-in movements, balances, supplier ledger | Draft only |
 | Sales confirmation | Status, number, batch allocation, stock-out movements, balances, customer ledger | Draft only; stock available; the [reviewed version](../modules/sales-dispatch-management.md#confirming-the-version-that-was-reviewed) for an exceptional discount or an old date |
-| Customer receipt | Receipt, cash or bank transaction, customer ledger, any allocations | Positive amount |
-| Supplier payment | Payment, cash or bank transaction, supplier ledger, any allocations | Positive amount; account balance rule Pending |
+| Customer receipt | Receipt, customer ledger, any allocations | Positive amount; not a [possible duplicate](../accounting-financial-management.md#repeated-and-similar-payments) |
+| Supplier payment | Payment, supplier ledger, any allocations | The same |
 | Payment allocation | Allocation rows, invoice settled amounts | Total allocated ≤ payment amount and ≤ each invoice's outstanding; same party |
 | Sales return | Return document, stock-in movements, ledger credit, what can still be dispatched | Cumulative returned ≤ sold, per original line; no contradiction with a later dispatch |
 | Dispatch | Dispatch, dispatched quantity | Cumulative dispatched ≤ dispatchable, per original line |

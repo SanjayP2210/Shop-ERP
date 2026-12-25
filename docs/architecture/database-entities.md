@@ -217,7 +217,7 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `kind` | PaymentMethodKind | No | |
 | `status` | RecordStatus | No | Default `ACTIVE` |
 
-- **Unique:** `name`
+- **Unique:** `name`, ignoring case and surrounding spaces
 - **Actors:** `created_by_id`?, `updated_by_id`?
 - **Referenced by:** `payments`
 

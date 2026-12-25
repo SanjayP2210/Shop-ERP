@@ -10,7 +10,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 | ID | Question | Needed by |
 | --- | --- | --- |
-| OQ-01 | Expenses, cash and bank accounts | Phase 3 |
+| OQ-01 | Expenses, cash and bank accounts | Method decided, accounts and expenses Phase 5 |
 | OQ-02 | Dispatch | Decided |
 | OQ-03 | Staff permissions | Decided |
 | OQ-04 | Transaction approval | Decided |
@@ -27,15 +27,15 @@ When an item is decided, record it here with the date and approver, update the a
 | OQ-15 | Editing after confirmation | Decided |
 | OQ-16 | Cancellation rules | Decided for sales |
 | OQ-17 | Return conditions | Decided |
-| OQ-18 | Refunds and credit notes | Credit notes decided, refunds Phase 5 |
+| OQ-18 | Refunds and credit notes | Decided |
 | OQ-19 | Credit terms and limits | Phase 4 |
-| OQ-20 | Payment allocation and advances | Phase 3 |
-| OQ-21 | Cheque handling | Phase 3 |
+| OQ-20 | Payment allocation and advances | Decided |
+| OQ-21 | Cheque handling | Decided |
 | OQ-22 | Walk-in customers | Decided |
 | OQ-23 | One party as both supplier and customer | Phase 2 |
 | OQ-24 | Orders, quotations and challans | Phase 3 |
 | OQ-25 | Printing, hardware, language and offline use | Phase 1 |
-| OQ-26 | Existing data and opening balances | Phase 2 |
+| OQ-26 | Existing data and opening balances | Opening balances decided, import Phase 2 |
 | OQ-27 | Regulatory requirements | Phase 2 |
 | OQ-28 | Service targets | Phase 7 |
 | OQ-29 | Exceptional discounts | Decided |
@@ -45,6 +45,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-01 Expenses, cash and bank accounts
 
+- **Decided in part:** every payment records its method, and there are no accounts yet (AD-55). Approved by the project maintainer on 2026-12-25 (Task 9). Accounts and expenses are still open.
 - **Why it matters:** net profit needs expenses, and knowing where money is held needs accounts. The architecture has modules for both; the Task 0.3 brief describes neither.
 - **Recommended default:** record the method on every payment; defer expenses, account balances and net profit to Phase 5.
 
@@ -158,7 +159,8 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-18 Refunds and credit notes
 
-- **Decided for sales:** every sales return is a credit note; no cash refund yet (AD-48). Approved by the project maintainer on 2026-12-25 (Task 8).
+- **Decided for sales:** every sales return is a credit note; the credit lowers its own invoice first (AD-48). Approved by the project maintainer on 2026-12-25 (Task 8).
+- **Decided for refunds:** unused credits and advances can be paid out, and received back from suppliers. See [Accounting](../accounting-financial-management.md#refunds) (AD-55). Approved by the project maintainer on 2026-12-25 (Task 9).
 - **Why it matters:** decides whether money goes back or stays as credit, and what documents are issued.
 - **Recommended default:** every sales return issues a credit note; credit is applied to the original invoice first; any excess is kept as credit unless the customer asks for a refund.
 
@@ -169,11 +171,13 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-20 Payment allocation and advances
 
+- **Decided:** the user names the invoices, and the rest is an advance. Unpaid documents are listed oldest first. See [Accounting](../accounting-financial-management.md#allocation) (AD-57). Approved by the project maintainer on 2026-12-25 (Task 9).
 - **Why it matters:** determines which invoices show as unpaid.
 - **Recommended default:** suggest oldest first, editable; allow advances.
 
 ### OQ-21 Cheque handling
 
+- **Decided:** the recommended default, and a post-dated cheque is not recorded before its date (AD-58). Approved by the project maintainer on 2026-12-25 (Task 9).
 - **Why it matters:** a cheque may bounce after the invoice appears paid.
 - **Recommended default:** record on receipt with cheque number and date; reverse if it bounces. No deposit or clearance tracking.
 
@@ -200,6 +204,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-26 Existing data and opening balances
 
+- **Decided for opening balances:** one amount per customer or supplier. See [Accounting](../accounting-financial-management.md#opening-balances) (AD-60). Approved by the project maintainer on 2026-12-25 (Task 9). Importing products and parties is still open.
 - **Why it matters:** go-live needs correct starting stock and balances, and the current challenges are unconfirmed.
 - **Recommended default:** enter or import products, parties, opening balances and counted opening stock at one cut-over date; do not migrate past transactions.
 
@@ -232,6 +237,8 @@ When an item is decided, record it here with the date and approver, update the a
 Found while specifying workflows. The [architecture documents](../architecture/system-architecture.md) are unchanged; resolve these in technical design.
 
 ### AG-01 Combined document and payment
+
+**Deferred** until the sales screen (AD-55). Until then the document is confirmed first and the payment recorded with a second request. A paid invoice is cancelled only after its payments are released.
 
 Cash sales and purchases must save the document and payment together. [Backend dependencies](../architecture/backend-architecture.md#dependencies) say `sales` and `purchases` never call `payments`. Cancellation of a paid invoice has the same problem, since allocations must be released.
 

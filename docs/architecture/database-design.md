@@ -72,7 +72,7 @@ A new tenant-owned table needs its own grants and policy in its migration. Tests
 The database does not check these:
 
 - A confirmed document has its stock movements and ledger entry. The service writes them in the transaction that confirms it.
-- Allocation, settlement and returned-quantity running totals equal the rows behind them. The service updates both in one transaction, and [reconciliation](transaction-architecture.md#reconciliation) verifies it.
+- Allocation, settlement and returned-quantity running totals equal the rows behind them. The service updates both in one transaction. For allocations and settlement the database checks it at commit (`check_settlement`), as it does that payments and opening balances are in the ledger (`check_posted_to_ledger`). [Reconciliation](transaction-architecture.md#reconciliation) verifies the rest.
 - A reversal mirrors the amount or quantity of its original.
 - A stock movement has the same product, batch and quantity as its source line.
 - A document date falls inside its financial year, and that year is open. Financial years do not overlap.

@@ -1,6 +1,6 @@
 # Business Rules and Validations
 
-The central list of rules. All are enforced by the backend. Rules marked **R** are Required; **P** are Proposed, with the related open question where one applies; **D** are Decided in the linked question. Status labels are defined in [Business requirements](business-requirements.md#status-labels).
+The central list of rules. All are enforced by the backend. Rules marked **R** are Required; **P** are Proposed, with the related open question where one applies; **D** are Decided in the linked question or decision. Status labels are defined in [Business requirements](business-requirements.md#status-labels).
 
 ## Identity and uniqueness
 
@@ -70,14 +70,16 @@ Illustration (the rate is an example only): 10 units at 125.00, 10% discount, 5%
 
 ## Payments and balances
 
+Decided in AD-55 to AD-64 and implemented in [Accounting and financial management](../accounting-financial-management.md).
+
 | ID | Rule | Status |
 | --- | --- | --- |
-| BR-17 | A payment amount is above zero. Total allocations do not exceed the payment, and no allocation exceeds the invoice's outstanding. Payment and invoice belong to the same party | P |
-| BR-18 | One user submission creates at most one payment, however often it is sent | P |
-| BR-19 | A payment matching another on party, amount, date, method and reference raises a warning that must be deliberately overridden; the override is audited. A repeated non-empty UPI or bank reference also warns | P |
-| BR-20 | A refund does not exceed the party's available credit or advance | P |
-| BR-21 | Invoice outstanding = total − allocated payments − applied return credits, never below zero | P |
-| BR-22 | Party balance is derived from ledger entries. Customer: debit − credit. Supplier: credit − debit. See [perspective](module-requirements.md#accounting-perspective) | P |
+| BR-17 | A payment amount is above zero. Total allocations do not exceed the payment, and no allocation exceeds the invoice's outstanding. Payment and invoice belong to the same party | D |
+| BR-18 | One user submission creates at most one payment, however often it is sent | D |
+| BR-19 | A payment matching another on party, amount, date, method and reference raises a warning that must be deliberately overridden; the override is audited. A repeated non-empty UPI or bank reference also warns | D |
+| BR-20 | A refund does not exceed the party's available credit or advance | D |
+| BR-21 | Invoice outstanding = total − allocated payments − applied return credits, never below zero | D |
+| BR-22 | Party balance is derived from ledger entries. Customer: debit − credit. Supplier: credit − debit. See [perspective](module-requirements.md#accounting-perspective) | D |
 
 ## Returns, cancellation and history
 
