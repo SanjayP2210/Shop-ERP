@@ -1,0 +1,563 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "@jest/globals";
+import type { Row } from "../support/database.ts";
+import { ALLOCATIONS, Money, PAYMENTS, once } from "../support/money.ts";
+import { overlapping } from "../support/overlap.ts";
+import { type Purchasing, TODAY, YEAR, data, daysAgo, inDays, outcomes, refusal } from "../support/purchasing.ts";
+
+const RECEIPTS = "customer-receipts";
+
+describe("payments", () => {
+  let m: Money;
+  let p: Purchasing;
+
+  beforeAll(async () => {
+    m = await Money.start();
+    p = m.p;
+  });
+  // After every single workflow, the ledgers agree with documents, advances and credits.
+  afterEach(() => m?.reconcile());
+  afterAll(() => p?.stop());
+
+  const invoice = (id: string, amount: string) => ({ type: "SALE", id, amount });
+  const bill = (id: string, amount: string) => ({ type: "PURCHASE", id, amount });
+  const payment = async (id: string, browser = p.admin) => data(await browser.get(`${PAYMENTS}/${id}`), 200);
+  const audits = async (id: string) => (await p.audits(id)).map(({ action }) => action);
+  const refused = (path: string, request: Row, status: number, code: string, ...fields: string[]) =>
+    p.refused(() => m.send(path, request), status, code, ...fields);
+  const allocate = (source: Row, targets: Row[], partyKind = "customer", browser = p.admin, key?: string) =>
+    m.send("payment-allocations", { partyKind, source, targets }, browser, key);
+  const release = (id: string, browser = p.admin) =>
+    browser.post(`${ALLOCATIONS}/${id}/release`, { reason: "Wrong invoice" });
+
+  describe("customer receipts", () => {
+    it("settles an invoice in parts", async () => {
+      const customerId = await m.customer();
+      const sale = await m.sale(customerId, "2");
+      const request = m.receipt(customerId, "100.50", { allocations: [invoice(sale.id, "100.50")] });
+      const first = data(await m.send(RECEIPTS, request, p.staff), 201);
+      expect(first).toMatchObject({
+        paymentNumber: `RCT/${YEAR}/00001`,
+        paymentType: "CUSTOMER_RECEIPT",
+        status: "POSTED",
+        party: { kind: "customer", id: customerId },
+        amount: "100.5",
+        allocatedAmount: "100.5",
+        unallocatedAmount: "0",
+        paymentMethod: { name: "Cash", kind: "CASH" },
+        allocations: [{ target: { type: "SALE", id: sale.id, number: sale.invoiceNumber }, amount: "100.5" }],
+      });
+      expect(await m.settled("sales", sale.id)).toEqual(["100.5", "0", "135.5", "PARTIALLY_PAID"]);
+      await m.received(customerId, "135.50", { allocations: [invoice(sale.id, "135.50")] });
+      expect(await m.settled("sales", sale.id)).toEqual(["236", "0", "0", "PAID"]);
+      const [audit] = await p.audits(first.id);
+      expect(audit).toMatchObject({ action: "customer-receipt.create", tenant_id: p.shop.tenantId });
+      expect(audit!.after).toMatchObject({ amount: "100.5", partyId: customerId });
+    });
+
+    it("settles several invoices, and keeps the rest as an advance for later", async () => {
+      const customerId = await m.customer();
+      const sales = [await m.sale(customerId), await m.sale(customerId), await m.sale(customerId)];
+      const allocations = [invoice(sales[0]!.id, "118"), invoice(sales[1]!.id, "18")];
+      const receipt = await m.received(customerId, "300", { allocations });
+      expect(receipt).toMatchObject({ allocatedAmount: "136", unallocatedAmount: "164" });
+
+      const source = { type: "PAYMENT", id: receipt.id };
+      const targets = [invoice(sales[1]!.id, "100"), invoice(sales[2]!.id, "64")];
+      expect(data(await allocate(source, targets), 201)).toHaveLength(4);
+      expect(await m.settled("sales", sales[1]!.id)).toEqual(["118", "0", "0", "PAID"]);
+      expect(await m.settled("sales", sales[2]!.id)).toEqual(["64", "0", "54", "PARTIALLY_PAID"]);
+      const more = { partyKind: "customer", source, targets: [invoice(sales[2]!.id, "0.01")] };
+      await p.refused(() => m.send("payment-allocations", more), 409, "CREDIT_TOO_LOW");
+      expect(await audits(receipt.id)).toEqual(["customer-receipt.create", "payment-allocation.create"]);
+    });
+
+    it("refuses to settle more than there is, and documents that are not the customer's", async () => {
+      const customerId = await m.customer();
+      const sale = await m.sale(customerId);
+      const foreign = await m.sale(await m.customer());
+      const purchase = await p.confirmedBill();
+      const request = (amount: string, allocations: Row[], values: Row = {}) =>
+        m.receipt(customerId, amount, { allocations, ...values });
+      const cases: [Row, number, string, ...string[]][] = [
+        [request("200", [invoice(sale.id, "118.01")]), 409, "ALLOCATION_TOO_HIGH", "allocations.0.amount"],
+        [request("100", [invoice(sale.id, "118")]), 400, "ALLOCATION_EXCEEDS_PAYMENT", "allocations"],
+        [
+          request("100", [invoice(sale.id, "1"), invoice(sale.id.toUpperCase(), "1")]),
+          ...([400, "ALLOCATION_REPEATED", "allocations.1.id"] as const),
+        ],
+        [request("100", [invoice(foreign.id, "1")]), 400, "ALLOCATION_NOT_AVAILABLE", "allocations.0.id"],
+        [request("100", [invoice(purchase.id, "1")]), 400, "ALLOCATION_NOT_AVAILABLE", "allocations.0.id"],
+        [request("100", [invoice(randomUUID(), "1")]), 400, "ALLOCATION_NOT_AVAILABLE", "allocations.0.id"],
+        [request("100", [], { customerId: randomUUID() }), 400, "PARTY_NOT_AVAILABLE", "customerId"],
+        [request("100", [], { paymentMethodId: randomUUID() }), 400, "PAYMENT_METHOD_NOT_AVAILABLE", "paymentMethodId"],
+        [request("100", [], { paymentDate: inDays(1) }), 400, "DATE_IN_FUTURE", "paymentDate"],
+        [request("100", [], { paymentDate: daysAgo(8) }), 403, "BACKDATING_NOT_ALLOWED", "paymentDate"],
+      ];
+      for (const [body, status, code, ...fields] of cases) await refused(RECEIPTS, body, status, code, ...fields);
+    });
+
+    it("refuses malformed amounts, unknown fields and a request without a key", async () => {
+      const customerId = await m.customer();
+      for (const amount of ["0", "0.00", "-1", "1.001", 5, "1e3", "", "12345678901234567", null]) {
+        const response = await m.send(RECEIPTS, { ...m.receipt(customerId, "1"), amount });
+        expect({ amount, ...refusal(response) }).toMatchObject({ status: 400, fields: ["amount"] });
+      }
+      for (const extra of [
+        { tenantId: p.otherShop.tenantId },
+        { paymentNumber: "X" },
+        { allocations: [bill(randomUUID(), "1")] },
+      ]) {
+        expect((await m.send(RECEIPTS, m.receipt(customerId, "1", extra))).status).toBe(400);
+      }
+      await p.refused(
+        () => p.admin.post(`/api/v1/${RECEIPTS}`, m.receipt(customerId, "1")),
+        400,
+        "IDEMPOTENCY_KEY_REQUIRED",
+      );
+    });
+
+    it("takes money from an inactive customer, but not with an inactive method", async () => {
+      const customerId = await m.customer();
+      await p.sql("UPDATE customers SET status = 'INACTIVE' WHERE id = $1", [customerId]);
+      await m.received(customerId, "10");
+      const { id } = data(await p.admin.post("/api/v1/payment-methods", { name: "Old wallet", kind: "OTHER" }), 201);
+      data(await p.admin.post(`/api/v1/payment-methods/${id}/deactivate`), 200);
+      const request = m.receipt(customerId, "10", { paymentMethodId: id });
+      await refused(RECEIPTS, request, 400, "PAYMENT_METHOD_NOT_AVAILABLE", "paymentMethodId");
+    });
+
+    it("refuses a date in a closed financial year", async () => {
+      const customerId = await m.customer();
+      await p.sql("UPDATE financial_years SET status = 'CLOSED' WHERE tenant_id = $1", [p.shop.tenantId]);
+      try {
+        const request = m.receipt(customerId, "10");
+        await refused(RECEIPTS, request, 409, "FINANCIAL_YEAR_CLOSED", "paymentDate");
+      } finally {
+        await p.sql("UPDATE financial_years SET status = 'OPEN' WHERE tenant_id = $1", [p.shop.tenantId]);
+      }
+    });
+  });
+
+  describe("cheques, repeated requests and duplicates", () => {
+    it("needs the number and the date of a cheque, which must have come", async () => {
+      const customerId = await m.customer();
+      const cheque = (values: Row) =>
+        m.receipt(customerId, "10", { paymentMethodId: m.methods.Cheque, referenceNumber: "000123", ...values });
+      await refused(RECEIPTS, cheque({}), 400, "CHEQUE_DETAILS_REQUIRED", "chequeDate");
+      const unnumbered = cheque({ chequeDate: TODAY, referenceNumber: null });
+      await refused(RECEIPTS, unnumbered, 400, "CHEQUE_DETAILS_REQUIRED", "referenceNumber");
+      await refused(RECEIPTS, cheque({ chequeDate: inDays(1) }), 400, "CHEQUE_POST_DATED", "chequeDate");
+      const cash = m.receipt(customerId, "10", { chequeDate: TODAY });
+      await refused(RECEIPTS, cash, 400, "CHEQUE_DATE_NOT_ALLOWED", "chequeDate");
+      const saved = data(await m.send(RECEIPTS, cheque({ chequeDate: daysAgo(20) })), 201);
+      expect(saved).toMatchObject({ chequeDate: daysAgo(20), referenceNumber: "000123" });
+    });
+
+    it("saves a repeated request once", async () => {
+      const customerId = await m.customer();
+      const key = randomUUID();
+      const request = m.receipt(customerId, "42");
+      const first = data(await m.send(RECEIPTS, request, p.admin, key), 201);
+      expect(data(await m.send(RECEIPTS, request, p.admin, key), 201).id).toBe(first.id);
+      const changed = { ...request, amount: "43" };
+      await p.refused(() => m.send(RECEIPTS, changed, p.admin, key), 422, "IDEMPOTENCY_KEY_REUSED");
+      expect(await audits(first.id)).toEqual(["customer-receipt.create"]);
+    });
+
+    it("saves two equal requests at the same moment once", async () => {
+      const customerId = await m.customer();
+      const request = m.receipt(customerId, "42");
+      const send = (key?: string) => () => m.send(RECEIPTS, request, p.admin, key);
+      const key = randomUUID();
+      // The repetition waits for the key instead of the business, so these are simply sent together.
+      const same = await Promise.all([send(key)(), send(key)()]);
+      expect(outcomes(same)).toEqual(["201", "201"]);
+      expect(new Set(same.map(({ body }) => body.data.id)).size).toBe(1);
+
+      const other = await m.customer();
+      const twice = () => m.send(RECEIPTS, m.receipt(other, "42"));
+      const responses = await overlapping(p.database.owner, p.shop.tenantId, [twice, twice]);
+      expect(outcomes(responses)).toEqual(["201", "409 POSSIBLE_DUPLICATE"]);
+    });
+
+    it("asks before it saves what looks like the same payment", async () => {
+      const [customerId, other] = [await m.customer(), await m.customer()];
+      const first = await m.received(customerId, "75");
+      await refused(RECEIPTS, m.receipt(customerId, "75"), 409, "POSSIBLE_DUPLICATE");
+      const second = await m.received(customerId, "75", { confirmDuplicate: true });
+      const [audit] = await p.audits(second.id);
+      expect(audit!.after).toMatchObject({ confirmedDuplicateOf: first.paymentNumber });
+      // Another amount, date or customer is another payment.
+      await m.received(customerId, "75.01");
+      await m.received(customerId, "75", { paymentDate: daysAgo(1) });
+      await m.received(other, "75");
+
+      const upi = { paymentMethodId: m.methods.UPI, referenceNumber: "UPI_100%a" };
+      const { id } = await m.received(customerId, "20", upi);
+      const repeated = m.receipt(other, "30", { ...upi, referenceNumber: "upi_100%A" });
+      await refused(RECEIPTS, repeated, 409, "POSSIBLE_DUPLICATE");
+      await m.received(other, "30", { ...upi, referenceNumber: "UPIx100ya" });
+      // A reversed payment is no longer in the way.
+      data(await m.reverse(id), 200);
+      data(await m.send(RECEIPTS, repeated), 201);
+    });
+  });
+
+  describe("supplier payments", () => {
+    it("settles bills, also with the credit of a purchase return", async () => {
+      const supplierId = await m.newSupplier();
+      const [first, second] = [await p.confirmedBill({ supplierId }), await p.confirmedBill({ supplierId })];
+      const paid = await m.paid(supplierId, "1000", { allocations: [bill(first.id, "840")] });
+      expect(paid).toMatchObject({
+        paymentNumber: expect.stringMatching(/^PAY\//),
+        paymentType: "SUPPLIER_PAYMENT",
+        unallocatedAmount: "160",
+      });
+      expect(await m.settled("purchase-bills", first.id)).toEqual(["840", "0", "0", "PAID"]);
+
+      // The bill is paid, so all of the return is credit: 5 x 80 and 5% GST.
+      const returned = await p.confirmedReturn(first, "5");
+      const target = (amount: string) => [bill(second.id, amount)];
+      data(await allocate({ type: "PURCHASE_RETURN", id: returned.id }, target("420"), "supplier"), 201);
+      data(await allocate({ type: "PAYMENT", id: paid.id }, target("160"), "supplier"), 201);
+      expect(await m.settled("purchase-bills", second.id)).toEqual(["160", "420", "260", "PARTIALLY_PAID"]);
+    });
+
+    it("keeps customers and suppliers apart", async () => {
+      const [customerId, supplierId] = [await m.customer(), await m.newSupplier()];
+      const sale = await m.sale(customerId);
+      const purchase = await p.confirmedBill();
+      const paid = await m.paid(supplierId, "100");
+      const received = await m.received(customerId, "100");
+      const send = (source: Row, target: Row, partyKind: string) => () => allocate(source, [target], partyKind);
+      const [ours, theirs] = [
+        { type: "PAYMENT", id: received.id },
+        { type: "PAYMENT", id: paid.id },
+      ];
+      const code = "ALLOCATION_NOT_AVAILABLE";
+      await p.refused(send(theirs, invoice(sale.id, "1"), "customer"), 400, code, "source.id");
+      await p.refused(send(ours, bill(purchase.id, "1"), "supplier"), 400, code, "source.id");
+      await p.refused(send(ours, bill(purchase.id, "1"), "customer"), 400, code, "targets.0.type");
+      // The bill is of another supplier.
+      await p.refused(send(theirs, bill(purchase.id, "1"), "supplier"), 400, code, "targets.0.id");
+    });
+  });
+
+  describe("credits and refunds", () => {
+    /** An invoice that was paid and returned in part, so that 118.00 is credit. */
+    const credit = async (customerId: string) => {
+      const sale = await m.sale(customerId, "2");
+      await m.received(customerId, "236", { allocations: [invoice(sale.id, "236")] });
+      return { sale, returned: await m.salesReturn(sale, "1") };
+    };
+    const refund = (customerId: string, credits: Row[], values: Row = {}) => ({
+      ...{ customerId, credits, paymentDate: TODAY, paymentMethodId: m.cash },
+      ...values,
+    });
+
+    it("pays another invoice with a credit note, which then cannot be cancelled", async () => {
+      const customerId = await m.customer();
+      const { returned } = await credit(customerId);
+      const other = await m.sale(customerId);
+      const source = { type: "SALES_RETURN", id: returned.id };
+      const [allocation] = data(await allocate(source, [invoice(other.id, "118")]), 201);
+      expect(await m.settled("sales", other.id)).toEqual(["0", "118", "0", "PAID"]);
+      const cancel = () => p.admin.post(`/api/v1/sales/${other.id}/cancel`, { reason: "Wrong customer" });
+      await p.refused(cancel, 409, "SALE_HAS_PAYMENTS");
+
+      expect(data(await release(allocation.id), 200)).toMatchObject({ releaseReason: "Wrong invoice" });
+      await p.refused(() => release(allocation.id), 409, "ALLOCATION_RELEASED");
+      expect(await m.settled("sales", other.id)).toEqual(["0", "0", "118", "UNPAID"]);
+      expect(await audits(allocation.id)).toEqual(["payment-allocation.release"]);
+      data(await cancel(), 200);
+    });
+
+    it("refunds a credit and an advance together, once", async () => {
+      const customerId = await m.customer();
+      const { returned } = await credit(customerId);
+      const advance = await m.received(customerId, "50.25");
+      const credits = [
+        { type: "SALES_RETURN", id: returned.id, amount: "118" },
+        { type: "PAYMENT", id: advance.id, amount: "50.25" },
+      ];
+      const refunded = data(await m.send("customer-refunds", refund(customerId, credits)), 201);
+      expect(refunded).toMatchObject({
+        paymentNumber: expect.stringMatching(/^CRF\//),
+        ...{ amount: "168.25", allocatedAmount: "168.25", unallocatedAmount: "0" },
+      });
+      expect(refunded.allocations).toHaveLength(2);
+      const again = refund(customerId, credits, { confirmDuplicate: true });
+      await refused("customer-refunds", again, 409, "ALLOCATION_TOO_HIGH", "credits.0.amount");
+
+      // The refund needs its credits: they are neither released alone nor reversed before it.
+      await p.refused(() => release(refunded.allocations[0].id), 409, "REFUND_ALLOCATION");
+      await p.refused(() => m.reverse(advance.id), 409, "PAYMENT_REFUNDED");
+      data(await m.reverse(refunded.id, p.admin, "Paid out by mistake"), 200);
+      expect((await payment(advance.id)).unallocatedAmount).toBe("50.25");
+      data(await m.reverse(advance.id), 200);
+    });
+
+    it("refuses a refund before its credit and one of another customer", async () => {
+      const [customerId, other] = [await m.customer(), await m.customer()];
+      const { id } = await m.received(customerId, "10");
+      const credits = [{ type: "PAYMENT", id, amount: "10" }];
+      const early = refund(customerId, credits, { paymentDate: daysAgo(1) });
+      await refused("customer-refunds", early, 400, "REFUND_BEFORE_CREDIT", "paymentDate");
+      await refused("customer-refunds", refund(other, credits), 400, "ALLOCATION_NOT_AVAILABLE", "credits.0.id");
+      expect((await m.send("customer-refunds", refund(customerId, []))).status).toBe(400);
+    });
+
+    it("receives an advance back from a supplier", async () => {
+      const supplierId = await m.newSupplier();
+      const { id } = await m.paid(supplierId, "300");
+      const credits = [{ type: "PAYMENT", id, amount: "120" }];
+      const request = { supplierId, credits, paymentDate: TODAY, paymentMethodId: m.cash };
+      const refunded = data(await m.send("supplier-refunds", request), 201);
+      expect(refunded).toMatchObject({ paymentType: "SUPPLIER_REFUND", amount: "120" });
+      expect((await payment(id)).unallocatedAmount).toBe("180");
+    });
+  });
+
+  describe("reversal", () => {
+    it("makes the invoices unpaid again and keeps the history", async () => {
+      const customerId = await m.customer();
+      const sales = [await m.sale(customerId), await m.sale(customerId)];
+      const allocations = sales.map(({ id }) => invoice(id, "118"));
+      const { id, paymentNumber } = await m.received(customerId, "250", { allocations });
+      const reversed = data(await m.reverse(id), 200);
+      expect(reversed).toMatchObject({
+        ...{ status: "REVERSED", amount: "250", allocatedAmount: "0", unallocatedAmount: "0" },
+        reversalReason: "Cheque bounced",
+      });
+      expect(reversed.allocations.map((row: Row) => row.releaseReason)).toEqual(["Cheque bounced", "Cheque bounced"]);
+      for (const sale of sales) expect(await m.settled("sales", sale.id)).toEqual(["0", "0", "118", "UNPAID"]);
+      expect(await audits(id)).toEqual(["customer-receipt.create", "payment.reverse"]);
+      await p.refused(() => m.reverse(id), 409, "PAYMENT_NOT_POSTED");
+      // The number stays taken.
+      expect((await m.received(customerId, "250")).paymentNumber).not.toBe(paymentNumber);
+    });
+
+    it("needs a reason, and works when the year of the payment is closed", async () => {
+      const customerId = await m.customer();
+      const paymentDate = daysAgo(365);
+      const request = m.receipt(customerId, "60", { paymentDate });
+      const { id } = data(await m.send(RECEIPTS, request, p.owner), 201);
+      expect((await p.admin.post(`${PAYMENTS}/${id}/reverse`, {})).status).toBe(400);
+      const close =
+        "UPDATE financial_years SET status = $1 WHERE tenant_id = $2 AND $3::date BETWEEN start_date AND end_date";
+      await p.sql(close, ["CLOSED", p.shop.tenantId, paymentDate]);
+      try {
+        data(await m.reverse(id), 200);
+      } finally {
+        await p.sql(close, ["OPEN", p.shop.tenantId, paymentDate]);
+      }
+      const entries = await p.sql(
+        "SELECT entry_date::text, entry_type, debit, credit FROM customer_ledger_entries WHERE customer_id = $1 ORDER BY posting_seq",
+        [customerId],
+      );
+      expect(entries).toEqual([
+        { entry_date: paymentDate, entry_type: "RECEIPT", debit: "0.00", credit: "60.00" },
+        { entry_date: TODAY, entry_type: "REVERSAL", debit: "60.00", credit: "0.00" },
+      ]);
+    });
+  });
+
+  describe("requests at the same moment", () => {
+    it("settles an invoice only once", async () => {
+      const customerId = await m.customer();
+      const sale = await m.sale(customerId);
+      const send = (amount: string) => () =>
+        m.send(RECEIPTS, m.receipt(customerId, amount, { allocations: [invoice(sale.id, "100")] }));
+      const responses = await overlapping(p.database.owner, p.shop.tenantId, [send("100"), send("101"), send("102")]);
+      expect(outcomes(responses)).toEqual(["201", "409 ALLOCATION_TOO_HIGH", "409 ALLOCATION_TOO_HIGH"]);
+      expect(await m.settled("sales", sale.id)).toEqual(["100", "0", "18", "PARTIALLY_PAID"]);
+    });
+
+    it("spends an advance only once", async () => {
+      const customerId = await m.customer();
+      const sales = [await m.sale(customerId), await m.sale(customerId)];
+      const { id } = await m.received(customerId, "118");
+      const credits = [{ type: "PAYMENT", id, amount: "118" }];
+      const refund = { customerId, credits, paymentDate: TODAY, paymentMethodId: m.cash };
+      const responses = await overlapping(p.database.owner, p.shop.tenantId, [
+        () => allocate({ type: "PAYMENT", id }, [invoice(sales[0]!.id, "118")]),
+        () => allocate({ type: "PAYMENT", id }, [invoice(sales[1]!.id, "118")]),
+        () => m.send("customer-refunds", refund),
+      ]);
+      expect(responses.filter(({ status }) => status === 201)).toHaveLength(1);
+      expect(responses.filter(({ status }) => status === 409)).toHaveLength(2);
+      expect((await payment(id)).unallocatedAmount).toBe("0");
+    });
+
+    it("reverses a payment once, and not while it is being used", async () => {
+      const customerId = await m.customer();
+      const sale = await m.sale(customerId);
+      const { id } = await m.received(customerId, "118");
+      const responses = await overlapping(p.database.owner, p.shop.tenantId, [
+        () => m.reverse(id),
+        () => m.reverse(id),
+        () => allocate({ type: "PAYMENT", id }, [invoice(sale.id, "118")]),
+      ]);
+      const [reversals, allocation] = [responses.slice(0, 2), responses[2]!];
+      expect(outcomes(reversals)).toEqual(["200", "409 PAYMENT_NOT_POSTED"]);
+      // It came before the reversal, which then released it, or after it.
+      expect([201, 400]).toContain(allocation.status);
+      expect(await m.settled("sales", sale.id)).toEqual(["0", "0", "118", "UNPAID"]);
+    });
+
+    it("never pays an invoice that is cancelled at the same moment", async () => {
+      const customerId = await m.customer();
+      const sale = await m.sale(customerId);
+      const request = m.receipt(customerId, "118", { allocations: [invoice(sale.id, "118")] });
+      const responses = await overlapping(p.database.owner, p.shop.tenantId, [
+        () => m.send(RECEIPTS, request),
+        () => p.admin.post(`/api/v1/sales/${sale.id}/cancel`, { reason: "Wrong customer" }),
+      ]);
+      expect([
+        ["201", "409 SALE_HAS_PAYMENTS"],
+        ["200", "400 ALLOCATION_NOT_AVAILABLE"],
+      ]).toContainEqual(outcomes(responses));
+    });
+  });
+
+  it("saves nothing if a step fails, and repeats a posting after a deadlock", async () => {
+    const customerId = await m.customer();
+    const sale = await m.sale(customerId);
+    const request = m.receipt(customerId, "118", { allocations: [invoice(sale.id, "118")] });
+    let undo = await p.failing("audit_logs", "P0001");
+    try {
+      const before = await p.state();
+      expect((await m.send(RECEIPTS, request)).status).toBe(500);
+      expect(await p.state()).toEqual(before);
+    } finally {
+      await undo();
+    }
+    undo = await p.failing("payment_allocations", "40P01", 1);
+    try {
+      data(await m.send(RECEIPTS, request), 201);
+    } finally {
+      await undo();
+    }
+    expect(await m.settled("sales", sale.id)).toEqual(["118", "0", "0", "PAID"]);
+  });
+
+  describe("access", () => {
+    it("lets staff record receipts and nothing else", async () => {
+      const [customerId, supplierId] = [await m.customer(), await m.newSupplier()];
+      const { id } = data(await m.send(RECEIPTS, m.receipt(customerId, "15"), p.staff), 201);
+      const source = { type: "PAYMENT", id };
+      const credits = [{ ...source, amount: "1" }];
+      const money = { paymentDate: TODAY, paymentMethodId: m.cash };
+      const attempts = [
+        () => p.staff.get(PAYMENTS),
+        () => p.staff.get(`${PAYMENTS}/${id}`),
+        () => m.reverse(id, p.staff),
+        () => m.send("supplier-payments", m.supplierPayment(supplierId, "1"), p.staff),
+        () => m.send("customer-refunds", { customerId, credits, ...money }, p.staff),
+        () => m.send("supplier-refunds", { supplierId, credits, ...money }, p.staff),
+        () => allocate(source, [invoice(randomUUID(), "1")], "customer", p.staff),
+        () => release(randomUUID(), p.staff),
+        () => p.staff.get("/api/v1/outstanding/suppliers"),
+        () => p.staff.get(`/api/v1/outstanding/suppliers/${supplierId}`),
+      ];
+      const before = await p.state();
+      for (const attempt of attempts) expect((await attempt()).status).toBe(403);
+      expect(await p.state()).toEqual(before);
+    });
+
+    it("hides what is paid to suppliers from users who may not see costs", async () => {
+      const [customerId, supplierId] = [await m.customer(), await m.newSupplier()];
+      const purchase = await p.confirmedBill({ supplierId });
+      const { id, allocations } = await m.paid(supplierId, "100", { allocations: [bill(purchase.id, "60")] });
+      const receipt = await m.received(customerId, "33");
+      const browser = await p.userWith(
+        ...["payments:view", "payments:allocate", "payments:reverse", "supplier-payments:create", "refunds:create"],
+      );
+      const details = await payment(id, browser);
+      for (const field of ["amount", "allocatedAmount", "unallocatedAmount"]) {
+        expect(details).not.toHaveProperty(field);
+      }
+      expect(details.allocations[0]).not.toHaveProperty("amount");
+      const listed = data(await browser.get(`${PAYMENTS}?supplierId=${supplierId}`), 200);
+      expect(listed).toHaveLength(1);
+      expect(listed[0]).not.toHaveProperty("amount");
+      expect((await payment(receipt.id, browser)).amount).toBe("33");
+
+      const source = { type: "PAYMENT", id };
+      for (const attempt of [
+        () => m.reverse(id, browser),
+        () => release(allocations[0].id, browser),
+        () => allocate(source, [bill(purchase.id, "1")], "supplier", browser),
+        () => m.send("supplier-payments", m.supplierPayment(supplierId, "1"), browser),
+      ]) {
+        expect((await attempt()).status).toBe(403);
+      }
+    });
+
+    it("shows and changes nothing of another business", async () => {
+      const customerId = await m.customer();
+      const sale = await m.sale(customerId);
+      const { id, allocations } = await m.received(customerId, "118", { allocations: [invoice(sale.id, "100")] });
+      const outsider = p.outsider;
+      const theirs = await m.customer(p.otherShop);
+      const [method] = data(await outsider.get("/api/v1/payment-methods"), 200);
+      const receipt = (values: Row) => ({ ...m.receipt(theirs, "1", { paymentMethodId: method.id }), ...values });
+
+      expect(data(await outsider.get(PAYMENTS), 200)).toEqual([]);
+      expect(data(await outsider.get("/api/v1/outstanding/customers"), 200)).toEqual([]);
+      const before = await p.state();
+      const attempts: [() => PromiseLike<{ status: number; body: { code?: string } }>, number, string][] = [
+        [() => outsider.get(`${PAYMENTS}/${id}`), 404, "PAYMENT_NOT_FOUND"],
+        [() => m.reverse(id, outsider), 404, "PAYMENT_NOT_FOUND"],
+        [() => release(allocations[0].id, outsider), 404, "ALLOCATION_NOT_FOUND"],
+        [() => outsider.get(`/api/v1/outstanding/customers/${customerId}`), 404, "CUSTOMER_NOT_FOUND"],
+        [() => outsider.get(`/api/v1/customer-ledgers/${customerId}`), 404, "CUSTOMER_NOT_FOUND"],
+        [() => m.send(RECEIPTS, receipt({ customerId }), outsider), 400, "PARTY_NOT_AVAILABLE"],
+        [() => m.send(RECEIPTS, receipt({ paymentMethodId: m.cash }), outsider), 400, "PAYMENT_METHOD_NOT_AVAILABLE"],
+        [
+          () => m.send(RECEIPTS, receipt({ allocations: [invoice(sale.id, "1")] }), outsider),
+          ...([400, "ALLOCATION_NOT_AVAILABLE"] as const),
+        ],
+        [
+          () => allocate({ type: "PAYMENT", id }, [invoice(sale.id, "1")], "customer", outsider),
+          ...([400, "ALLOCATION_NOT_AVAILABLE"] as const),
+        ],
+      ];
+      for (const [attempt, status, code] of attempts) {
+        const response = await attempt();
+        expect([response.status, response.body.code]).toEqual([status, code]);
+      }
+      expect(await p.state()).toEqual(before);
+    });
+
+    it("needs a session", async () => {
+      const { Browser } = await import("../support/accounts.ts");
+      const anonymous = new Browser(p.app);
+      expect((await anonymous.get(PAYMENTS)).status).toBe(401);
+      expect((await anonymous.post(`/api/v1/${RECEIPTS}`, {}).set(once())).status).toBe(401);
+    });
+  });
+
+  it("lists payments with filters", async () => {
+    const customerId = await m.customer();
+    await p.sql("UPDATE customers SET name = 'Lotus 50% Clinic' WHERE id = $1", [customerId]);
+    const old = await m.received(customerId, "1", { paymentDate: daysAgo(3) });
+    const recent = await m.received(customerId, "2", { paymentMethodId: m.methods.UPI, referenceNumber: "REF-77" });
+    data(await m.reverse(old.id), 200);
+    const ids = async (query: string) => {
+      const response = await p.admin.get(`${PAYMENTS}?${query}`);
+      return data(response, 200).map(({ id }: { id: string }) => id);
+    };
+    expect(await ids(`customerId=${customerId}`)).toEqual([recent.id, old.id]);
+    expect(await ids(`customerId=${customerId}&sortOrder=asc`)).toEqual([old.id, recent.id]);
+    expect(await ids("search=lotus%2050%25")).toEqual([recent.id, old.id]);
+    expect(await ids("search=ref-77")).toEqual([recent.id]);
+    expect(await ids(`customerId=${customerId}&status=REVERSED`)).toEqual([old.id]);
+    expect(await ids(`customerId=${customerId}&dateFrom=${daysAgo(1)}&dateTo=${TODAY}`)).toEqual([recent.id]);
+    expect(await ids(`customerId=${customerId}&paymentMethodId=${m.methods.UPI}`)).toEqual([recent.id]);
+    expect(await ids(`customerId=${customerId}&paymentType=CUSTOMER_REFUND`)).toEqual([]);
+    const page = await p.admin.get(`${PAYMENTS}?customerId=${customerId}&page=2&pageSize=1`);
+    expect(page.body.meta).toEqual({ page: 2, pageSize: 1, total: 2 });
+  });
+});
