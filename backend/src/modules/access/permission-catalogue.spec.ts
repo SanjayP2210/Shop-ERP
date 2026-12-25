@@ -31,6 +31,7 @@ describe("default roles", () => {
       "ownership:transfer",
       "ownership:manage-owners",
       "ownership:manage-settings",
+      "ownership:backdate",
       "business:deactivate",
     ]);
   });

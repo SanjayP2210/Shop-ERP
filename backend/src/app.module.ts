@@ -10,6 +10,8 @@ import { AccessModule, PermissionsGuard, RolesGuard } from "./modules/access/ind
 import { AuthModule, JwtAuthGuard } from "./modules/auth/index.ts";
 import { CatalogModule } from "./modules/catalog/index.ts";
 import { CustomersModule } from "./modules/customers/index.ts";
+import { InventoryModule } from "./modules/inventory/index.ts";
+import { PurchasesModule } from "./modules/purchases/index.ts";
 import { SuppliersModule } from "./modules/suppliers/index.ts";
 import { TenantsModule } from "./modules/tenants/index.ts";
 
@@ -24,6 +26,8 @@ import { TenantsModule } from "./modules/tenants/index.ts";
     CatalogModule,
     SuppliersModule,
     CustomersModule,
+    InventoryModule,
+    PurchasesModule,
   ],
   providers: [
     // In this order: who the user is, then what they may do.

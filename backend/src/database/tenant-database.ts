@@ -1,6 +1,7 @@
-import { Injectable } from "@nestjs/common";
+import { ConflictException, Injectable } from "@nestjs/common";
 import { requireTenant, requireUser } from "../common/context/request-context.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
+import { isLockConflict } from "./lock-conflict.ts";
 import { DatabaseService } from "./database.service.ts";
 
 /** Tables without Row-Level Security that belong to the `auth`, `access` and `tenants` modules. */
@@ -16,6 +17,10 @@ export interface TenantScope {
   readonly userId: string;
 }
 
+/** A document has up to 200 lines, and may wait for others that change the same stock. */
+const POSTING = { timeout: 20_000, lockTimeout: 8_000 };
+const POSTING_ATTEMPTS = 3;
+
 /** The only database access for business modules. */
 @Injectable()
 export class TenantDatabase {
@@ -26,7 +31,32 @@ export class TenantDatabase {
    * choose the tenant. Without a verified one it fails, and nothing is sent to the database.
    */
   async run<T>(work: (tx: TenantClient, scope: TenantScope) => Promise<T>): Promise<T> {
-    const scope: TenantScope = { userId: requireUser().id, tenantId: requireTenant().id };
+    const scope = this.scope();
     return this.database.withTenant(scope.tenantId, (tx) => work(tx, scope));
+  }
+
+  /**
+   * Like {@link run}, for work on documents and stock, which locks many rows. If PostgreSQL ends it because
+   * of a deadlock, nothing was saved and all of it runs again, so `work` must have no other effects.
+   */
+  async post<T>(work: (tx: TenantClient, scope: TenantScope) => Promise<T>): Promise<T> {
+    const scope = this.scope();
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.database.withTenant(scope.tenantId, (tx) => work(tx, scope), POSTING);
+      } catch (error) {
+        const conflict = isLockConflict(error);
+        if (!conflict) throw error;
+        if (conflict === "deadlock" && attempt < POSTING_ATTEMPTS) continue;
+        throw new ConflictException({
+          code: "CONCURRENT_CHANGE",
+          message: "Someone else is changing the same records. Nothing was saved. Try again",
+        });
+      }
+    }
+  }
+
+  private scope(): TenantScope {
+    return { userId: requireUser().id, tenantId: requireTenant().id };
   }
 }

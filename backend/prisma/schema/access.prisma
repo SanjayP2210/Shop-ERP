@@ -58,6 +58,8 @@ model BusinessMembership {
   productBatchesUpdatedBy            ProductBatch[]            @relation("ProductBatchUpdatedBy")
   stockMovementsCreatedBy            StockMovement[]           @relation("StockMovementCreatedBy")
   stockAdjustmentsCreatedBy          StockAdjustment[]         @relation("StockAdjustmentCreatedBy")
+  stockAdjustmentsConfirmedBy        StockAdjustment[]         @relation("StockAdjustmentConfirmedBy")
+  stockAdjustmentsUpdatedBy          StockAdjustment[]         @relation("StockAdjustmentUpdatedBy")
   purchasesConfirmedBy               Purchase[]                @relation("PurchaseConfirmedBy")
   purchasesCancelledBy               Purchase[]                @relation("PurchaseCancelledBy")
   purchasesCreatedBy                 Purchase[]                @relation("PurchaseCreatedBy")

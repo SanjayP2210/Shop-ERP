@@ -1,0 +1,226 @@
+import { ConflictException, Injectable } from "@nestjs/common";
+import { type BusinessDate, toDate } from "../../common/business-date.ts";
+import { type Decimal, ZERO, exact, fits } from "../../common/decimal.ts";
+import { invalid } from "../../common/errors.ts";
+import type { TenantClient, TenantScope } from "../../database/tenant-database.ts";
+import type { Prisma } from "../../generated/prisma/client.ts";
+import { AuditService } from "../audit/index.ts";
+import { type LockedProduct, ProductLookupService } from "../catalog/index.ts";
+import { averageAfterReceipt } from "./average-cost.ts";
+
+/** The document line behind a movement. The database refuses a second movement for the same one. */
+export type StockSource =
+  | { movementType: "PURCHASE"; purchaseItemId: string }
+  | { movementType: "PURCHASE_RETURN"; purchaseReturnItemId: string }
+  | { movementType: "OPENING_STOCK" | "ADJUSTMENT"; stockAdjustmentId: string };
+
+export interface StockEntry {
+  source: StockSource;
+  productId: string;
+  /** Required for a product with batch tracking, and null for any other. */
+  batchId: string | null;
+  /** Positive for stock in, negative for stock out. */
+  quantity: Decimal;
+  /** Of stock in only. Without it, the goods come in at the average cost. */
+  unitCost?: Decimal | null;
+  reason?: string | null;
+  /** The part of the document that an error points to, for example `items.0`. */
+  field?: string;
+}
+
+export interface StockPosting {
+  date: BusinessDate;
+  /** For the audit log. */
+  document: { type: string; id: string };
+  entries: readonly StockEntry[];
+}
+
+export interface PostedMovement {
+  /** Of stock in, what the goods cost. Of stock out, the average cost. */
+  unitCost: Decimal;
+}
+
+interface Balance {
+  id: string;
+  productId: string;
+  batchId: string | null;
+  quantity: Decimal;
+}
+
+/**
+ * The only writer of `stock_movements` and `inventory`. Other modules post their documents through it, in
+ * their own transaction, so that a document and its stock are saved together or not at all.
+ */
+@Injectable()
+export class StockLedgerService {
+  constructor(
+    private readonly products: ProductLookupService,
+    private readonly audit: AuditService,
+  ) {}
+
+  /**
+   * Adds one movement per entry, in the given order, and brings the balances up to date. Refuses all of
+   * them if stock would become negative.
+   *
+   * Movements of a product exclude each other from here to the end of the transaction. A caller that locks
+   * the products itself must do so for `"stock"`.
+   */
+  async post(
+    tx: TenantClient,
+    { tenantId, userId }: TenantScope,
+    { date, document, entries }: StockPosting,
+  ): Promise<PostedMovement[]> {
+    const productIds = [...new Set(entries.map(({ productId }) => productId))];
+    const products = await this.products.lock(tx, tenantId, productIds, "stock");
+    for (const entry of entries) assertValid(entry, products.get(entry.productId));
+
+    const balances = await this.lockBalances(tx, tenantId, productIds, entries);
+    const averages = await this.averageCosts(tx, tenantId, productIds);
+    const totals = new Map<string, Decimal>();
+    for (const { productId, quantity } of balances.values()) {
+      totals.set(productId, exact(quantity).plus(totals.get(productId) ?? ZERO));
+    }
+
+    const posted: PostedMovement[] = [];
+    const movements: Prisma.StockMovementCreateManyInput[] = [];
+    const audited: Prisma.InputJsonObject[] = [];
+    for (const { source, productId, batchId, quantity, reason = null, field, ...entry } of entries) {
+      const balance = balances.get(balanceKey(productId, batchId));
+      if (!balance) throw new Error("A stock balance was not created");
+      const total = totals.get(productId) ?? ZERO;
+      const previousQuantity = balance.quantity;
+      const newQuantity = exact(previousQuantity).plus(quantity);
+      if (newQuantity.isNegative()) throw insufficientStock(field, previousQuantity);
+      if (!fits(newQuantity, 3))
+        throw invalid("STOCK_TOO_HIGH", at(field, "quantity"), "The stock would become too high to record");
+
+      const current = averages.get(productId);
+      const received = quantity.isPositive();
+      const unitCost = (received ? entry.unitCost : null) ?? current;
+      if (!unitCost) {
+        throw invalid("UNIT_COST_REQUIRED", "unitCost", "The product has no cost yet, so a unit cost is required");
+      }
+      // An extreme price for a tiny quantity, whose amount was rounded up.
+      if (!fits(unitCost, 4))
+        throw invalid("AMOUNT_TOO_HIGH", at(field, "unitPrice"), "The cost is too high to record");
+      const averageCost = received
+        ? averageAfterReceipt({ quantity: total, averageCost: current ?? ZERO }, { quantity, unitCost })
+        : unitCost;
+
+      movements.push({
+        tenantId,
+        productId,
+        batchId,
+        quantity,
+        previousQuantity,
+        newQuantity,
+        unitCost,
+        averageCost,
+        movementDate: toDate(date),
+        reason,
+        ...source,
+        createdById: userId,
+      });
+      posted.push({ unitCost });
+      audited.push({
+        movementType: source.movementType,
+        productId,
+        batchId,
+        quantity: quantity.toFixed(),
+        newQuantity: newQuantity.toFixed(),
+        unitCost: unitCost.toFixed(),
+      });
+      balance.quantity = newQuantity;
+      totals.set(productId, exact(total).plus(quantity));
+      averages.set(productId, averageCost);
+    }
+
+    // One statement, so that the posting sequence follows the order of the entries.
+    await tx.stockMovement.createMany({ data: movements });
+    await this.saveBalances(tx, tenantId, [...balances.values()]);
+    await this.audit.record(tx, {
+      action: "stock.post",
+      entityType: document.type,
+      entityId: document.id,
+      after: { date, movements: audited },
+    });
+    return posted;
+  }
+
+  /** Whether stock of the product, in this batch or without one, has ever moved. The product must be locked. */
+  async hasMoved(tx: TenantClient, tenantId: string, productId: string, batchId: string | null): Promise<boolean> {
+    const where = { tenantId, productId, batchId };
+    return (await tx.stockMovement.findFirst({ where, select: { id: true } })) !== null;
+  }
+
+  /** Current stock in this batch, or without one. */
+  async quantity(tx: TenantClient, tenantId: string, productId: string, batchId: string | null): Promise<Decimal> {
+    const where = { tenantId, productId, batchId };
+    return (await tx.inventory.findFirst({ where, select: { quantity: true } }))?.quantity ?? ZERO;
+  }
+
+  /** All balances of the products, because their batches share an average cost. Missing ones are created first. */
+  private async lockBalances(
+    tx: TenantClient,
+    tenantId: string,
+    productIds: string[],
+    entries: readonly StockEntry[],
+  ): Promise<Map<string, Balance>> {
+    const needed = new Map(
+      entries.map(({ productId, batchId }) => [balanceKey(productId, batchId), { productId, batchId }]),
+    );
+    await tx.inventory.createMany({
+      data: [...needed.values()].map((key) => ({ tenantId, ...key })),
+      skipDuplicates: true,
+    });
+    const rows = await tx.$queryRaw<Balance[]>`
+      SELECT id, product_id AS "productId", batch_id AS "batchId", quantity FROM inventory
+      WHERE tenant_id = ${tenantId}::uuid AND product_id = ANY(${productIds}::uuid[])
+      ORDER BY product_id, batch_id FOR UPDATE`;
+    return new Map(rows.map((row) => [balanceKey(row.productId, row.batchId), row]));
+  }
+
+  /** The latest movement has it. A product whose stock never moved is missing. */
+  private async averageCosts(tx: TenantClient, tenantId: string, productIds: string[]): Promise<Map<string, Decimal>> {
+    const rows = await tx.$queryRaw<{ productId: string; averageCost: Decimal }[]>`
+      SELECT p.id AS "productId", latest.average_cost AS "averageCost"
+      FROM unnest(${productIds}::uuid[]) AS p(id)
+      CROSS JOIN LATERAL (
+        SELECT average_cost FROM stock_movements
+        WHERE tenant_id = ${tenantId}::uuid AND product_id = p.id
+        ORDER BY posting_seq DESC LIMIT 1
+      ) latest`;
+    return new Map(rows.map(({ productId, averageCost }) => [productId, averageCost]));
+  }
+
+  private async saveBalances(tx: TenantClient, tenantId: string, balances: Balance[]): Promise<void> {
+    await tx.$executeRaw`
+      UPDATE inventory i SET quantity = b.quantity, updated_at = now()
+      FROM unnest(${balances.map(({ id }) => id)}::uuid[], ${balances.map(({ quantity }) => quantity.toFixed())}::numeric[])
+        AS b(id, quantity)
+      WHERE i.tenant_id = ${tenantId}::uuid AND i.id = b.id AND i.quantity <> b.quantity`;
+  }
+}
+
+const balanceKey = (productId: string, batchId: string | null) => `${productId}/${batchId ?? ""}`;
+
+/** Callers check what users enter. This keeps the ledger right if one forgets. */
+function assertValid({ quantity, batchId }: StockEntry, product: LockedProduct | undefined): void {
+  if (!product) throw new Error("Stock of an unknown product cannot move");
+  if (quantity.isZero() || quantity.decimalPlaces() > product.decimalPlaces) {
+    throw new Error("The quantity of a stock movement does not fit the unit of its product");
+  }
+  if (product.trackBatches !== (batchId !== null)) {
+    throw new Error("A stock movement needs a batch exactly when its product has batch tracking");
+  }
+}
+
+const at = (field: string | undefined, name: string) => (field ? `${field}.${name}` : name);
+
+function insufficientStock(field: string | undefined, available: Decimal): ConflictException {
+  return new ConflictException({
+    code: "INSUFFICIENT_STOCK",
+    message: "There is not enough stock",
+    errors: [{ field: at(field, "quantity"), message: `Only ${available.toFixed()} in stock` }],
+  });
+}

@@ -41,6 +41,9 @@ const SUPPLIER = {
 export type Supplier = Prisma.SupplierGetPayload<{ select: typeof SUPPLIER }>;
 type Values = Prisma.SupplierGetPayload<{ select: typeof VALUES }>;
 
+/** What a purchase copies from its supplier. */
+export type DocumentSupplier = Pick<Supplier, "id" | "name" | "gstin" | "stateCode"> & { address: string | null };
+
 export interface SavedSupplier {
   supplier: Supplier;
   warnings: Warning[];
@@ -142,6 +145,19 @@ export class SuppliersService {
       });
       return supplier;
     });
+  }
+
+  /**
+   * The supplier for a new document, or undefined if the business has no such active one. It is locked, so
+   * that it stays active and unchanged until the transaction ends.
+   */
+  async findActive(tx: TenantClient, tenantId: string, id: string): Promise<DocumentSupplier | undefined> {
+    await tx.$queryRaw`SELECT 1 FROM suppliers WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid FOR SHARE`;
+    const supplier = await tx.supplier.findFirst({ where: { tenantId, id, status: "ACTIVE" }, select: SUPPLIER });
+    if (!supplier) return undefined;
+    const { name, gstin, stateCode, billingAddress, city, postalCode } = supplier;
+    const place = [city, postalCode].filter(Boolean).join(" ");
+    return { id, name, gstin, stateCode, address: [billingAddress, place].filter(Boolean).join("\n") || null };
   }
 
   private async find(tx: TenantClient, tenantId: string, id: string): Promise<Supplier> {

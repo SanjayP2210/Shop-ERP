@@ -45,8 +45,9 @@ model ProductBatch {
   purchaseItems    PurchaseItem[]
   saleItems        SaleItem[]
 
+  // The migration "purchase_and_inventory" makes the number unique per product, ignoring case and spaces.
+
   @@unique([tenantId, productId, id])
-  @@unique([tenantId, productId, batchNumber])
   @@index([tenantId, expiryDate])
   @@map("product_batches")
 }
@@ -88,6 +89,8 @@ model StockMovement {
   previousQuantity     Decimal             @map("previous_quantity") @db.Decimal(18, 3)
   newQuantity          Decimal             @map("new_quantity") @db.Decimal(18, 3)
   unitCost             Decimal             @map("unit_cost") @db.Decimal(18, 4)
+  /// Moving weighted average cost of the product, over all its batches, after this movement.
+  averageCost          Decimal             @map("average_cost") @db.Decimal(18, 4)
   movementDate         DateTime            @map("movement_date") @db.Date
   reason               String?             @db.Text
   purchaseItemId       String?             @map("purchase_item_id") @db.Uuid
@@ -121,14 +124,16 @@ model StockMovement {
   @@map("stock_movements")
 }
 
-/// Opening stock or a manual correction. Append-only: fix a wrong one with another.
+/// Opening stock or a manual correction of one product or batch. Only DRAFT is editable. There is no
+/// CANCELLED: a wrong one is corrected with another.
 model StockAdjustment {
   id               String                 @id @default(uuid(7)) @db.Uuid
   tenantId         String                 @map("tenant_id") @db.Uuid
   tenant           Business               @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  adjustmentNumber String                 @map("adjustment_number") @db.VarChar(50)
-  financialYearId  String                 @map("financial_year_id") @db.Uuid
-  financialYear    FinancialYear          @relation(fields: [tenantId, financialYearId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  /// Assigned at confirmation, like the financial year.
+  adjustmentNumber String?                @map("adjustment_number") @db.VarChar(50)
+  financialYearId  String?                @map("financial_year_id") @db.Uuid
+  financialYear    FinancialYear?         @relation(fields: [tenantId, financialYearId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   adjustmentType   StockAdjustmentType    @map("adjustment_type")
   adjustmentDate   DateTime               @map("adjustment_date") @db.Date
   productId        String                 @map("product_id") @db.Uuid
@@ -137,12 +142,22 @@ model StockAdjustment {
   batch            ProductBatch?          @relation(fields: [tenantId, productId, batchId], references: [tenantId, productId, id], onDelete: Restrict, onUpdate: Restrict)
   /// Signed change in stock.
   quantity         Decimal                @db.Decimal(18, 3)
-  unitCost         Decimal                @map("unit_cost") @db.Decimal(18, 4)
+  /// Set when the stock was counted. It then was countedQuantity - quantity, and must still be so at confirmation.
+  countedQuantity  Decimal?               @map("counted_quantity") @db.Decimal(18, 3)
+  /// Optional on a draft. Confirmation sets the cost really used.
+  unitCost         Decimal?               @map("unit_cost") @db.Decimal(18, 4)
   reason           StockAdjustmentReason?
   notes            String?                @db.Text
+  status           DocumentStatus         @default(DRAFT)
+  confirmedAt      DateTime?              @map("confirmed_at") @db.Timestamptz(3)
+  confirmedById    String?                @map("confirmed_by_id") @db.Uuid
+  confirmedBy      BusinessMembership?    @relation("StockAdjustmentConfirmedBy", fields: [tenantId, confirmedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
   createdAt        DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
   createdById      String                 @map("created_by_id") @db.Uuid
   createdBy        BusinessMembership     @relation("StockAdjustmentCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt        DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById      String?                @map("updated_by_id") @db.Uuid
+  updatedBy        BusinessMembership?    @relation("StockAdjustmentUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
 
   // Relations from other models
   stockMovement StockMovement?

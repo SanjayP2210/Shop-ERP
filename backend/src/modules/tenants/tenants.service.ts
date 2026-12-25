@@ -1,7 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { requireTenant } from "../../common/context/request-context.ts";
 import { DatabaseService } from "../../database/database.service.ts";
-import type { Prisma } from "../../generated/prisma/client.ts";
+import type { TenantClient } from "../../database/tenant-database.ts";
+import { Prisma } from "../../generated/prisma/client.ts";
 import { AccessService } from "../access/index.ts";
 import { type AuditEntry, AuditService, changedValues } from "../audit/index.ts";
 import type { UpdateBusinessDto } from "./dto/update-business.dto.ts";
@@ -26,6 +27,13 @@ const SETTINGS = { timezone: true, currency: true } satisfies Prisma.BusinessSel
 export type BusinessProfile = Prisma.BusinessGetPayload<{ select: typeof PROFILE }>;
 export type BusinessSettings = Prisma.BusinessGetPayload<{ select: typeof SETTINGS }>;
 
+/** What the documents of the business depend on. */
+export interface DocumentSettings {
+  /** Decides, with the state of the other party, between CGST with SGST and IGST. */
+  stateCode: string | null;
+  timezone: string;
+}
+
 type Changes = Partial<Omit<BusinessProfile, "id" | "createdAt" | "updatedAt"> & BusinessSettings>;
 
 /**
@@ -46,6 +54,19 @@ export class TenantsService {
 
   async getSettings(): Promise<BusinessSettings> {
     return this.database.unscoped.business.findUniqueOrThrow({ where: { id: requireTenant().id }, select: SETTINGS });
+  }
+
+  /**
+   * Read in the transaction of another module.
+   *
+   * @param lock Keeps the business from changing or being deactivated until the transaction ends.
+   */
+  async documentSettings(tx: TenantClient, { lock }: { lock: boolean }): Promise<DocumentSettings> {
+    const [settings] = await tx.$queryRaw<DocumentSettings[]>`
+      SELECT state_code AS "stateCode", timezone FROM businesses
+      WHERE id = ${requireTenant().id}::uuid ${lock ? Prisma.sql`FOR SHARE` : Prisma.empty}`;
+    if (!settings) throw new Error("The selected business does not exist");
+    return settings;
   }
 
   async updateProfile(changes: UpdateBusinessDto): Promise<BusinessProfile> {

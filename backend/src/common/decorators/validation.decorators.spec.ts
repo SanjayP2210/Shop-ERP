@@ -1,7 +1,18 @@
 import { describe, expect, it } from "@jest/globals";
 import { BadRequestException, type Type } from "@nestjs/common";
 import { createValidationPipe } from "../pipes/validation.pipe.ts";
-import { IsDecimalString, IsId, IsLine, IsOmittable, IsPercentage, IsText } from "./validation.decorators.ts";
+import {
+  IsBusinessDate,
+  IsDecimalString,
+  IsId,
+  IsLine,
+  IsOmittable,
+  IsPercentage,
+  IsPositiveDecimalString,
+  IsSearchText,
+  IsSignedDecimalString,
+  IsText,
+} from "./validation.decorators.ts";
 
 class Line {
   @IsLine(4)
@@ -20,6 +31,26 @@ class Price {
 
 class Quantity {
   @IsDecimalString(18, 3)
+  value!: string;
+}
+
+class PositiveQuantity {
+  @IsPositiveDecimalString(18, 3)
+  value!: string;
+}
+
+class Change {
+  @IsSignedDecimalString(18, 3)
+  value!: string;
+}
+
+class CalendarDate {
+  @IsBusinessDate()
+  value!: string;
+}
+
+class Search {
+  @IsSearchText()
   value!: string;
 }
 
@@ -121,6 +152,53 @@ describe("IsDecimalString", () => {
   it("allows only as many decimals as the scale", async () => {
     expect((await parse(Quantity, { value: "1.234" })).value).toBe("1.234");
     await rejects(Quantity, { value: "1.2345" });
+  });
+});
+
+describe("IsPositiveDecimalString", () => {
+  it.each(["0.001", "1", "10", "999999999999999.999"])("accepts %j", async (value) => {
+    expect((await parse(PositiveQuantity, { value })).value).toBe(value);
+  });
+
+  it.each(["0", "0.000", "00", "-1", "0.0001", "1000000000000000", "", 1, null])("rejects %j", async (value) => {
+    await rejects(PositiveQuantity, { value });
+  });
+});
+
+describe("IsSignedDecimalString", () => {
+  it.each(["-0.001", "0", "12.5", "-999999999999999.999"])("accepts %j", async (value) => {
+    expect((await parse(Change, { value })).value).toBe(value);
+  });
+
+  it.each(["+1", "--1", "- 1", "-", "-.5", "-1.2345", "1e3", -1, null])("rejects %j", async (value) => {
+    await rejects(Change, { value });
+  });
+});
+
+describe("IsBusinessDate", () => {
+  it.each(["2026-12-25", "2028-02-29", "1900-01-01", "2099-12-31"])("accepts %s", async (value) => {
+    expect((await parse(CalendarDate, { value })).value).toBe(value);
+  });
+
+  it.each([
+    ...["2027-02-29", "2026-02-30", "2026-13-01", "2026-00-10", "2026-04-31", "1899-12-31", "2100-01-01"],
+    ...["2026-1-1", "25-12-2026", "2026-12-25T00:00:00Z", " 2026-12-25", "2026-12-25\n", "", 20261225, null],
+  ])("rejects %j", async (value) => {
+    await rejects(CalendarDate, { value });
+  });
+});
+
+describe("IsSearchText", () => {
+  it.each([
+    ["  gloves ", "gloves"],
+    ["   ", ""],
+    ["50% off_\\", "50% off_\\"],
+  ])("takes %j as %j", async (value, expected) => {
+    expect((await parse(Search, { value })).value).toBe(expected);
+  });
+
+  it.each(["a\u0000b", "a\nb", "x".repeat(201), 5, ["a"]])("rejects %j", async (value) => {
+    await rejects(Search, { value });
   });
 });
 
