@@ -25,7 +25,7 @@ A module owns its tables. Only the owner writes them; others go through its expo
 | Reports, dashboard | `reporting` | No tables; read-only queries | Merged: both are read models |
 | Audit logs | `audit` | Audit trail | Separate, used by all |
 
-Dispatch appears in the roadmap but not in this list. It is not designed until its process is confirmed.
+Dispatches belong to `sales`, as they are part of what becomes of an invoice ([Sales and dispatch](../modules/sales-dispatch-management.md)).
 
 ## Dependencies
 

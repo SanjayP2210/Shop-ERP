@@ -87,6 +87,19 @@ export const IsBusinessDate = () =>
     },
   });
 
+/** A time exactly as the API writes it, so that a client can send back what it received. */
+export const IsTimestamp = () =>
+  ValidateBy({
+    name: "isTimestamp",
+    validator: {
+      validate: (value: unknown) =>
+        typeof value === "string" &&
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) &&
+        isISO8601(value, { strict: true }),
+      defaultMessage: () => "$property must be a time as the API returns it, like 2026-12-25T10:00:00.000Z",
+    },
+  });
+
 /** What a list is searched for: part of a text, in any case. Blank text finds everything. */
 export const IsSearchText = () =>
   applyDecorators(

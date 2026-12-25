@@ -1,6 +1,6 @@
 # Transaction Architecture
 
-How financial and stock data stays correct. [Purchases](purchase-management.md) and [stock](inventory-management.md) implement these rules. Sales and payments do not exist yet.
+How financial and stock data stays correct. [Purchases](purchase-management.md), [stock](inventory-management.md) and [sales](../modules/sales-dispatch-management.md#concurrency-and-integrity) implement these rules. Payments do not exist yet.
 
 The **safety rules** are Accepted where they come from [CLAUDE.md](../../CLAUDE.md): transactions for critical operations, no deletion of confirmed transactions, movement history, no overselling. The **mechanisms** are Proposed. The **business workflows** below are illustrations and are Pending confirmation.
 
@@ -68,15 +68,17 @@ A concurrent duplicate waits on the unique index until the first transaction fin
 | Operation | Inside one transaction | Guards |
 | --- | --- | --- |
 | Purchase confirmation | Status, batches, stock-in movements, balances, supplier ledger | Draft only |
-| Sales confirmation | Status, number, batch allocation, stock-out movements, balances, customer ledger | Draft only; stock available |
+| Sales confirmation | Status, number, batch allocation, stock-out movements, balances, customer ledger | Draft only; stock available; the [reviewed version](../modules/sales-dispatch-management.md#confirming-the-version-that-was-reviewed) for an exceptional discount or an old date |
 | Customer receipt | Receipt, cash or bank transaction, customer ledger, any allocations | Positive amount |
 | Supplier payment | Payment, cash or bank transaction, supplier ledger, any allocations | Positive amount; account balance rule Pending |
 | Payment allocation | Allocation rows, invoice settled amounts | Total allocated ≤ payment amount and ≤ each invoice's outstanding; same party |
-| Sales return | Return document, stock-in movements, ledger credit | Cumulative returned ≤ sold, per original line |
+| Sales return | Return document, stock-in movements, ledger credit, what can still be dispatched | Cumulative returned ≤ sold, per original line; no contradiction with a later dispatch |
+| Dispatch | Dispatch, dispatched quantity | Cumulative dispatched ≤ dispatchable, per original line |
+| Cancellation of a dispatch | Status, dispatched quantity, what can still be dispatched | Active; no return of its lines after it |
 | Purchase return | Return document, stock-out movements, ledger debit | Cumulative returned ≤ purchased; stock available |
 | Financial reversal | Reversing records linked to the original, original marked reversed | One reversal per original |
 
-Whether confirmation also records payment (cash sale), whether returns must reference an invoice, how returns against paid invoices become credit, and when stock leaves (invoice or dispatch) are Pending confirmation.
+Stock leaves at confirmation, returns reference an invoice, and a return against a paid invoice leaves customer credit ([Sales and dispatch](../modules/sales-dispatch-management.md)). Whether confirmation also records a payment (cash sale) is Pending, for the payments module.
 
 ```mermaid
 sequenceDiagram

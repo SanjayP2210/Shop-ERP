@@ -1,72 +1,78 @@
 /// Invoice to a customer.
 model Sale {
-  id                    String              @id @default(uuid(7)) @db.Uuid
-  tenantId              String              @map("tenant_id") @db.Uuid
-  tenant                Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  id                       String              @id @default(uuid(7)) @db.Uuid
+  tenantId                 String              @map("tenant_id") @db.Uuid
+  tenant                   Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   /// Assigned at confirmation and never reused.
-  invoiceNumber         String?             @map("invoice_number") @db.VarChar(50)
-  invoiceDate           DateTime            @map("invoice_date") @db.Date
-  financialYearId       String?             @map("financial_year_id") @db.Uuid
-  financialYear         FinancialYear?      @relation(fields: [tenantId, financialYearId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
-  customerId            String              @map("customer_id") @db.Uuid
-  customer              Customer            @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  invoiceNumber            String?             @map("invoice_number") @db.VarChar(50)
+  invoiceDate              DateTime            @map("invoice_date") @db.Date
+  financialYearId          String?             @map("financial_year_id") @db.Uuid
+  financialYear            FinancialYear?      @relation(fields: [tenantId, financialYearId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  customerId               String              @map("customer_id") @db.Uuid
+  customer                 Customer            @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   /// Seller details as they were at confirmation.
-  sellerName            String              @map("seller_name") @db.VarChar(200)
-  sellerGstin           String?             @map("seller_gstin") @db.VarChar(15)
-  sellerStateCode       String              @map("seller_state_code") @db.Char(2)
-  sellerAddress         String?             @map("seller_address") @db.Text
+  sellerName               String              @map("seller_name") @db.VarChar(200)
+  sellerGstin              String?             @map("seller_gstin") @db.VarChar(15)
+  sellerStateCode          String              @map("seller_state_code") @db.Char(2)
+  sellerAddress            String?             @map("seller_address") @db.Text
   /// Customer details as they were at confirmation.
-  customerName          String              @map("customer_name") @db.VarChar(200)
-  customerPhone         String?             @map("customer_phone") @db.VarChar(20)
-  customerGstin         String?             @map("customer_gstin") @db.VarChar(15)
-  billingAddress        String?             @map("billing_address") @db.Text
-  shippingAddress       String?             @map("shipping_address") @db.Text
+  customerName             String              @map("customer_name") @db.VarChar(200)
+  customerPhone            String?             @map("customer_phone") @db.VarChar(20)
+  customerGstin            String?             @map("customer_gstin") @db.VarChar(15)
+  billingAddress           String?             @map("billing_address") @db.Text
+  shippingAddress          String?             @map("shipping_address") @db.Text
   /// GST state code that decides the supply type.
-  placeOfSupply         String              @map("place_of_supply") @db.Char(2)
-  supplyType            SupplyType          @map("supply_type")
+  placeOfSupply            String              @map("place_of_supply") @db.Char(2)
+  supplyType               SupplyType          @map("supply_type")
   /// Whether unit prices on the lines already include GST.
-  pricesIncludeTax      Boolean             @default(false) @map("prices_include_tax")
+  pricesIncludeTax         Boolean             @default(false) @map("prices_include_tax")
   /// Sum of line gross amounts before any discount.
-  subtotal              Decimal             @default(0) @db.Decimal(18, 2)
+  subtotal                 Decimal             @default(0) @db.Decimal(18, 2)
   /// The invoice-level part of discountAmount.
-  invoiceDiscountAmount Decimal             @default(0) @map("invoice_discount_amount") @db.Decimal(18, 2)
+  invoiceDiscountAmount    Decimal             @default(0) @map("invoice_discount_amount") @db.Decimal(18, 2)
   /// All discounts: line discounts plus the invoice discount.
-  discountAmount        Decimal             @default(0) @map("discount_amount") @db.Decimal(18, 2)
-  taxableAmount         Decimal             @default(0) @map("taxable_amount") @db.Decimal(18, 2)
-  cgstAmount            Decimal             @default(0) @map("cgst_amount") @db.Decimal(18, 2)
-  sgstAmount            Decimal             @default(0) @map("sgst_amount") @db.Decimal(18, 2)
-  igstAmount            Decimal             @default(0) @map("igst_amount") @db.Decimal(18, 2)
-  totalTax              Decimal             @default(0) @map("total_tax") @db.Decimal(18, 2)
-  roundOff              Decimal             @default(0) @map("round_off") @db.Decimal(18, 2)
-  grandTotal            Decimal             @default(0) @map("grand_total") @db.Decimal(18, 2)
+  discountAmount           Decimal             @default(0) @map("discount_amount") @db.Decimal(18, 2)
+  taxableAmount            Decimal             @default(0) @map("taxable_amount") @db.Decimal(18, 2)
+  cgstAmount               Decimal             @default(0) @map("cgst_amount") @db.Decimal(18, 2)
+  sgstAmount               Decimal             @default(0) @map("sgst_amount") @db.Decimal(18, 2)
+  igstAmount               Decimal             @default(0) @map("igst_amount") @db.Decimal(18, 2)
+  totalTax                 Decimal             @default(0) @map("total_tax") @db.Decimal(18, 2)
+  roundOff                 Decimal             @default(0) @map("round_off") @db.Decimal(18, 2)
+  grandTotal               Decimal             @default(0) @map("grand_total") @db.Decimal(18, 2)
   /// Settled by payments and opening balance advances.
-  paidAmount            Decimal             @default(0) @map("paid_amount") @db.Decimal(18, 2)
+  paidAmount               Decimal             @default(0) @map("paid_amount") @db.Decimal(18, 2)
   /// Settled by return credits.
-  creditedAmount        Decimal             @default(0) @map("credited_amount") @db.Decimal(18, 2)
+  creditedAmount           Decimal             @default(0) @map("credited_amount") @db.Decimal(18, 2)
   /// grandTotal - paidAmount - creditedAmount while CONFIRMED, otherwise zero.
-  outstandingAmount     Decimal             @default(0) @map("outstanding_amount") @db.Decimal(18, 2)
-  paymentStatus         PaymentStatus       @default(UNPAID) @map("payment_status")
-  status                DocumentStatus      @default(DRAFT)
-  notes                 String?             @db.Text
-  confirmedAt           DateTime?           @map("confirmed_at") @db.Timestamptz(3)
-  confirmedById         String?             @map("confirmed_by_id") @db.Uuid
-  confirmedBy           BusinessMembership? @relation("SaleConfirmedBy", fields: [tenantId, confirmedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
-  cancelledAt           DateTime?           @map("cancelled_at") @db.Timestamptz(3)
-  cancelledById         String?             @map("cancelled_by_id") @db.Uuid
-  cancelledBy           BusinessMembership? @relation("SaleCancelledBy", fields: [tenantId, cancelledById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
-  cancellationReason    String?             @map("cancellation_reason") @db.Text
-  createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
-  createdById           String              @map("created_by_id") @db.Uuid
-  createdBy             BusinessMembership  @relation("SaleCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
-  updatedAt             DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
-  updatedById           String?             @map("updated_by_id") @db.Uuid
-  updatedBy             BusinessMembership? @relation("SaleUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  outstandingAmount        Decimal             @default(0) @map("outstanding_amount") @db.Decimal(18, 2)
+  paymentStatus            PaymentStatus       @default(UNPAID) @map("payment_status")
+  status                   DocumentStatus      @default(DRAFT)
+  notes                    String?             @db.Text
+  /// Discount of the whole invoice against the list prices, before tax. 0 if sold at or above them.
+  effectiveDiscountPercent Decimal             @default(0) @map("effective_discount_percent") @db.Decimal(7, 4)
+  /// Who confirmed an exceptional discount, above 5 percent.
+  discountAuthorizedById   String?             @map("discount_authorized_by_id") @db.Uuid
+  discountAuthorizedBy     BusinessMembership? @relation("SaleDiscountAuthorizedBy", fields: [tenantId, discountAuthorizedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  confirmedAt              DateTime?           @map("confirmed_at") @db.Timestamptz(3)
+  confirmedById            String?             @map("confirmed_by_id") @db.Uuid
+  confirmedBy              BusinessMembership? @relation("SaleConfirmedBy", fields: [tenantId, confirmedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  cancelledAt              DateTime?           @map("cancelled_at") @db.Timestamptz(3)
+  cancelledById            String?             @map("cancelled_by_id") @db.Uuid
+  cancelledBy              BusinessMembership? @relation("SaleCancelledBy", fields: [tenantId, cancelledById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  cancellationReason       String?             @map("cancellation_reason") @db.Text
+  createdAt                DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById              String              @map("created_by_id") @db.Uuid
+  createdBy                BusinessMembership  @relation("SaleCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt                DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById              String?             @map("updated_by_id") @db.Uuid
+  updatedBy                BusinessMembership? @relation("SaleUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
 
   // Relations from other models
   items       SaleItem[]
   returns     SalesReturn[]
   allocations PaymentAllocation[]
   ledgerEntry CustomerLedgerEntry?
+  dispatches  Dispatch[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, customerId, id])
@@ -100,6 +106,8 @@ model SaleItem {
   mrp                  Decimal?      @db.Decimal(18, 4)
   quantity             Decimal       @db.Decimal(18, 3)
   unitPrice            Decimal       @map("unit_price") @db.Decimal(18, 4)
+  /// The selling price of the product when the line was saved, against which the discount is measured.
+  listPrice            Decimal?      @map("list_price") @db.Decimal(18, 4)
   grossAmount          Decimal       @map("gross_amount") @db.Decimal(18, 2)
   lineDiscountAmount   Decimal       @default(0) @map("line_discount_amount") @db.Decimal(18, 2)
   /// This line's share of the invoice-level discount.
@@ -114,12 +122,17 @@ model SaleItem {
   unitCost             Decimal?      @map("unit_cost") @db.Decimal(18, 4)
   /// Running total of confirmed returns. A CHECK stops it exceeding quantity.
   returnedQuantity     Decimal       @default(0) @map("returned_quantity") @db.Decimal(18, 3)
+  /// Running total of active dispatches. The database checks it against them.
+  dispatchedQuantity   Decimal       @default(0) @map("dispatched_quantity") @db.Decimal(18, 3)
+  /// What can be dispatched in all: quantity, less the goods returned without having been dispatched. Never rises.
+  dispatchableQuantity Decimal       @map("dispatchable_quantity") @db.Decimal(18, 3)
   createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   // Relations from other models
   stockMovement StockMovement?
   returnItems   SalesReturnItem[]
+  dispatchItems DispatchItem[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, saleId, id])
@@ -190,30 +203,92 @@ model SalesReturn {
 
 /// Product, price and batch are those of the original sale line.
 model SalesReturnItem {
-  id            String      @id @default(uuid(7)) @db.Uuid
-  tenantId      String      @map("tenant_id") @db.Uuid
-  tenant        Business    @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  saleId        String      @map("sale_id") @db.Uuid
-  salesReturnId String      @map("sales_return_id") @db.Uuid
-  salesReturn   SalesReturn @relation(fields: [tenantId, saleId, salesReturnId], references: [tenantId, saleId, id], onDelete: Cascade, onUpdate: Restrict)
-  saleItemId    String      @map("sale_item_id") @db.Uuid
-  saleItem      SaleItem    @relation(fields: [tenantId, saleId, saleItemId], references: [tenantId, saleId, id], onDelete: Restrict, onUpdate: Restrict)
-  /// Only sellable goods go back into stock.
-  isSellable    Boolean     @map("is_sellable")
-  quantity      Decimal     @db.Decimal(18, 3)
-  taxableAmount Decimal     @map("taxable_amount") @db.Decimal(18, 2)
-  cgstAmount    Decimal     @default(0) @map("cgst_amount") @db.Decimal(18, 2)
-  sgstAmount    Decimal     @default(0) @map("sgst_amount") @db.Decimal(18, 2)
-  igstAmount    Decimal     @default(0) @map("igst_amount") @db.Decimal(18, 2)
-  lineTotal     Decimal     @map("line_total") @db.Decimal(18, 2)
-  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id            String            @id @default(uuid(7)) @db.Uuid
+  tenantId      String            @map("tenant_id") @db.Uuid
+  tenant        Business          @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  saleId        String            @map("sale_id") @db.Uuid
+  salesReturnId String            @map("sales_return_id") @db.Uuid
+  salesReturn   SalesReturn       @relation(fields: [tenantId, saleId, salesReturnId], references: [tenantId, saleId, id], onDelete: Cascade, onUpdate: Restrict)
+  saleItemId    String            @map("sale_item_id") @db.Uuid
+  saleItem      SaleItem          @relation(fields: [tenantId, saleId, saleItemId], references: [tenantId, saleId, id], onDelete: Restrict, onUpdate: Restrict)
+  /// Only sellable goods go back into stock. Always the same as disposition = SELLABLE.
+  isSellable    Boolean           @map("is_sellable")
+  disposition   ReturnDisposition
+  quantity      Decimal           @db.Decimal(18, 3)
+  taxableAmount Decimal           @map("taxable_amount") @db.Decimal(18, 2)
+  cgstAmount    Decimal           @default(0) @map("cgst_amount") @db.Decimal(18, 2)
+  sgstAmount    Decimal           @default(0) @map("sgst_amount") @db.Decimal(18, 2)
+  igstAmount    Decimal           @default(0) @map("igst_amount") @db.Decimal(18, 2)
+  lineTotal     Decimal           @map("line_total") @db.Decimal(18, 2)
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   // Relations from other models
   stockMovement StockMovement?
 
   @@unique([tenantId, id])
-  @@unique([tenantId, salesReturnId, saleItemId, isSellable])
+  @@unique([tenantId, salesReturnId, saleItemId, disposition])
   @@index([tenantId, saleItemId])
   @@map("sales_return_items")
+}
+
+enum ReturnDisposition {
+  SELLABLE
+  DAMAGED
+  EXPIRED
+}
+
+enum DispatchStatus {
+  ACTIVE
+  CANCELLED
+}
+
+/// Goods of one confirmed invoice leaving the shop. It moves no stock: that left when the sale was confirmed.
+/// Never edited; a wrong one is cancelled.
+model Dispatch {
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  tenantId           String              @map("tenant_id") @db.Uuid
+  tenant             Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  dispatchNumber     String              @map("dispatch_number") @db.VarChar(50)
+  financialYearId    String              @map("financial_year_id") @db.Uuid
+  financialYear      FinancialYear       @relation(fields: [tenantId, financialYearId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  saleId             String              @map("sale_id") @db.Uuid
+  sale               Sale                @relation(fields: [tenantId, saleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  dispatchDate       DateTime            @map("dispatch_date") @db.Date
+  remarks            String?             @db.Text
+  status             DispatchStatus      @default(ACTIVE)
+  cancelledAt        DateTime?           @map("cancelled_at") @db.Timestamptz(3)
+  cancelledById      String?             @map("cancelled_by_id") @db.Uuid
+  cancelledBy        BusinessMembership? @relation("DispatchCancelledBy", fields: [tenantId, cancelledById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  cancellationReason String?             @map("cancellation_reason") @db.Text
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById        String              @map("created_by_id") @db.Uuid
+  createdBy          BusinessMembership  @relation("DispatchCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  items DispatchItem[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, saleId, id])
+  @@unique([tenantId, dispatchNumber])
+  @@index([tenantId, financialYearId])
+  @@index([tenantId, dispatchDate])
+  @@map("dispatches")
+}
+
+model DispatchItem {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  tenant     Business @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  saleId     String   @map("sale_id") @db.Uuid
+  dispatchId String   @map("dispatch_id") @db.Uuid
+  dispatch   Dispatch @relation(fields: [tenantId, saleId, dispatchId], references: [tenantId, saleId, id], onDelete: Restrict, onUpdate: Restrict)
+  saleItemId String   @map("sale_item_id") @db.Uuid
+  saleItem   SaleItem @relation(fields: [tenantId, saleId, saleItemId], references: [tenantId, saleId, id], onDelete: Restrict, onUpdate: Restrict)
+  quantity   Decimal  @db.Decimal(18, 3)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, dispatchId, saleItemId])
+  @@index([tenantId, saleItemId])
+  @@map("dispatch_items")
 }

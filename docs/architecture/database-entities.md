@@ -22,12 +22,14 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | `PaymentStatus` | `UNPAID`, `PARTIALLY_PAID`, `PAID` |
 | `SupplyType` | `INTRA_STATE`, `INTER_STATE` |
 | `FinancialYearStatus` | `OPEN`, `CLOSED` |
-| `DocumentType` | `PURCHASE`, `PURCHASE_RETURN`, `SALE`, `SALES_RETURN`, `CUSTOMER_RECEIPT`, `SUPPLIER_PAYMENT`, `CUSTOMER_REFUND`, `SUPPLIER_REFUND`, `STOCK_ADJUSTMENT` |
+| `DocumentType` | `PURCHASE`, `PURCHASE_RETURN`, `SALE`, `SALES_RETURN`, `CUSTOMER_RECEIPT`, `SUPPLIER_PAYMENT`, `CUSTOMER_REFUND`, `SUPPLIER_REFUND`, `STOCK_ADJUSTMENT`, `DISPATCH` |
 | `PaymentMethodKind` | `CASH`, `UPI`, `BANK_TRANSFER`, `CHEQUE`, `OTHER` |
 | `SupplierType` | `COMPANY`, `INDIVIDUAL` |
 | `CustomerType` | `INDIVIDUAL`, `BUSINESS`, `HOSPITAL`, `CLINIC`, `DOCTOR` |
 | `StockMovementType` | `OPENING_STOCK`, `PURCHASE`, `SALE`, `PURCHASE_RETURN`, `SALES_RETURN`, `ADJUSTMENT`, `REVERSAL` |
 | `StockAdjustmentType` | `OPENING_STOCK`, `ADJUSTMENT` |
+| `ReturnDisposition` | `SELLABLE`, `DAMAGED`, `EXPIRED` |
+| `DispatchStatus` | `ACTIVE`, `CANCELLED` |
 | `StockAdjustmentReason` | `COUNT_DIFFERENCE`, `DAMAGED`, `EXPIRED`, `LOST`, `OTHER` |
 | `PaymentType` | `CUSTOMER_RECEIPT`, `SUPPLIER_PAYMENT`, `CUSTOMER_REFUND`, `SUPPLIER_REFUND` |
 | `BalanceSide` | `DEBIT`, `CREDIT` |
@@ -51,6 +53,7 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | `address` | text | Yes | |
 | `timezone` | varchar(64) | No | IANA name. Decides which calendar date a business date falls on |
 | `currency` | char(3) | No | ISO 4217 code |
+| `sales_prices_include_tax` | boolean | No | Default `true`. Whether selling prices include GST. Each sale keeps the value it was created with |
 | `status` | RecordStatus | No | Default `ACTIVE` |
 
 - **Unique:** `code`
@@ -189,7 +192,7 @@ These tables have no RLS policy, because they are read before the tenant is know
 
 - **Unique:** `name`; `start_date`
 - **Actors:** `created_by_id`?, `updated_by_id`?
-- **Referenced by:** `document_sequences`, `payments`, `purchase_returns`, `purchases`, `sales`, `sales_returns`, `stock_adjustments`
+- **Referenced by:** `dispatches`, `document_sequences`, `payments`, `purchase_returns`, `purchases`, `sales`, `sales_returns`, `stock_adjustments`
 
 ### DocumentSequence
 
@@ -624,13 +627,14 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `subtotal` | numeric(18,2) | No | Default `0`. Sum of line gross amounts before any discount |
 | `invoice_discount_amount` | numeric(18,2) | No | Default `0`. The invoice-level part of `discount_amount` |
 | `discount_amount` | numeric(18,2) | No | Default `0`. All discounts: line discounts plus the invoice discount |
+| `effective_discount_percent` | numeric(7,4) | No | Default `0`. How far the whole invoice is [below the list prices](../modules/sales-dispatch-management.md#exceptional-discounts) |
 | `taxable_amount` | numeric(18,2) | No | Default `0` |
 | `cgst_amount` | numeric(18,2) | No | Default `0` |
 | `sgst_amount` | numeric(18,2) | No | Default `0` |
 | `igst_amount` | numeric(18,2) | No | Default `0` |
 | `total_tax` | numeric(18,2) | No | Default `0` |
 | `round_off` | numeric(18,2) | No | Default `0` |
-| `grand_total` | numeric(18,2) | No | Default `0` |
+| `grand_total` | numeric(18,2) | No | Default `0`. In whole rupees |
 | `paid_amount` | numeric(18,2) | No | Default `0`. Settled by payments and opening balance advances |
 | `credited_amount` | numeric(18,2) | No | Default `0`. Settled by return credits |
 | `outstanding_amount` | numeric(18,2) | No | Default `0`. `grand_total` - `paid_amount` - `credited_amount` while CONFIRMED, otherwise zero |
@@ -643,8 +647,8 @@ These tables have no RLS policy, because they are read before the tenant is know
 
 - **Unique:** `invoice_number`
 - **Indexes:** `financial_year_id`; `invoice_date`; `customer_id, invoice_date`; `payment_status, invoice_date`
-- **Actors:** `confirmed_by_id`?, `cancelled_by_id`?, `created_by_id`, `updated_by_id`?
-- **Referenced by:** `customer_ledger_entries`, `payment_allocations`, `sale_items`, `sales_returns`
+- **Actors:** `discount_authorized_by_id`?, `confirmed_by_id`?, `cancelled_by_id`?, `created_by_id`, `updated_by_id`?
+- **Referenced by:** `customer_ledger_entries`, `dispatches`, `payment_allocations`, `sale_items`, `sales_returns`
 
 ### SaleItem
 
@@ -675,11 +679,14 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `igst_amount` | numeric(18,2) | No | Default `0` |
 | `line_total` | numeric(18,2) | No | |
 | `unit_cost` | numeric(18,4) | Yes | Stock cost per unit recorded at confirmation, used for gross profit |
+| `list_price` | numeric(18,4) | Yes | Selling price of the product on the price basis of the sale. What discounts are measured against |
 | `returned_quantity` | numeric(18,3) | No | Default `0`. Running total of confirmed returns. A CHECK stops it exceeding quantity |
+| `dispatched_quantity` | numeric(18,3) | No | Default `0`. Running total of active dispatches. A CHECK stops it exceeding `dispatchable_quantity` |
+| `dispatchable_quantity` | numeric(18,3) | No | What can be dispatched in all: `quantity`, less the goods [returned without having been dispatched](../modules/sales-dispatch-management.md#what-can-be-dispatched). Never rises |
 
 - **Unique:** `sale_id, line_number`
 - **Indexes:** `product_id`
-- **Referenced by:** `sales_return_items`, `stock_movements`
+- **Referenced by:** `dispatch_items`, `sales_return_items`, `stock_movements`
 
 ### SalesReturn
 
@@ -723,7 +730,8 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `sale_id` | uuid | No | |
 | `sales_return_id` | uuid | No | FK `sales_returns` with `sale_id` (*cascade*) |
 | `sale_item_id` | uuid | No | FK `sale_items` with `sale_id` |
-| `is_sellable` | boolean | No | Only sellable goods go back into stock |
+| `disposition` | ReturnDisposition | No | Condition of the goods |
+| `is_sellable` | boolean | No | Only sellable goods go back into stock. True exactly for `SELLABLE` |
 | `quantity` | numeric(18,3) | No | |
 | `taxable_amount` | numeric(18,2) | No | |
 | `cgst_amount` | numeric(18,2) | No | Default `0` |
@@ -731,9 +739,43 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `igst_amount` | numeric(18,2) | No | Default `0` |
 | `line_total` | numeric(18,2) | No | |
 
-- **Unique:** `sales_return_id, sale_item_id, is_sellable`
+- **Unique:** `sales_return_id, sale_item_id, disposition`
 - **Indexes:** `sale_item_id`
 - **Referenced by:** `stock_movements`
+
+### Dispatch
+
+`dispatches`. Goods of one confirmed sale leaving the shop. Moves no stock. Never edited, only cancelled.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `dispatch_number` | varchar(50) | No | |
+| `financial_year_id` | uuid | No | FK `financial_years` |
+| `sale_id` | uuid | No | FK `sales` |
+| `dispatch_date` | date | No | |
+| `remarks` | text | Yes | |
+| `status` | DispatchStatus | No | Default `ACTIVE` |
+| `cancelled_at` | timestamptz(3) | Yes | |
+| `cancellation_reason` | text | Yes | |
+
+- **Unique:** `dispatch_number`
+- **Indexes:** `financial_year_id`; `dispatch_date`
+- **Actors:** `cancelled_by_id`?, `created_by_id`
+- **Referenced by:** `dispatch_items`
+
+### DispatchItem
+
+`dispatch_items`. A quantity of one sale line in a dispatch. Written once with its dispatch.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `sale_id` | uuid | No | |
+| `dispatch_id` | uuid | No | FK `dispatches` with `sale_id` |
+| `sale_item_id` | uuid | No | FK `sale_items` with `sale_id` |
+| `quantity` | numeric(18,3) | No | |
+
+- **Unique:** `dispatch_id, sale_item_id`
+- **Indexes:** `sale_item_id`
 
 ## Payments
 
@@ -932,6 +974,10 @@ erDiagram
     Sale ||--o{ SalesReturn : "sale_id"
     SalesReturn ||--o{ SalesReturnItem : "sales_return_id"
     SaleItem ||--o{ SalesReturnItem : "sale_item_id"
+    FinancialYear ||--o{ Dispatch : "financial_year_id"
+    Sale ||--o{ Dispatch : "sale_id"
+    Dispatch ||--o{ DispatchItem : "dispatch_id"
+    SaleItem ||--o{ DispatchItem : "sale_item_id"
 ```
 
 ### Inventory

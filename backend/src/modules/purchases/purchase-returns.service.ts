@@ -18,7 +18,7 @@ import type {
   UpdatePurchaseReturnDto,
 } from "./dto/purchase-return.dto.ts";
 import { totalsOf } from "./purchase-calculation.ts";
-import { calculateReturn } from "./return-calculation.ts";
+import { calculateReturn } from "../../common/document-calculation.ts";
 
 /** Every amount, because each of them reveals the cost of the goods. */
 const returnAmounts = (visible: boolean) => ({

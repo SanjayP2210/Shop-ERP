@@ -12,6 +12,7 @@ import {
   IsSearchText,
   IsSignedDecimalString,
   IsText,
+  IsTimestamp,
 } from "./validation.decorators.ts";
 
 class Line {
@@ -46,6 +47,11 @@ class Change {
 
 class CalendarDate {
   @IsBusinessDate()
+  value!: string;
+}
+
+class Version {
+  @IsTimestamp()
   value!: string;
 }
 
@@ -185,6 +191,27 @@ describe("IsBusinessDate", () => {
     ...["2026-1-1", "25-12-2026", "2026-12-25T00:00:00Z", " 2026-12-25", "2026-12-25\n", "", 20261225, null],
   ])("rejects %j", async (value) => {
     await rejects(CalendarDate, { value });
+  });
+});
+
+describe("IsTimestamp", () => {
+  it("accepts a time as JSON has it", async () => {
+    const value = JSON.parse(JSON.stringify(new Date())) as string;
+    expect((await parse(Version, { value })).value).toBe(value);
+  });
+
+  it.each([
+    ...["2026-12-25", "2026-12-25T10:00:00Z", "2026-12-25T10:00:00.1234Z", "2026-12-25T10:00:00.123+05:30"],
+    ...[
+      "2026-02-30T10:00:00.000Z",
+      "2026-12-25T10:00:00.000Z\n",
+      "",
+      1798192800000,
+      null,
+      ["2026-12-25T10:00:00.000Z"],
+    ],
+  ])("rejects %j", async (value) => {
+    await rejects(Version, { value });
   });
 });
 

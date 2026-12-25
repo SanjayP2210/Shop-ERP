@@ -75,7 +75,7 @@ A web application in which a confirmed business document (purchase, sale, return
 
 One business, one stock location, INR, used by the owner and staff in a web browser, covering the areas above. Delivery order follows the [roadmap](../PROJECT_STATUS.md#roadmap).
 
-Cash and bank accounts and expenses appear in the [backend module map](../architecture/backend-architecture.md#module-boundaries), and dispatch appears in the roadmap, but the Task 0.3 brief specifies none of them. Their first-release scope is Pending ([OQ-01](open-questions.md#oq-01-expenses-cash-and-bank-accounts), [OQ-02](open-questions.md#oq-02-dispatch)).
+Cash and bank accounts and expenses appear in the [backend module map](../architecture/backend-architecture.md#module-boundaries), but the Task 0.3 brief does not specify them. Their first-release scope is Pending ([OQ-01](open-questions.md#oq-01-expenses-cash-and-bank-accounts)). Dispatch was decided in Task 8 ([OQ-02](open-questions.md#oq-02-dispatch)).
 
 ### Future SaaS vision
 
@@ -122,12 +122,13 @@ These are the defaults of a new business. The permission code of each capability
 | Edit product prices and tax rate | Yes | Yes | No |
 | **Deactivate** master data | Yes | Yes | No |
 | **Sales:** create, edit drafts, confirm | Yes | Yes | Yes |
+| Record and view dispatches | Yes | Yes | Yes |
 | Delete draft sales | Yes | Yes | No |
 | Authorize an exceptional discount on a sale ([OQ-29](open-questions.md#oq-29-exceptional-discounts)) | Yes | Yes | No |
 | **Purchases and returns:** create, edit, delete drafts, confirm | Yes | Yes | No |
 | **Correct:** cancel or reverse confirmed records | Yes | Yes | No |
 | Post stock adjustments and opening values | Yes | Yes | No |
-| Confirm a purchase, return or adjustment dated more than 7 days back ([OQ-09](open-questions.md#oq-09-financial-year-and-backdating)) | Yes | No | No |
+| Confirm a sale, purchase, return or adjustment, or record a dispatch, dated more than 7 days back ([OQ-09](open-questions.md#oq-09-financial-year-and-backdating)) | Yes | No | No |
 | **Payments:** record customer receipts | Yes | Yes | Yes |
 | Record supplier payments and refunds, reverse or reallocate payments | Yes | Yes | No |
 | **Reports:** sales, stock quantities, customer outstanding | Yes | Yes | Yes |

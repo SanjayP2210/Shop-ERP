@@ -22,7 +22,7 @@ const PROFILE = {
   updatedAt: true,
 } satisfies Prisma.BusinessSelect;
 
-const SETTINGS = { timezone: true, currency: true } satisfies Prisma.BusinessSelect;
+const SETTINGS = { timezone: true, currency: true, salesPricesIncludeTax: true } satisfies Prisma.BusinessSelect;
 
 export type BusinessProfile = Prisma.BusinessGetPayload<{ select: typeof PROFILE }>;
 export type BusinessSettings = Prisma.BusinessGetPayload<{ select: typeof SETTINGS }>;
@@ -32,6 +32,12 @@ export interface DocumentSettings {
   /** Decides, with the state of the other party, between CGST with SGST and IGST. */
   stateCode: string | null;
   timezone: string;
+  /** The seller, as an invoice names it. */
+  name: string;
+  gstin: string | null;
+  address: string | null;
+  /** For new sales. Each keeps the value it was created with. */
+  salesPricesIncludeTax: boolean;
 }
 
 type Changes = Partial<Omit<BusinessProfile, "id" | "createdAt" | "updatedAt"> & BusinessSettings>;
@@ -63,7 +69,9 @@ export class TenantsService {
    */
   async documentSettings(tx: TenantClient, { lock }: { lock: boolean }): Promise<DocumentSettings> {
     const [settings] = await tx.$queryRaw<DocumentSettings[]>`
-      SELECT state_code AS "stateCode", timezone FROM businesses
+      SELECT state_code AS "stateCode", timezone, name, gstin, address,
+        sales_prices_include_tax AS "salesPricesIncludeTax"
+      FROM businesses
       WHERE id = ${requireTenant().id}::uuid ${lock ? Prisma.sql`FOR SHARE` : Prisma.empty}`;
     if (!settings) throw new Error("The selected business does not exist");
     return settings;

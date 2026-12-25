@@ -11,34 +11,35 @@ When an item is decided, record it here with the date and approver, update the a
 | ID | Question | Needed by |
 | --- | --- | --- |
 | OQ-01 | Expenses, cash and bank accounts | Phase 3 |
-| OQ-02 | Dispatch | Phase 4 |
+| OQ-02 | Dispatch | Decided |
 | OQ-03 | Staff permissions | Decided |
 | OQ-04 | Transaction approval | Decided |
 | OQ-05 | GST registration and tax treatment | Decided, to check with the accountant |
-| OQ-06 | GST-inclusive or exclusive pricing | Decided for purchases |
-| OQ-07 | Rounding | Decided for purchases |
+| OQ-06 | GST-inclusive or exclusive pricing | Decided |
+| OQ-07 | Rounding | Decided |
 | OQ-08 | Document numbering | Decided |
 | OQ-09 | Financial year and backdating | Decided |
 | OQ-10 | Units of measurement | Decided |
-| OQ-11 | Batch and expiry tracking | Decided for stock |
+| OQ-11 | Batch and expiry tracking | Decided |
 | OQ-12 | Negative stock | Decided |
 | OQ-13 | Inventory valuation | Decided |
-| OQ-14 | Damaged, expired and non-sellable goods | Phase 3 |
-| OQ-15 | Editing after confirmation | Decided for purchases and stock |
-| OQ-16 | Cancellation rules | Phase 3 |
-| OQ-17 | Return conditions | Decided for purchases |
-| OQ-18 | Refunds and credit notes | Phase 3 |
+| OQ-14 | Damaged, expired and non-sellable goods | Decided for sales returns |
+| OQ-15 | Editing after confirmation | Decided |
+| OQ-16 | Cancellation rules | Decided for sales |
+| OQ-17 | Return conditions | Decided |
+| OQ-18 | Refunds and credit notes | Credit notes decided, refunds Phase 5 |
 | OQ-19 | Credit terms and limits | Phase 4 |
 | OQ-20 | Payment allocation and advances | Phase 3 |
 | OQ-21 | Cheque handling | Phase 3 |
-| OQ-22 | Walk-in customers | Phase 4 |
+| OQ-22 | Walk-in customers | Decided |
 | OQ-23 | One party as both supplier and customer | Phase 2 |
 | OQ-24 | Orders, quotations and challans | Phase 3 |
 | OQ-25 | Printing, hardware, language and offline use | Phase 1 |
 | OQ-26 | Existing data and opening balances | Phase 2 |
 | OQ-27 | Regulatory requirements | Phase 2 |
 | OQ-28 | Service targets | Phase 7 |
-| OQ-29 | Exceptional discounts | Phase 4 |
+| OQ-29 | Exceptional discounts | Decided |
+| OQ-30 | Dispatch of returned goods | Decided |
 
 ## Business questions
 
@@ -49,6 +50,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-02 Dispatch
 
+- **Decided for sales:** stock leaves at confirmation, and dispatch is a [separate document](../modules/sales-dispatch-management.md#dispatches) (AD-45). Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** it decides when stock leaves and whether a delivery record exists. The roadmap names dispatch, but no process is defined.
 - **Recommended default:** stock leaves at invoice confirmation; no separate dispatch record until the process is described.
 
@@ -75,6 +77,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-06 GST-inclusive or exclusive pricing
 
+- **Decided for sales:** selling prices include GST by default, per business setting (AD-39). Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** the same price gives different totals, and MRP already includes tax.
 - **Recommended default:** tax-exclusive entry for purchases; a business setting for sales, initially inclusive for retail-style selling, with the choice shown on each invoice.
 - **Decided:** purchase prices are entered without tax. Approved by the project maintainer on 2026-12-25 (Task 7).
@@ -82,6 +85,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-07 Rounding
 
+- **Decided for sales:** invoice totals are rounded to the whole rupee with a visible round-off (AD-40). Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** differences of paise cause mismatches with supplier invoices and tax returns.
 - **Recommended default:** half-up per line to 2 decimals; sales totals rounded to the whole rupee with a visible round-off line; purchases allow a small round-off to match the supplier's invoice.
 - **Decided:** half-up per line to 2 decimals, and a small round-off on purchases, [at most 1.00](../architecture/purchase-management.md#to-confirm). Approved by the project maintainer on 2026-12-25 (Task 7).
@@ -107,6 +111,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-11 Batch and expiry tracking
 
+- **Decided for sales:** the user picks the batch; there is no selling order (AD-44). Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** sterile and consumable items expire, and recalls need traceability. Adding batches later means rebuilding stock history.
 - **Recommended default:** include from the start, switched on per product; suggest earliest expiry first and let the user change it; block expired stock.
 - **Decided:** batches and expiry dates, switched on per product. Approved by the project maintainer on 2026-12-25 (Task 7).
@@ -127,28 +132,33 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-14 Damaged, expired and non-sellable goods
 
+- **Decided for sales:** damaged and expired returns are recorded and not restocked (AD-47). Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** determines whether unusable stock is tracked until disposal and how the loss is reported.
 - **Recommended default:** write off by stock adjustment with a reason. Non-sellable sales returns do not enter stock. No quarantine stock area.
 
 ### OQ-15 Editing after confirmation
 
+- **Decided for sales:** confirmed invoices, returns and dispatches are not edited (AD-45, AD-46). Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** edits break the audit trail and tax records, especially after payment.
 - **Recommended default:** no edits to amounts, quantities, party or date, paid or not; cancel and re-issue, or use a return. Non-financial notes may be edited with audit.
 - **Decided:** confirmed purchases, returns and adjustments cannot be edited, not even their notes. Approved by the project maintainer on 2026-12-25 (Task 7).
 
 ### OQ-16 Cancellation rules
 
+- **Decided for sales:** as in AD-46. The filing of GST returns is not tracked. Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** late cancellation can contradict filed GST returns.
 - **Recommended default:** owner only, reason required, within the open financial year and before the period's GST return is filed; afterwards use a return and credit note.
 
 ### OQ-17 Return conditions
 
+- **Decided for sales:** the original invoice is required, with no time limit (AD-47). Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** returns without an original invoice cannot be validated, and time limits are a business policy.
 - **Recommended default:** original document required; no system time limit; owner confirms.
 - **Decided:** a purchase return needs the original bill and has no time limit. Whoever has `purchase-returns:confirm` confirms it. Approved by the project maintainer on 2026-12-25 (Task 7).
 
 ### OQ-18 Refunds and credit notes
 
+- **Decided for sales:** every sales return is a credit note; no cash refund yet (AD-48). Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** decides whether money goes back or stays as credit, and what documents are issued.
 - **Recommended default:** every sales return issues a credit note; credit is applied to the original invoice first; any excess is kept as credit unless the customer asks for a refund.
 
@@ -169,6 +179,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-22 Walk-in customers
 
+- **Decided for sales:** every sale needs a customer record; an ordinary one named Walk-in may be used. Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** counter sales should not require registering each buyer.
 - **Recommended default:** one walk-in customer record, full payment only, with optional name and phone on the invoice.
 
@@ -204,10 +215,17 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-29 Exceptional discounts
 
+- **Decided for sales:** above 5 percent of the whole invoice against list prices, and an owner or admin confirms the sale (AD-41). Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** staff confirm sales on their own, so the limit on discounts is the main control on what they give away.
 - **Decided:** an exceptional discount needs an owner or admin, through the permission `sales:authorize-discount`. Approved by the project maintainer on 2026-12-24 (Task 3).
-- **Still open:** from which discount on it is exceptional; whether a unit price below the product's selling price counts as a discount; and whether the owner or admin approves staff's draft or confirms the sale themselves.
+- The threshold is 5 percent, a unit price below the selling price counts, and the owner or admin confirms the sale themselves (AD-41), in the version that they have reviewed (AD-54).
 - **Recommended default:** one percentage limit per business in its settings, measured on the whole invoice against the selling prices, so that a lowered unit price counts. Above it, only a user with the permission can confirm the sale.
+
+### OQ-30 Dispatch of returned goods
+
+- **Decided:** goods returned before they were dispatched are [no longer dispatchable](../modules/sales-dispatch-management.md#what-can-be-dispatched), and a dispatch is not cancelled once goods of it were returned (AD-52). How returned goods are told apart is AD-53. Approved by the project maintainer on 2026-12-25 (Task 8).
+- **Why it matters:** a sellable return puts goods back into stock. Dispatching them after that would send out goods that stock counts as in the shop.
+- **Recommended default:** when a return is confirmed, record how many of its goods had not been dispatched and take those off what is pending; refuse to cancel a dispatch whose goods have been returned.
 
 ## Architecture gaps
 

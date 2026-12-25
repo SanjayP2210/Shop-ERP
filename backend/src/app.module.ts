@@ -12,6 +12,7 @@ import { CatalogModule } from "./modules/catalog/index.ts";
 import { CustomersModule } from "./modules/customers/index.ts";
 import { InventoryModule } from "./modules/inventory/index.ts";
 import { PurchasesModule } from "./modules/purchases/index.ts";
+import { SalesModule } from "./modules/sales/index.ts";
 import { SuppliersModule } from "./modules/suppliers/index.ts";
 import { TenantsModule } from "./modules/tenants/index.ts";
 
@@ -28,6 +29,7 @@ import { TenantsModule } from "./modules/tenants/index.ts";
     CustomersModule,
     InventoryModule,
     PurchasesModule,
+    SalesModule,
   ],
   providers: [
     // In this order: who the user is, then what they may do.

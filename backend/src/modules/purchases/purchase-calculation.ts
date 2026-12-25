@@ -1,4 +1,5 @@
 import { type Decimal, ZERO, exact, fits, sum, toMoney } from "../../common/decimal.ts";
+import { apportion, lineTotal } from "../../common/document-calculation.ts";
 import { invalid } from "../../common/errors.ts";
 import type { SupplyType } from "../../generated/prisma/enums.ts";
 
@@ -101,40 +102,11 @@ export function totalsOf(lines: readonly Taxes[], roundOff: Decimal): Totals {
   return { ...taxes, totalTax, roundOff, grandTotal };
 }
 
-export const lineTotal = ({ taxableAmount, cgstAmount, sgstAmount, igstAmount }: Taxes): Decimal =>
-  sum([taxableAmount, cgstAmount, sgstAmount, igstAmount]);
-
 function taxOn(taxable: Decimal, gstRate: Decimal, supplyType: SupplyType): Omit<Taxes, "taxableAmount"> {
   const tax = (rate: Decimal) => toMoney(exact(taxable).times(rate).dividedBy(100));
   if (supplyType === "INTER_STATE") return { cgstAmount: ZERO, sgstAmount: ZERO, igstAmount: tax(gstRate) };
   const half = tax(exact(gstRate).dividedBy(2));
   return { cgstAmount: half, sgstAmount: half, igstAmount: ZERO };
-}
-
-/**
- * Divides a discount over lines in proportion to their amounts (BR-13), in whole paise. What rounding down
- * leaves over goes to the lines that lost most by it, so that the parts add up exactly. No part exceeds its
- * line, because the discount does not exceed their sum.
- */
-export function apportion(discount: Decimal, amounts: readonly Decimal[]): Decimal[] {
-  const total = sum(amounts);
-  if (discount.isZero() || total.isZero()) return amounts.map(() => ZERO);
-  const parts = amounts.map((amount, index) => {
-    const share = exact(discount).times(amount).dividedBy(total);
-    const part = share.toDecimalPlaces(2, 1); // ROUND_DOWN
-    return { index, part, lost: share.minus(part) };
-  });
-  const paise = discount
-    .minus(sum(parts.map(({ part }) => part)))
-    .times(100)
-    .toNumber();
-  const raised = new Set(
-    [...parts]
-      .sort((a, b) => b.lost.comparedTo(a.lost) || a.index - b.index)
-      .slice(0, paise)
-      .map(({ index }) => index),
-  );
-  return parts.map(({ index, part }) => (raised.has(index) ? part.plus("0.01") : part));
 }
 
 const tooHigh = (field: string) => invalid("AMOUNT_TOO_HIGH", field, "The amount is too high to record");

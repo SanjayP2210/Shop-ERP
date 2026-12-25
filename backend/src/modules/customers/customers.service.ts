@@ -57,6 +57,18 @@ export interface SavedCustomer {
   warnings: Warning[];
 }
 
+/** A customer as a sales document names them. */
+export interface DocumentCustomer {
+  id: string;
+  name: string;
+  phone: string | null;
+  gstin: string | null;
+  stateCode: string;
+  billingAddress: string | null;
+  /** The default delivery address, if there is one. */
+  shippingAddress: string | null;
+}
+
 /** Customers of the selected business. They are never deleted, only deactivated. */
 @Injectable()
 export class CustomersService {
@@ -159,6 +171,36 @@ export class CustomersService {
       });
       return customer;
     });
+  }
+
+  /**
+   * An active customer as a document names them, locked until the transaction ends. Undefined for one that
+   * is inactive or not of the business.
+   */
+  async findActive(tx: TenantClient, tenantId: string, id: string): Promise<DocumentCustomer | undefined> {
+    await tx.$queryRaw`SELECT 1 FROM customers WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid FOR SHARE`;
+    const customer = await tx.customer.findFirst({
+      where: { tenantId, id, status: "ACTIVE" },
+      select: {
+        name: true,
+        phone: true,
+        gstin: true,
+        stateCode: true,
+        billingAddress: true,
+        city: true,
+        postalCode: true,
+        shippingAddresses: { where: { isDefault: true, status: "ACTIVE" }, select: { address: true } },
+      },
+    });
+    if (!customer) return undefined;
+    const { billingAddress, city, postalCode, shippingAddresses, ...rest } = customer;
+    const place = [city, postalCode].filter(Boolean).join(" ");
+    return {
+      id,
+      ...rest,
+      billingAddress: [billingAddress, place].filter(Boolean).join("\n") || null,
+      shippingAddress: shippingAddresses[0]?.address ?? null,
+    };
   }
 
   private async find(tx: TenantClient, tenantId: string, id: string): Promise<Customer> {

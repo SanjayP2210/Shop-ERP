@@ -10,6 +10,9 @@ export interface LockedProduct {
   name: string;
   hsnCode: string | null;
   gstRate: Prisma.Decimal;
+  /** As entered, with or without GST. */
+  sellingPrice: Prisma.Decimal;
+  mrp: Prisma.Decimal | null;
   trackBatches: boolean;
   status: RecordStatus;
   unitSymbol: string;
@@ -55,6 +58,8 @@ export class ProductLookupService {
         name: true,
         hsnCode: true,
         gstRate: true,
+        sellingPrice: true,
+        mrp: true,
         trackBatches: true,
         status: true,
         unit: { select: { symbol: true, decimalPlaces: true } },

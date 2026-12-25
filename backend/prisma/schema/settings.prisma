@@ -13,6 +13,7 @@ enum DocumentType {
   CUSTOMER_REFUND
   SUPPLIER_REFUND
   STOCK_ADJUSTMENT
+  DISPATCH
 }
 
 enum PaymentMethodKind {
@@ -46,6 +47,7 @@ model FinancialYear {
   purchaseReturns   PurchaseReturn[]
   sales             Sale[]
   salesReturns      SalesReturn[]
+  dispatches        Dispatch[]
   payments          Payment[]
 
   @@unique([tenantId, id])

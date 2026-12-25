@@ -1,21 +1,23 @@
 /// A tenant: one independent business. Platform-level registry, not tenant-owned.
 model Business {
-  id        String       @id @default(uuid(7)) @db.Uuid
-  code      String       @unique @db.VarChar(30)
-  name      String       @db.VarChar(200)
-  gstin     String?      @db.VarChar(15)
+  id                    String       @id @default(uuid(7)) @db.Uuid
+  code                  String       @unique @db.VarChar(30)
+  name                  String       @db.VarChar(200)
+  gstin                 String?      @db.VarChar(15)
   /// Two-digit GST state code. Compared with the place of supply to choose the supply type.
-  stateCode String?      @map("state_code") @db.Char(2)
-  email     String?      @db.VarChar(254)
-  phone     String?      @db.VarChar(20)
-  address   String?      @db.Text
+  stateCode             String?      @map("state_code") @db.Char(2)
+  email                 String?      @db.VarChar(254)
+  phone                 String?      @db.VarChar(20)
+  address               String?      @db.Text
   /// IANA name. Decides which calendar date a business date falls on.
-  timezone  String       @db.VarChar(64)
+  timezone              String       @db.VarChar(64)
   /// ISO 4217 code.
-  currency  String       @db.Char(3)
-  status    RecordStatus @default(ACTIVE)
-  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  currency              String       @db.Char(3)
+  /// Whether selling prices include GST. Each sale keeps the value it was created with.
+  salesPricesIncludeTax Boolean      @default(true) @map("sales_prices_include_tax")
+  status                RecordStatus @default(ACTIVE)
+  createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   // Relations from other models
   businessMemberships       BusinessMembership[]
@@ -44,6 +46,8 @@ model Business {
   saleItems                 SaleItem[]
   salesReturns              SalesReturn[]
   salesReturnItems          SalesReturnItem[]
+  dispatches                Dispatch[]
+  dispatchItems             DispatchItem[]
   payments                  Payment[]
   paymentAllocations        PaymentAllocation[]
   openingBalances           OpeningBalance[]

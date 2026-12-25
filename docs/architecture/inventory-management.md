@@ -7,7 +7,7 @@ What Task 7 implemented for stock: the ledger, batches and expiry, adjustments, 
 `stock_movements` is the source of truth. `inventory` holds the current balance per product and batch, for speed.
 
 - **One writer.** Only `StockLedgerService` in the `inventory` module writes both tables. A document posts its stock through it, inside its own transaction.
-- **Each movement** has the signed quantity, the balance before and after, the unit cost, the average cost after it, the date, the user and exactly one source: a purchase line, a return line or an adjustment. Columns for sales, sales returns and reversals exist but are not used yet.
+- **Each movement** has the signed quantity, the balance before and after, the unit cost, the average cost after it, the date, the user and exactly one source: a purchase line, a return line or an adjustment. Sales, sales returns and reversals are sources too.
 - **Append-only.** The database role of the application cannot update or delete movements. No endpoint can add one directly.
 - **Never negative.** The service refuses it with `409 INSUFFICIENT_STOCK`, and a `CHECK` is the backstop.
 - **Consistent.** At commit, PostgreSQL verifies that each movement continues from the previous one and that the balance equals the latest. Each source line posts once.
@@ -17,7 +17,7 @@ flowchart LR
     B["Purchase bill"] --> L["StockLedgerService.post"]
     R["Purchase return"] --> L
     A["Stock adjustment"] --> L
-    S["Sales, later"] -.-> L
+    S["Sales and sales returns"] --> L
     L --> M[("stock_movements")] & I[("inventory")] & U[("audit_logs")]
 ```
 
@@ -175,13 +175,7 @@ Never correct a difference by changing a balance. Find the cause, then post an a
 
 ## For the next tasks
 
-**Sales** posts through `StockLedgerService.post` in its own transaction:
-
-- Add `SALE` and `SALES_RETURN` to `StockSource`. The columns exist.
-- Lock the products with `ProductLookupService.lock(..., "stock")` before anything that needs the stock, at its place in the [order of locks](transaction-architecture.md#isolation-and-locking).
-- `post` returns the unit cost of each movement, for `sale_items.unit_cost`.
-- Sales must refuse expired batches itself. The ledger does not, because expired goods must be written off and returned.
-- A sales return comes in at the cost of the original sale, as `unitCost`.
+**Sales** posts through `StockLedgerService` in its own transaction: stock out at confirmation, sellable goods back with a sales return, and `REVERSAL` movements for a cancelled sale. It refuses expired batches itself, as the ledger does not: expired goods must be written off and returned. See [Sales and dispatch](../modules/sales-dispatch-management.md).
 
 ## Known limitations
 

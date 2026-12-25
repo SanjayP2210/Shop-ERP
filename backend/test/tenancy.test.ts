@@ -150,9 +150,10 @@ describe("schema rules", () => {
     for (const table of ["stock_movements", "customer_ledger_entries", "supplier_ledger_entries", "audit_logs"]) {
       assert.equal(granted.get(table), "INSERT,SELECT", table);
     }
-    for (const table of ["payments", "payment_allocations", "opening_balances", "inventory"]) {
+    for (const table of ["payments", "payment_allocations", "opening_balances", "inventory", "dispatches"]) {
       assert.equal(granted.get(table), "INSERT,SELECT,UPDATE", table);
     }
+    assert.equal(granted.get("dispatch_items"), "INSERT,SELECT");
     // These have drafts, which may be changed and deleted. A trigger protects every row that is no draft.
     const { rows: guards } = await db.pool.query(`
       SELECT tgrelid::regclass::text AS "table" FROM pg_trigger
@@ -161,7 +162,8 @@ describe("schema rules", () => {
       ORDER BY 1`);
     const documents = ["purchases", "purchase_returns", "sales", "sales_returns"];
     const lines = ["purchase_items", "purchase_return_items", "sale_items", "sales_return_items"];
-    assert.deepEqual(guards.map((r) => r.table), [...documents, ...lines, "stock_adjustments"].sort());
+    const others = ["dispatches", "stock_adjustments"]; // A dispatch can only be cancelled.
+    assert.deepEqual(guards.map((r) => r.table), [...documents, ...lines, ...others].sort());
   });
 
   it("stores no floating-point columns", async () => {
