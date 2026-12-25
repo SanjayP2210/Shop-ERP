@@ -1,6 +1,6 @@
 # Sales and Dispatch Management
 
-What Task 8 implemented: sales invoices, dispatches and sales returns with their credit notes, in the `sales` module. Backend only. The rules are [AD-39 to AD-48 and AD-52](../ARCHITECTURE_DECISIONS.md#confirmed-technical-decisions). Stock and cost are those of [inventory management](../architecture/inventory-management.md).
+What Task 8 implemented: sales invoices, dispatches and sales returns with their credit notes, in the `sales` module. Backend only. The rules are [AD-39 to AD-54](../ARCHITECTURE_DECISIONS.md#confirmed-technical-decisions). Stock and cost are those of [inventory management](../architecture/inventory-management.md).
 
 ## Module boundaries
 
@@ -26,7 +26,7 @@ All are under `/api/v1`, act on the business of the session and use the [usual e
 | `POST /sales` | `sales:create` | Create a draft |
 | `PATCH /sales/:id` | `sales:update` | Change a draft. `items` replaces all lines |
 | `DELETE /sales/:id` | `sales:delete-draft` | Delete a draft |
-| `POST /sales/:id/confirm` | `sales:confirm` | Issue the invoice. Above 5 percent discount also `sales:authorize-discount` |
+| `POST /sales/:id/confirm` | `sales:confirm` | Issue the invoice, with the [version that was reviewed](#confirming-the-version-that-was-reviewed). Above 5 percent discount also `sales:authorize-discount` |
 | `POST /sales/:id/cancel` | `sales:cancel` | Cancel a confirmed invoice, with `reason` |
 | `GET /dispatches`, `GET /dispatches/:id` | `dispatches:view` | List and read dispatches |
 | `POST /dispatches` | `dispatches:create` | Record a dispatch |
@@ -86,6 +86,25 @@ A draft moves no stock, reserves none and owes nothing. Confirmation checks and 
 
 A confirmed invoice is never edited. It keeps copies of the seller, customer, addresses, product names, codes, units, batch, MRP, prices, tax rates and amounts.
 
+### Confirming the version that was reviewed
+
+Staff can change any draft until it is confirmed. So between the moment an owner opens a draft with a discount of 6 percent and the moment they confirm it, the discount could become 60 percent, and the owner would be recorded as having authorized it. The same goes for the date. An authorization therefore holds only for the exact version that was reviewed (AD-54).
+
+`GET /sales/:id` returns `updatedAt`, which changes with every change of the draft. The confirmation sends it back unchanged:
+
+```json
+{ "updatedAt": "2026-12-25T10:00:00.000Z" }
+```
+
+| The draft has | `updatedAt` |
+| --- | --- |
+| A discount above 5 percent, or a date more than 7 days back | Required. Without it: `400 REVIEWED_VERSION_REQUIRED` |
+| Neither | Optional, but checked if it is sent |
+
+If the draft was changed after that version, the answer is `409 SALE_OUTDATED` and nothing is saved: no number, stock movement, receivable or authorization. Load the draft again, let the user review it, and confirm with the new `updatedAt`. Never send a fresh `updatedAt` without showing the draft: that would approve what nobody has seen.
+
+The version is compared with the row in the database, after confirmation has locked it. A change that comes at the same moment either is saved first, and the confirmation is refused, or waits, and is refused because the invoice is confirmed.
+
 ### Numbers and dates
 
 `INV/26-27/00001`, `DSP/26-27/00001` and `CRN/26-27/00001`: one series per type and financial year, taken from a locked counter, unique in a business and never reused. Drafts have none. No document may be dated in the future or in a closed year, and only the owner confirms or records one dated more than 7 days back.
@@ -125,7 +144,7 @@ The list price is the selling price of the product on the price basis of the inv
 
 Goods without a list price (selling price 0) cannot be measured. Their lines are left out of both values, and the whole invoice discount counts against the other lines.
 
-**Above 5 percent**, only a user with `sales:authorize-discount` can confirm; `discountAuthorizedById` and the audit action `sale.authorize-discount` record who. The database refuses such a confirmed sale without it. Nobody authorizes a discount that the draft did not show: if list prices rose since it was saved, so that the discount is now exceptional and larger, confirmation is refused with `SALE_OUTDATED` until the draft is saved again.
+**Above 5 percent**, only a user with `sales:authorize-discount` can confirm; `discountAuthorizedById` and the audit action `sale.authorize-discount` record who. The database refuses such a confirmed sale without it. Nobody authorizes a discount that the draft did not show: if list prices rose since it was saved, so that the discount is now exceptional and larger, confirmation is refused with `SALE_OUTDATED` until the draft is saved again. Nor one that was raised after they [reviewed the draft](#confirming-the-version-that-was-reviewed).
 
 ### Batches
 
@@ -208,13 +227,14 @@ For that module:
 ## Concurrency and integrity
 
 - Confirmation locks the business, the draft, the financial year, the products (`FOR NO KEY UPDATE`), their stock and last the number series. Deadlocked transactions run again.
+- A draft that is being changed or confirmed is locked. Confirmation compares the reviewed version only then.
 - Cancellation, dispatches and returns of one invoice wait for each other on the lock of the sale, and read its quantities only then. So a dispatch cannot be cancelled while a return of its goods is being confirmed, and two dispatches cannot take the same goods.
 - The database is the last protection: non-negative stock, one movement per sale line and per reversal, one ledger entry per document, returned quantities within what was sold, immutable confirmed documents and dispatches, and Row-Level Security on every table.
 - For dispatches it checks that the dispatched quantity of a line is that of its active dispatches and within what is dispatchable, that this never rises and accounts for every return, and that no dispatch is cancelled if goods of its lines were returned after it. It compares totals. Which returned goods had been dispatched is worked out by the service.
 
 ## Audit
 
-`sale.create`, `update`, `delete-draft`, `confirm`, `authorize-discount`, `cancel`; `dispatch.create`, `cancel`; `sales-return.create`, `update`, `delete-draft`, `confirm`; `credit-note.create` (credit applied and left over); and `stock.post` for every stock change. `sales-return.confirm` and `dispatch.cancel` list what can no longer be dispatched because of them (`noLongerDispatchable`). Records are written in the transaction of the change.
+`sale.create`, `update`, `delete-draft`, `confirm`, `authorize-discount`, `cancel`; `dispatch.create`, `cancel`; `sales-return.create`, `update`, `delete-draft`, `confirm`; `credit-note.create` (credit applied and left over); and `stock.post` for every stock change. `sale.confirm` keeps the `updatedAt` of the draft that was confirmed. `sales-return.confirm` and `dispatch.cancel` list what can no longer be dispatched because of them (`noLongerDispatchable`). Records are written in the transaction of the change.
 
 ## Migration
 
@@ -253,6 +273,7 @@ npm run db:seed          # adds the dispatch permissions to existing roles
 - A line sold above list price can offset a discount on another, as the discount is measured over the invoice.
 - On an invoice with goods that have no list price, any invoice discount counts against the other goods, so an owner or admin may be needed for a small one.
 - The rupee round-off can put the total up to 0.50 above the sum of MRP prices. To confirm with the accountant.
+- Only sales are confirmed by version. If an owner confirms a sales return dated more than 7 days back, its draft may have been changed after they opened it. Only owners and admins can change it.
 - A sales return has no cancellation, though the permission `sales-returns:cancel` exists.
 - No printable invoice or credit note, no frontend.
 

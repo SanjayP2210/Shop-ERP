@@ -218,12 +218,12 @@ When an item is decided, record it here with the date and approver, update the a
 - **Decided for sales:** above 5 percent of the whole invoice against list prices, and an owner or admin confirms the sale (AD-41). Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** staff confirm sales on their own, so the limit on discounts is the main control on what they give away.
 - **Decided:** an exceptional discount needs an owner or admin, through the permission `sales:authorize-discount`. Approved by the project maintainer on 2026-12-24 (Task 3).
-- The threshold is 5 percent, a unit price below the selling price counts, and the owner or admin confirms the sale themselves (AD-41).
+- The threshold is 5 percent, a unit price below the selling price counts, and the owner or admin confirms the sale themselves (AD-41), in the version that they have reviewed (AD-54).
 - **Recommended default:** one percentage limit per business in its settings, measured on the whole invoice against the selling prices, so that a lowered unit price counts. Above it, only a user with the permission can confirm the sale.
 
 ### OQ-30 Dispatch of returned goods
 
-- **Decided:** goods returned before they were dispatched are [no longer dispatchable](../modules/sales-dispatch-management.md#what-can-be-dispatched), and a dispatch is not cancelled once goods of it were returned (AD-52). Approved by the project maintainer on 2026-12-25 (Task 8). How returned goods are told apart (AD-53) awaits the maintainer's review.
+- **Decided:** goods returned before they were dispatched are [no longer dispatchable](../modules/sales-dispatch-management.md#what-can-be-dispatched), and a dispatch is not cancelled once goods of it were returned (AD-52). How returned goods are told apart is AD-53. Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** a sellable return puts goods back into stock. Dispatching them after that would send out goods that stock counts as in the shop.
 - **Recommended default:** when a return is confirmed, record how many of its goods had not been dispatched and take those off what is pending; refuse to cancel a dispatch whose goods have been returned.
 

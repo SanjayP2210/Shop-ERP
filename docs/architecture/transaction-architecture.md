@@ -68,7 +68,7 @@ A concurrent duplicate waits on the unique index until the first transaction fin
 | Operation | Inside one transaction | Guards |
 | --- | --- | --- |
 | Purchase confirmation | Status, batches, stock-in movements, balances, supplier ledger | Draft only |
-| Sales confirmation | Status, number, batch allocation, stock-out movements, balances, customer ledger | Draft only; stock available |
+| Sales confirmation | Status, number, batch allocation, stock-out movements, balances, customer ledger | Draft only; stock available; the [reviewed version](../modules/sales-dispatch-management.md#confirming-the-version-that-was-reviewed) for an exceptional discount or an old date |
 | Customer receipt | Receipt, cash or bank transaction, customer ledger, any allocations | Positive amount |
 | Supplier payment | Payment, cash or bank transaction, supplier ledger, any allocations | Positive amount; account balance rule Pending |
 | Payment allocation | Allocation rows, invoice settled amounts | Total allocated ≤ payment amount and ≤ each invoice's outstanding; same party |
