@@ -11,7 +11,7 @@ A module owns its tables. Only the owner writes them; others go through its expo
 | Authentication | `auth` | Credentials, sessions, tokens | Separate: security-sensitive and runs before tenant context |
 | Users and permissions | `access` | Users, memberships, roles, permissions | Separate from `auth`: who you are versus what you may do |
 | Tenant management | `tenants` | Business registry, profile, time zone, currency and lifecycle | Separate: platform-level data. One table, so one owner |
-| Company settings, financial year | `settings` | Payment methods, financial years, document number series | Merged: small, related configuration |
+| Company settings, financial year | `settings` | Payment methods, financial years, document number series, idempotency keys | Merged: small, related configuration |
 | Suppliers | `suppliers` | Supplier master data | Separate. Whether one party can be both supplier and customer is Pending confirmation |
 | Customers | `customers` | Customer master data | Separate, as above. Rules that both share are in `parties`, which owns no table |
 | Products, categories, brands | `catalog` | Products, categories, brands, units | Merged: categories and brands have no independent behaviour |
@@ -29,7 +29,7 @@ Dispatch appears in the roadmap but not in this list. It is not designed until i
 
 ## Dependencies
 
-Arrows mean "calls the exported service of". The graph must stay acyclic. Every business module also uses `audit`, `settings` and the database layer; those arrows are omitted.
+Arrows mean "calls the exported service of". The graph must stay acyclic. Every business module also uses `audit`, `settings` and the database layer, and reads the state and time zone of the business through `tenants`; those arrows are omitted.
 
 ```mermaid
 flowchart TD
@@ -56,7 +56,8 @@ flowchart TD
 - `accounting` and `inventory` receive the source document type and ID; they never call back into the source module.
 - `reporting` may read other modules' tables, through read-only queries or views.
 - `catalog` may read whether `stock_movements` exist, to [protect the unit and batch tracking](product-management.md#rules). It cannot ask `inventory`, which depends on it (AD-29).
-- These two are the only exceptions to table ownership. Neither writes.
+- `inventory` reads products, units and the numbers of the documents behind movements, for its lists (AD-37).
+- These are the only exceptions to table ownership. None of them writes.
 
 ## Layers
 

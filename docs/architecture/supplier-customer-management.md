@@ -117,7 +117,7 @@ Creation records all values. Later records hold only what changed, and the whole
 
 ## For the next tasks
 
-- **Purchases and sales** must refuse an inactive party on a new document, but allow payments and returns for existing ones. The check belongs in an exported method of `SuppliersService` or `CustomersService` that receives the caller's transaction. It is added with its first use.
+- **Purchases and sales** must refuse an inactive party on a new document, but allow payments and returns for existing ones. The check is an exported method of the service that receives the caller's transaction. `SuppliersService.findActive` exists for purchases; `CustomersService` gets one with sales.
 - Documents copy name, address, GSTIN and state when confirmed, so later changes here do not alter them.
 - Opening balances and ledgers have their own tables. Nothing here stores an amount.
 

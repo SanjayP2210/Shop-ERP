@@ -1,6 +1,6 @@
 # Transaction Architecture
 
-How financial and stock data stays correct. Nothing here is implemented.
+How financial and stock data stays correct. [Purchases](purchase-management.md) and [stock](inventory-management.md) implement these rules. Sales and payments do not exist yet.
 
 The **safety rules** are Accepted where they come from [CLAUDE.md](../../CLAUDE.md): transactions for critical operations, no deletion of confirmed transactions, movement history, no overselling. The **mechanisms** are Proposed. The **business workflows** below are illustrations and are Pending confirmation.
 
@@ -18,21 +18,22 @@ The **safety rules** are Accepted where they come from [CLAUDE.md](../../CLAUDE.
 - Read values used in a decision **after** locking the row.
 - Acquire locks in one fixed order to avoid deadlocks:
   1. Idempotency record
-  2. Source documents (by ID)
-  3. Financial year (shared lock, so it cannot close mid-posting)
-  4. Products, then their units (shared locks, each sorted by ID), so that [what a movement relies on](product-management.md#for-the-inventory-module) cannot change
-  5. Stock balance rows, sorted by product then batch
-  6. Money rows: invoices being settled, accounts with a stored balance (sorted by ID)
-  7. Document number counter, last, to keep it locked briefly
+  2. Business (shared), because its state and time zone decide the result
+  3. Documents: a return before the purchase it returns
+  4. Financial year (shared, so it cannot close mid-posting)
+  5. Supplier (shared)
+  6. Products, then their units, each sorted by ID, so that [what a movement relies on](product-management.md#for-the-inventory-module) cannot change. A posting takes `FOR NO KEY UPDATE` on products, so that movements of a product exclude each other without blocking foreign key checks. A draft of a purchase or return takes `FOR SHARE`, and one of a stock adjustment the same lock as a posting
+  7. Stock balance rows, sorted by product then batch
+  8. Money rows: invoices being settled, accounts with a stored balance (sorted by ID)
+  9. Document number counter, last, to keep it locked briefly
 - A missing balance row is created with `INSERT ... ON CONFLICT DO NOTHING` before locking.
-- On deadlock or serialization failure (Prisma `P2034`, or the equivalent raw query error), retry the whole transaction a few times, then return `409`.
-- Set lock and transaction timeouts.
+- A posting transaction may take 20 seconds and wait 8 seconds for a lock. A deadlock is retried, at most 3 attempts in all. Then, or after a lock timeout, the answer is `409 CONCURRENT_CHANGE`.
 
 ## Duplicate submission and idempotency
 
 Two independent protections:
 
-- **Idempotency key.** The client sends `Idempotency-Key` per user intent. The server stores it, unique per tenant, with the operation, a request hash and the result, in the same transaction as the work.
+- **Idempotency key.** The client sends `Idempotency-Key` per user intent. The server stores it, unique per tenant, with the operation, a hash of the request and the user, and the ID of the affected record, in the same transaction as the work. A repeated request reads the record again, so it shows only what the user may see now.
 - **State guard.** Status changes are conditional (`... WHERE id = ? AND status = 'DRAFT'`); zero rows updated means someone else already acted.
 
 ```mermaid

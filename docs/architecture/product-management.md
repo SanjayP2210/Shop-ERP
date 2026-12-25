@@ -245,7 +245,7 @@ Reads and writes of these tables wait while the indexes are replaced. With 30,00
 
 ## For the inventory module
 
-- Before it posts a movement, it must lock the product and then its unit `FOR SHARE`, at their place in the [fixed order of locks](transaction-architecture.md#isolation-and-locking). Only after that may it read the unit's decimals and `trackBatches`.
+- Before it posts a movement, it locks the product `FOR NO KEY UPDATE` and then its unit `FOR SHARE`, at their place in the [fixed order of locks](transaction-architecture.md#isolation-and-locking). Only after that does it read the unit's decimals and `trackBatches` ([how](inventory-management.md#simultaneous-changes)).
 - The foreign key of the movement already conflicts with a change of the product. It does not cover the unit.
 - `catalog` reads `stock_movements` only to learn whether any exist.
 
@@ -253,12 +253,11 @@ Reads and writes of these tables wait while the indexes are replaced. With 30,00
 
 | What | Needs |
 | --- | --- |
-| Stock on a product, and filtering by stock level | The `inventory` module |
+| Stock on a product and filtering by stock level in the product list. [Stock status](inventory-management.md#stock-status) offers both | A screen that needs them |
 | Requiring an HSN code of GST-registered businesses | [OQ-05](../requirements/open-questions.md#oq-05-gst-registration-and-tax-treatment) |
 | Whether selling prices include GST, and comparing the tax-inclusive price with MRP ([BR-14](../requirements/business-rules.md#pricing-discounts-and-gst)) | [OQ-06](../requirements/open-questions.md#oq-06-gst-inclusive-or-exclusive-pricing) |
-| Choosing products in transactions, and refusing inactive ones there | The `purchases` and `sales` modules. They must refuse an inactive product |
-| Batches and expiry dates | [OQ-11](../requirements/open-questions.md#oq-11-batch-and-expiry-tracking) |
-| Updating the purchase price after a purchase | The `purchases` module |
+| Refusing inactive products on sales | The `sales` module. Purchases already do |
+| Updating the purchase price after a purchase | A decision on whether a bill should change it |
 | Reading the audit log through the API | An endpoint that protects the [purchase price](#purchase-price) |
 | Importing products | An import feature |
 

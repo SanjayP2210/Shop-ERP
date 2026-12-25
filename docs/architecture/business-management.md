@@ -137,7 +137,7 @@ The application's database role can only add and read records, and only those of
 | --- | --- |
 | Inviting people without an account, and creating users | A way to deliver a first password or invitation (email or SMS) |
 | Creating businesses, reactivating them through the API, `SUSPENDED` status | Platform administration, which is not designed |
-| Financial years, document numbering, payment methods | The `settings` module, [OQ-08](../requirements/open-questions.md#oq-08-document-numbering) and [OQ-09](../requirements/open-questions.md#oq-09-financial-year-and-backdating) |
+| Endpoints for financial years, document numbering and payment methods | An addition to the `settings` module. It [creates the current year and numbers documents](purchase-management.md#dates-and-financial-years) already |
 | Changing the currency | A rule for existing amounts. It is read-only |
 | Ownership-level settings | [Which settings these are](../requirements/open-questions.md#oq-03-staff-permissions) |
 | Legal name, contact person, city, country and postal code | Approved requirements. The schema has one address field and the state code |

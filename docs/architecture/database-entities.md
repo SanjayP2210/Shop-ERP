@@ -393,7 +393,7 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `expiry_date` | date | Yes | |
 | `mrp` | numeric(18,4) | Yes | Set when this batch is printed with its own MRP |
 
-- **Unique:** `product_id, batch_number`
+- **Unique:** `product_id, lower(btrim(batch_number))`, only in the migration
 - **Indexes:** `expiry_date`
 - **Actors:** `created_by_id`?, `updated_by_id`?
 - **Referenced by:** `inventory`, `purchase_items`, `sale_items`, `stock_adjustments`, `stock_movements`
@@ -424,6 +424,7 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `previous_quantity` | numeric(18,3) | No | |
 | `new_quantity` | numeric(18,3) | No | |
 | `unit_cost` | numeric(18,4) | No | |
+| `average_cost` | numeric(18,4) | No | Moving weighted average of the product, over all batches, after this movement |
 | `movement_date` | date | No | |
 | `reason` | text | Yes | |
 | `purchase_item_id` | uuid | Yes | FK `purchase_items` |
@@ -440,24 +441,27 @@ These tables have no RLS policy, because they are read before the tenant is know
 
 ### StockAdjustment
 
-`stock_adjustments`. Opening stock or a manual correction. Append-only: fix a wrong one with another.
+`stock_adjustments`. Opening stock or a manual correction. Only a draft can be changed or deleted; fix a confirmed one with another.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
-| `adjustment_number` | varchar(50) | No | |
-| `financial_year_id` | uuid | No | FK `financial_years` |
+| `adjustment_number` | varchar(50) | Yes | Set at confirmation |
+| `financial_year_id` | uuid | Yes | FK `financial_years`. Set at confirmation |
 | `adjustment_type` | StockAdjustmentType | No | |
 | `adjustment_date` | date | No | |
 | `product_id` | uuid | No | FK `products` |
 | `batch_id` | uuid | Yes | FK `product_batches` with `product_id` |
 | `quantity` | numeric(18,3) | No | Signed change in stock |
-| `unit_cost` | numeric(18,4) | No | |
+| `counted_quantity` | numeric(18,3) | Yes | What was counted, if the change was worked out from it |
+| `unit_cost` | numeric(18,4) | Yes | Required once confirmed |
 | `reason` | StockAdjustmentReason | Yes | |
 | `notes` | text | Yes | |
+| `status` | DocumentStatus | No | Default `DRAFT`. Never `CANCELLED` |
+| `confirmed_at` | timestamptz(3) | Yes | |
 
-- **Unique:** `adjustment_number`; `product_id, batch_id` where `OPENING_STOCK` (nulls equal)
+- **Unique:** `adjustment_number`; `product_id, batch_id` where confirmed `OPENING_STOCK` (nulls equal)
 - **Indexes:** `financial_year_id`; `product_id`; `adjustment_date`
-- **Actors:** `created_by_id`
+- **Actors:** `created_by_id`, `updated_by_id`?, `confirmed_by_id`?
 - **Referenced by:** `stock_movements`
 
 ## Purchases

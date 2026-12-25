@@ -7,7 +7,7 @@
 | 0 | Requirements and Architecture | IN PROGRESS |
 | 1 | Foundation, Authentication and Tenant Management | IN PROGRESS |
 | 2 | Master Data Management | IN PROGRESS |
-| 3 | Purchase and Inventory | NOT STARTED |
+| 3 | Purchase and Inventory | IN PROGRESS |
 | 4 | Sales and Dispatch | NOT STARTED |
 | 5 | Accounting and Finance | NOT STARTED |
 | 6 | Reports and Dashboard | NOT STARTED |
@@ -30,3 +30,4 @@ Task IDs use `<phase>.<sequence>`. Task statuses are `NOT STARTED`, `IN PROGRESS
 | 4 | Business (tenant) foundation and business management | `feature/task-4-business-tenant-foundation` | DONE | 3.2 | [Business profile, settings, deactivation, members and audit trail](architecture/business-management.md). No schema or permission changes. Merged (PR #9). Open: [what is not implemented](architecture/business-management.md#not-implemented). |
 | 5 | Product and master data management | `feature/task-5-product-management` | DONE | 4 | [Categories, brands, units and products](architecture/product-management.md), with a [migration](architecture/product-management.md#migration) for case-insensitive uniqueness. Merged (PR #10). Open: [what is not implemented](architecture/product-management.md#not-implemented). |
 | 6 | Supplier and customer management | `feature/task-6-supplier-customer-management` | DONE | 4, 5 | [Suppliers and customers](architecture/supplier-customer-management.md): API, search, status and audit trail. One additive [migration](architecture/supplier-customer-management.md#migration), no new permissions. Merged (PR #11). Open: [known limitations](architecture/supplier-customer-management.md#known-limitations). |
+| 7 | Purchase and inventory management | `feature/task-7-purchase-inventory-management` | IN REVIEW | 5, 6 | [Purchase bills and returns](architecture/purchase-management.md), and [stock ledger, batches, adjustments, stock status and valuation](architecture/inventory-management.md), with a [migration](architecture/inventory-management.md#migration) and one new permission. Backend only. Awaiting review and merge. Open: [choices to confirm](architecture/purchase-management.md#to-confirm), and no cancellation of confirmed documents. |

@@ -38,8 +38,14 @@ Technical decisions below are confirmed. Business requirements are **not** yet a
 | AD-30 | A supplier or customer entered without a code gets the next free one in its business: `SUP-0001`, `CUS-0001` | The database requires a code, but registration does not ask for one. [Codes](architecture/supplier-customer-management.md#codes). |
 | AD-31 | Activating a supplier or customer needs the permission to deactivate it, unlike products and members, where the permission to edit is enough | Staff, who may edit customers, cannot undo a deactivation by an admin. [Endpoints](architecture/supplier-customer-management.md#endpoints). |
 | AD-32 | Suppliers and customers have no PAN field | Neither the schema nor the requirements have one, and a regular GSTIN contains it. Adding it later is one optional column. |
+| AD-33 | Stock is valued at the moving weighted average cost per product, excluding GST and freight, kept on every movement | No separate cost table can drift, and replaying the ledger gives the same values ([cost](architecture/inventory-management.md#cost)). |
+| AD-34 | Regular GST registration: CGST and SGST within the state, IGST otherwise. Purchase prices exclude tax. Each tax is rounded half-up per line, with a small round-off to match the supplier's invoice | [Calculation](architecture/purchase-management.md#calculation). Selling prices and sales round-off are not decided. |
+| AD-35 | Document numbers such as `PUR/26-27/00001`, a series per type and financial year (April to March). No future dates; only the owner confirms a document dated more than 7 days back | [Numbers](architecture/purchase-management.md#numbers) and [dates](architecture/purchase-management.md#dates-and-financial-years). |
+| AD-36 | Only the `inventory` module writes stock. Postings lock each product `FOR NO KEY UPDATE`, and deadlocked transactions are retried | Movements of a product happen one at a time, without blocking foreign key checks ([transactions](architecture/transaction-architecture.md#isolation-and-locking)). |
+| AD-37 | `inventory` may read products, units and the numbers of source documents for its lists, and never writes them | Like AD-29 and `reporting`, an [exception to table ownership](architecture/backend-architecture.md#dependencies). |
+| AD-38 | Stock adjustments are drafted and then confirmed. An idempotency key stores only the record ID | A confirmed adjustment is immutable, enforced by PostgreSQL. A repeated request shows only what the user may see now. |
 
-AD-10 to AD-12 were approved by the project maintainer on 2026-12-24 (Task 1). AD-13 and AD-14 follow the maintainer's Task 2 brief of the same date; the error body also carries the `code` and request ID required by the [error handling rules](DEVELOPMENT_RULES.md#error-handling). AD-15 to AD-18 follow the maintainer's Task 3 brief of the same date. The brief does not say how the refresh token travels; the cookie comes from the [security architecture](architecture/security-architecture.md#authentication-and-sessions), and was approved with AD-19 to AD-21 by the maintainer on 2026-12-24. Details are in [Authentication](architecture/authentication.md). AD-22 to AD-24 were approved by the maintainer on 2026-12-25 in the review of Task 4. AD-25 to AD-28 follow the maintainer's Task 5 brief of 2026-12-25. For AD-26 the brief asks only to ignore case. Ignoring surrounding spaces too, as for supplier invoice numbers ([BR-04](requirements/business-rules.md#identity-and-uniqueness)), was approved with AD-29 by the maintainer on 2026-12-25 in the review of Task 5. AD-30 to AD-32 were approved by the maintainer on 2026-12-25 in the review of Task 6.
+AD-10 to AD-12 were approved by the project maintainer on 2026-12-24 (Task 1). AD-13 and AD-14 follow the maintainer's Task 2 brief of the same date; the error body also carries the `code` and request ID required by the [error handling rules](DEVELOPMENT_RULES.md#error-handling). AD-15 to AD-18 follow the maintainer's Task 3 brief of the same date. The brief does not say how the refresh token travels; the cookie comes from the [security architecture](architecture/security-architecture.md#authentication-and-sessions), and was approved with AD-19 to AD-21 by the maintainer on 2026-12-24. Details are in [Authentication](architecture/authentication.md). AD-22 to AD-24 were approved by the maintainer on 2026-12-25 in the review of Task 4. AD-25 to AD-28 follow the maintainer's Task 5 brief of 2026-12-25. For AD-26 the brief asks only to ignore case. Ignoring surrounding spaces too, as for supplier invoice numbers ([BR-04](requirements/business-rules.md#identity-and-uniqueness)), was approved with AD-29 by the maintainer on 2026-12-25 in the review of Task 5. AD-30 to AD-32 were approved by the maintainer on 2026-12-25 in the review of Task 6. AD-33 to AD-35 were approved by the maintainer on 2026-12-25 (Task 7). AD-36 to AD-38 come from the implementation of Task 7 and await the maintainer's review.
 
 GitHub Actions is the chosen CI/CD tool.
 
@@ -50,13 +56,13 @@ Design documents start at [system architecture](architecture/system-architecture
 - [ADR-001 Modular monolith](decisions/ADR-001-modular-monolith.md): accepted (AD-08)
 - [ADR-002 PostgreSQL and Prisma](decisions/ADR-002-postgresql-and-prisma.md): accepted (AD-04, AD-05)
 - [ADR-003 Multi-tenancy strategy](decisions/ADR-003-multi-tenancy-strategy.md): accepted (AD-10)
-- [ADR-004 Financial data precision](decisions/ADR-004-financial-data-precision.md): accepted (AD-11); rounding pending
+- [ADR-004 Financial data precision](decisions/ADR-004-financial-data-precision.md): accepted (AD-11); purchase rounding decided (AD-34), sales pending
 
 ## Pending technical decisions
 
 - Delivery of password reset tokens (email or SMS), and multi-factor authentication.
 - How the first business and user of an installation are created.
-- Rounding rules.
+- Rounding of sales totals.
 - Production Node.js, PostgreSQL and Redis versions. The schema needs PostgreSQL 15 or later.
 - Frontend test frameworks and tooling.
 - Hosting, environments, backup and recovery.
@@ -67,13 +73,13 @@ These are open questions for the business owner, not agreed requirements. Recomm
 
 - Full scope and priority of features for the first release.
 - Which discounts are exceptional and need an owner or admin ([OQ-29](requirements/open-questions.md#oq-29-exceptional-discounts)).
-- Tax and GST handling, invoice format and numbering.
+- Sales pricing and tax, sales invoice format. Confirming the GST rules with an accountant.
 - Product details, units of measure and which products need batch or expiry tracking.
-- Purchase, sales, return and cancellation workflows.
+- Sales, return and cancellation workflows, and cancellation of purchases.
 - Credit terms, payment methods and payment allocation.
 - Dispatch process.
-- Inventory valuation method and handling of expired or damaged stock.
-- Accounting scope and financial year rules.
+- Handling of damaged goods returned by customers.
+- Accounting scope.
 - Required reports and dashboards.
 - Migration of existing data and opening balances.
 - Printing, hardware, language and offline needs.
