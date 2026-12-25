@@ -183,8 +183,8 @@ describe("the MRP", () => {
 });
 
 describe("dispatch quantities", () => {
-  const quantities = ([quantity, sent]: [string, string]) => ({
-    quantity: exact(quantity),
+  const quantities = ([dispatchable, sent]: [string, string]) => ({
+    dispatchableQuantity: exact(dispatchable),
     dispatchedQuantity: exact(sent),
   });
   const of = (...lines: [string, string][]) => dispatchStatus(lines.map(quantities));

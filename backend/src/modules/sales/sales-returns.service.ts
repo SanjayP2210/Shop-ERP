@@ -13,7 +13,17 @@ import { ProductLookupService } from "../catalog/index.ts";
 import { StockLedgerService } from "../inventory/index.ts";
 import { DocumentDatesService, DocumentNumbersService, IdempotencyService } from "../settings/index.ts";
 import { TenantsService } from "../tenants/index.ts";
-import { assertQuantityFits, given, json, lockSaleRow, notDraft, saleNotAvailable } from "./documents.ts";
+import { type LineEvent, dispatchableQuantity, isContradictory } from "./dispatch-status.ts";
+import {
+  assertQuantityFits,
+  given,
+  json,
+  lineEvents,
+  lockSaleRow,
+  noLongerDispatchable,
+  notDraft,
+  saleNotAvailable,
+} from "./documents.ts";
 import type { CreateSalesReturnDto, ListSalesReturnsDto, UpdateSalesReturnDto } from "./dto/sales-return.dto.ts";
 import { returnRoundOff } from "./return-round-off.ts";
 
@@ -78,6 +88,7 @@ const VALUES = {
   returnDate: true,
   reason: true,
   notes: true,
+  createdAt: true,
   items: {
     select: { saleItemId: true, quantity: true, disposition: true },
     orderBy: [{ saleItem: { lineNumber: "asc" } }, { disposition: "asc" }],
@@ -211,12 +222,13 @@ export class SalesReturnsService {
   private async postDraft(tx: TenantClient, scope: TenantScope, id: string): Promise<void> {
     const { tenantId, userId } = scope;
     const { timezone } = await this.tenants.documentSettings(tx, { lock: true });
-    const draft = asRequest(await this.lockDraft(tx, tenantId, id));
+    const { createdAt: enteredAt, ...values } = await this.lockDraft(tx, tenantId, id);
+    const draft = asRequest(values);
     const sale = await this.lockSale(tx, tenantId, draft.saleId);
     const year = await this.dates.yearForPosting(tx, tenantId, timezone, "returnDate", draft.returnDate);
 
     // Again, because another return of the same goods may have been confirmed since, or a batch expired.
-    const { header, items } = await this.prepare(tx, tenantId, sale, draft, "stock");
+    const { header, items, returned } = await this.prepare(tx, tenantId, sale, draft, "stock");
     const itemIds = await this.saveItems(tx, tenantId, sale.id, id, items);
 
     // Only sellable goods go back, into the batch they came from and at the cost they left with.
@@ -240,15 +252,9 @@ export class SalesReturnsService {
         entries,
       });
     }
-    await tx.$executeRaw`
-      UPDATE sale_items s SET returned_quantity = s.returned_quantity + r.quantity, updated_at = now()
-      FROM (
-        SELECT id, sum(quantity) AS quantity
-        FROM unnest(${items.map((item) => item.saleItemId)}::uuid[], ${items.map((item) => item.quantity.toFixed())}::numeric[])
-          AS u(id, quantity)
-        GROUP BY id
-      ) r
-      WHERE s.tenant_id = ${tenantId}::uuid AND s.id = r.id`;
+    const confirmedAt = new Date();
+    const document = { documentId: id, date: header.returnDate, enteredAt, confirmedAt };
+    const lines = await this.addReturned(tx, tenantId, sale, document, returned);
 
     // The credit first lowers what is still owed for the invoice. The rest stays the customer's credit.
     const { grandTotal, customerId } = header;
@@ -283,7 +289,7 @@ export class SalesReturnsService {
         returnNumber,
         financialYearId: year.id,
         appliedAmount,
-        confirmedAt: new Date(),
+        confirmedAt,
         confirmedById: userId,
         updatedById: userId,
       },
@@ -291,7 +297,7 @@ export class SalesReturnsService {
     });
     await this.record(tx, "sales-return.confirm", id, {
       before: { status: "DRAFT" },
-      after: { status: "CONFIRMED", returnNumber },
+      after: { status: "CONFIRMED", returnNumber, noLongerDispatchable: noLongerDispatchable(lines) },
     });
     await this.record(tx, "credit-note.create", id, {
       after: {
@@ -309,7 +315,7 @@ export class SalesReturnsService {
   private async prepare(
     tx: TenantClient,
     tenantId: string,
-    sale: Awaited<ReturnType<SalesReturnsService["lockSale"]>>,
+    sale: LockedSale,
     request: CreateSalesReturnDto,
     purpose: "document" | "stock",
   ) {
@@ -393,10 +399,54 @@ export class SalesReturnsService {
         grandTotal: amount.plus(roundOff),
       },
       items,
+      /** What of each of its lines has come back in all, this return included. */
+      returned,
     };
   }
 
-  /** Returns of one invoice wait for each other here, so together they cannot exceed what was sold. */
+  /** Records what has come back in all of the lines of a locked sale, with the return that is being confirmed. */
+  private async addReturned(
+    tx: TenantClient,
+    tenantId: string,
+    sale: LockedSale,
+    document: Omit<LineEvent, "type" | "quantity">,
+    returned: Map<string, Decimal>,
+  ) {
+    const events = await lineEvents(tx, tenantId, sale.id);
+    const lines = [...returned].map(([id, returnedQuantity]) => {
+      const line = sale.items.get(id)!;
+      const quantity = returnedQuantity.minus(line.returnedQuantity);
+      const others = events.get(id) ?? [];
+      const all: LineEvent[] = [...others, { ...document, type: "RETURN", quantity }];
+      if (isContradictory(line.quantity, all) && !isContradictory(line.quantity, others)) {
+        const message =
+          `More of line ${line.lineNumber} was dispatched after this date than the return leaves. ` +
+          "Correct the date, or cancel a later dispatch first";
+        throw conflict("RETURN_CONTRADICTS_DISPATCH", "returnDate", message);
+      }
+      return {
+        saleItemId: id,
+        quantity,
+        previously: line.dispatchableQuantity,
+        dispatchableQuantity: dispatchableQuantity(line, all),
+      };
+    });
+    await tx.$executeRaw`
+      UPDATE sale_items s SET returned_quantity = s.returned_quantity + r.quantity,
+        dispatchable_quantity = r.dispatchable, updated_at = now()
+      FROM unnest(
+        ${lines.map((line) => line.saleItemId)}::uuid[],
+        ${lines.map((line) => line.quantity.toFixed())}::numeric[],
+        ${lines.map((line) => line.dispatchableQuantity.toFixed())}::numeric[]
+      ) AS r(id, quantity, dispatchable)
+      WHERE s.tenant_id = ${tenantId}::uuid AND s.id = r.id`;
+    return lines;
+  }
+
+  /**
+   * Returns of one invoice wait for each other here, so together they cannot exceed what was sold. Its dispatches
+   * wait too, so none is recorded or cancelled between the check of a return and its confirmation.
+   */
   private async lockSale(tx: TenantClient, tenantId: string, id: string) {
     await lockSaleRow(tx, tenantId, id);
     const sale = await tx.sale.findFirst({
@@ -414,6 +464,7 @@ export class SalesReturnsService {
         items: {
           select: {
             id: true,
+            lineNumber: true,
             productId: true,
             batchId: true,
             batch: { select: { expiryDate: true } },
@@ -421,6 +472,7 @@ export class SalesReturnsService {
             unitCost: true,
             quantity: true,
             returnedQuantity: true,
+            dispatchableQuantity: true,
             taxableAmount: true,
             cgstAmount: true,
             sgstAmount: true,
@@ -500,7 +552,9 @@ export class SalesReturnsService {
   }
 }
 
-const asRequest = ({ saleId, returnDate, reason, notes, items }: Values): CreateSalesReturnDto => ({
+type LockedSale = Awaited<ReturnType<SalesReturnsService["lockSale"]>>;
+
+const asRequest = ({ saleId, returnDate, reason, notes, items }: Omit<Values, "createdAt">): CreateSalesReturnDto => ({
   saleId,
   returnDate: fromDate(returnDate),
   reason,

@@ -99,7 +99,8 @@ export async function draftSale(s: Session, shop: Shop, header: Row = {}, line: 
     discount_amount: "125.00", ...TOTALS, created_by_id: shop.userId, ...header,
   });
   const itemId = await s.insert("sale_items", {
-    ...t, sale_id: id, line_number: 1, product_id: shop.productId, ...product, ...LINE, ...line,
+    ...t, sale_id: id, line_number: 1, product_id: shop.productId, ...product, ...LINE,
+    dispatchable_quantity: line.quantity ?? LINE.quantity, ...line,
   });
   return { id, itemId };
 }

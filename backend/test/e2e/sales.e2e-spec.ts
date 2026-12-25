@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "@jest/globals";
+import type { Response } from "supertest";
 import type { Browser } from "../support/accounts.ts";
 import type { Row } from "../support/database.ts";
 import { insertCustomer } from "../support/fixtures.ts";
-import { overlapping } from "../support/overlap.ts";
+import { heldUp, overlapping } from "../support/overlap.ts";
 import { INVENTORY, Purchasing, TODAY, YEAR, data, daysAgo, inDays, outcomes, refusal } from "../support/purchasing.ts";
 
 const SALES = "/api/v1/sales";
@@ -51,6 +52,22 @@ describe("sales, dispatches and sales returns", () => {
     browser.post(`${SALES}/${id}/cancel`, { reason });
   const sale = async (id: string, browser = p.admin) => data(await browser.get(`${SALES}/${id}`), 200);
   const audits = async (id: string) => (await p.audits(id)).map(({ action }) => action);
+
+  const send = (saleId: string, saleItemId: string, quantity: string, browser: Browser = p.staff, date = TODAY) =>
+    browser.post(DISPATCHES, { saleId, dispatchDate: date, items: [{ saleItemId, quantity }] });
+  const cancelDispatch = (id: string) => p.admin.post(`${DISPATCHES}/${id}/cancel`, { reason: "Not sent" });
+  const request = (saleId: string, items: Row[], values: Row = {}) => ({
+    saleId,
+    returnDate: TODAY,
+    reason: "Wrong size",
+    items,
+    ...values,
+  });
+  const returnDraft = async (saleId: string, items: Row[], values: Row = {}) =>
+    data(await p.admin.post(RETURNS, request(saleId, items, values)), 201);
+  const confirmReturn = (id: string) => p.admin.post(`${RETURNS}/${id}/confirm`);
+  const returned = async (saleId: string, items: Row[]) =>
+    data(await confirmReturn((await returnDraft(saleId, items)).id), 200);
 
   describe("a draft", () => {
     it("takes the GST out of the selling price and changes no stock", async () => {
@@ -387,9 +404,6 @@ describe("sales, dispatches and sales returns", () => {
   });
 
   describe("dispatches", () => {
-    const send = (saleId: string, saleItemId: string, quantity: string, browser: Browser = p.staff, date = TODAY) =>
-      browser.post(DISPATCHES, { saleId, dispatchDate: date, items: [{ saleItemId, quantity }] });
-
     it("send an invoice in parts, without moving stock, and can be cancelled", async () => {
       const productId = await stocked();
       const invoice = await confirmed([{ productId, quantity: "5" }]);
@@ -442,19 +456,6 @@ describe("sales, dispatches and sales returns", () => {
   });
 
   describe("returns", () => {
-    const request = (saleId: string, items: Row[], values: Row = {}) => ({
-      saleId,
-      returnDate: TODAY,
-      reason: "Wrong size",
-      items,
-      ...values,
-    });
-    const returnDraft = async (saleId: string, items: Row[]) =>
-      data(await p.admin.post(RETURNS, request(saleId, items)), 201);
-    const confirmReturn = (id: string) => p.admin.post(`${RETURNS}/${id}/confirm`);
-    const returned = async (saleId: string, items: Row[]) =>
-      data(await confirmReturn((await returnDraft(saleId, items)).id), 200);
-
     it("restock only sellable goods, into their batch, and credit the invoice", async () => {
       const productId = await p.product({ gst_rate: "18", selling_price: "118", track_batches: true });
       const batchId = await batch(productId);
@@ -546,6 +547,366 @@ describe("sales, dispatches and sales returns", () => {
     });
   });
 
+  describe("goods returned from an invoice that is dispatched", () => {
+    /** An invoice for 10 pieces of each of these products, two days ago. */
+    const invoiceOf = async (...productIds: string[]) => {
+      const items = productIds.map((productId) => ({ productId, quantity: "10" }));
+      const invoice = await confirmed(items, { invoiceDate: daysAgo(2) });
+      return { id: invoice.id as string, lines: invoice.items.map((item: Row) => item.id) as string[] };
+    };
+    const back = (saleItemId: string, quantity: string, disposition = "SELLABLE") => ({
+      saleItemId,
+      quantity,
+      disposition,
+    });
+    const sent = async (saleId: string, saleItemId: string, quantity: string, date = TODAY) =>
+      data(await send(saleId, saleItemId, quantity, p.staff, date), 201);
+    /** Of the first line: what was returned, what can be dispatched in all, and what is dispatched. */
+    const quantities = async (saleId: string) => {
+      const { dispatchStatus, items } = await sale(saleId);
+      const { returnedQuantity, dispatchableQuantity, dispatchedQuantity } = items[0];
+      return [returnedQuantity, dispatchableQuantity, dispatchedQuantity, dispatchStatus];
+    };
+    const exceeded = (saleId: string, saleItemId: string, quantity: string) =>
+      p.refused(() => send(saleId, saleItemId, quantity), 409, "DISPATCH_QUANTITY_EXCEEDED", "items.0.quantity");
+    /** What the audit log says can no longer be dispatched since a return, or since a dispatch was cancelled. */
+    const noLongerDispatchable = async ({ id }: { id: string }) => {
+      const records = await p.audits(id);
+      const record = records.find(({ action }) => action === "sales-return.confirm" || action === "dispatch.cancel");
+      return (record!.after as { noLongerDispatchable: Row[] }).noLongerDispatchable;
+    };
+    const notCancelled = ({ id }: { id: string }) => p.refused(() => cancelDispatch(id), 409, "DISPATCH_HAS_RETURNS");
+
+    it("cannot be dispatched any more, if they had not been", async () => {
+      const productId = await stocked();
+      const { id, lines } = await invoiceOf(productId);
+      const [line] = lines as [string];
+      await returned(id, [back(line, "2")]);
+      expect(await quantities(id)).toEqual(["2", "8", "0", "PENDING"]);
+      await exceeded(id, line, "9");
+      expect(await sent(id, line, "5")).toMatchObject({
+        items: [{ invoiceQuantity: "10", dispatchableQuantity: "8", dispatchedQuantity: "5", pendingQuantity: "3" }],
+      });
+      await exceeded(id, line, "4");
+      await sent(id, line, "3");
+      expect(await quantities(id)).toEqual(["2", "8", "8", "FULLY_DISPATCHED"]);
+
+      // The two pieces went back to stock once, and no dispatch moved any.
+      expect(await p.stock(productId)).toBe("2.000");
+      expect((await p.movements(productId)).map((row) => row.movement_type)).toEqual([
+        "OPENING_STOCK",
+        "SALE",
+        "SALES_RETURN",
+      ]);
+      await p.reconcile();
+    });
+
+    it("add up over several returns, whatever their condition", async () => {
+      const productId = await stocked();
+      const { id, lines } = await invoiceOf(productId);
+      const [line] = lines as [string];
+      const first = await returned(id, [back(line, "1"), back(line, "2", "DAMAGED")]);
+      const second = await returned(id, [back(line, "1", "EXPIRED")]);
+      expect(await quantities(id)).toEqual(["4", "6", "0", "PENDING"]);
+      expect(await noLongerDispatchable(first)).toEqual([{ saleItemId: line, quantity: "3" }]);
+      expect(await noLongerDispatchable(second)).toEqual([{ saleItemId: line, quantity: "1" }]);
+      await exceeded(id, line, "7");
+      await sent(id, line, "6");
+      const listed = async (status: string) =>
+        data(await p.staff.get(`${SALES}?dispatchStatus=${status}&productId=${productId}`), 200);
+      expect(await listed("FULLY_DISPATCHED")).toMatchObject([{ id, dispatchStatus: "FULLY_DISPATCHED" }]);
+      expect(await listed("PARTIALLY_DISPATCHED")).toEqual([]);
+    });
+
+    it("leave what is pending alone, if they had been dispatched", async () => {
+      const { id, lines } = await invoiceOf(await stocked(), await stocked());
+      const [line, other] = lines as [string, string];
+      await sent(id, line, "4");
+      expect(await noLongerDispatchable(await returned(id, [back(line, "3")]))).toEqual([]);
+      expect(await quantities(id)).toEqual(["3", "10", "4", "PARTIALLY_DISPATCHED"]);
+
+      // The customer has only one more, so the other two were never dispatched.
+      const credit = await returned(id, [back(line, "3")]);
+      expect(await noLongerDispatchable(credit)).toEqual([{ saleItemId: line, quantity: "2" }]);
+      expect(await quantities(id)).toEqual(["6", "8", "4", "PARTIALLY_DISPATCHED"]);
+      await exceeded(id, line, "5");
+      await sent(id, line, "4");
+      await exceeded(id, line, "1");
+      expect((await sale(id)).items[1]).toMatchObject({ dispatchableQuantity: "10", dispatchedQuantity: "0" });
+      await sent(id, other, "10");
+      expect(await quantities(id)).toEqual(["6", "8", "8", "FULLY_DISPATCHED"]);
+    });
+
+    it("rule out cancelling the dispatches before their return", async () => {
+      const productId = await stocked();
+      const { id, lines } = await invoiceOf(productId);
+      const [line] = lines as [string];
+      const [first, second] = [await sent(id, line, "3"), await sent(id, line, "4")];
+      await returned(id, [back(line, "2")]);
+      // The return does not say which of the two its goods had left with.
+      await notCancelled(first);
+      await notCancelled(second);
+
+      // A dispatch recorded afterwards cannot have contained them.
+      const later = await sent(id, line, "3");
+      expect(await quantities(id)).toEqual(["2", "10", "10", "FULLY_DISPATCHED"]);
+      data(await cancelDispatch(later.id.toUpperCase()), 200);
+      expect(await quantities(id)).toEqual(["2", "10", "7", "PARTIALLY_DISPATCHED"]);
+      await notCancelled(first);
+      expect(await p.stock(productId)).toBe("2.000");
+      await p.reconcile();
+    });
+
+    it("leave a dispatch without them free to be cancelled", async () => {
+      const { id, lines } = await invoiceOf(await stocked(), await stocked());
+      const [line, other] = lines as [string, string];
+      const cancelled = await sent(id, line, "5");
+      data(await cancelDispatch(cancelled.id), 200);
+      await returned(id, [back(line, "2")]);
+      // Nothing was with the customer, as that dispatch does not count.
+      expect(await quantities(id)).toEqual(["2", "8", "0", "PENDING"]);
+
+      const dispatch = await sent(id, line, "8");
+      await returned(id, [back(other, "1")]);
+      const { items } = data(await cancelDispatch(dispatch.id), 200);
+      expect(items).toMatchObject([{ quantity: "8", pendingQuantity: "8" }]);
+      expect(await quantities(id)).toEqual(["2", "8", "0", "PENDING"]);
+      await exceeded(id, line, "9");
+      await sent(id, line, "8");
+    });
+
+    it("keep a dispatch of several lines, even if only one of these came back", async () => {
+      const { id, lines } = await invoiceOf(await stocked(), await stocked());
+      const items = lines.map((saleItemId) => ({ saleItemId, quantity: "4" }));
+      const sendBoth = async () =>
+        data(await p.staff.post(DISPATCHES, { saleId: id, dispatchDate: TODAY, items }), 201);
+      const ofBoth = async () =>
+        (await sale(id)).items.map((item: Row) => [item.dispatchableQuantity, item.dispatchedQuantity]);
+
+      const first = await sendBoth();
+      await returned(id, [back(lines[1]!, "5")]);
+      const second = await sendBoth();
+      const dispatched = (total: string) => [
+        ["10", total],
+        ["9", total],
+      ];
+      expect(await ofBoth()).toEqual(dispatched("8"));
+      await notCancelled(first);
+      data(await cancelDispatch(second.id), 200);
+      expect(await ofBoth()).toEqual(dispatched("4"));
+    });
+
+    it("are placed by the dates of the documents when one of them is recorded late", async () => {
+      const productId = await stocked();
+      const { id, lines } = await invoiceOf(productId);
+      const [line] = lines as [string];
+      const first = await returnDraft(id, [back(line, "2")], { returnDate: daysAgo(1) });
+      const today = await sent(id, line, "5");
+      // Yesterday the customer had nothing yet, so today's dispatch did not contain them.
+      const credit = data(await confirmReturn(first.id), 200);
+      expect(await noLongerDispatchable(credit)).toEqual([{ saleItemId: line, quantity: "2" }]);
+      expect(await quantities(id)).toEqual(["2", "8", "5", "PARTIALLY_DISPATCHED"]);
+      await exceeded(id, line, "4");
+      data(await cancelDispatch(today.id), 200);
+      expect(await quantities(id)).toEqual(["2", "8", "0", "PENDING"]);
+
+      // Those of a dispatch before that return may be the ones that came back. They stay out all the same.
+      const before = await sent(id, line, "4", daysAgo(2));
+      const after = await sent(id, line, "4");
+      expect(await quantities(id)).toEqual(["2", "8", "8", "FULLY_DISPATCHED"]);
+      await notCancelled(before);
+      const second = await returnDraft(id, [back(line, "3", "DAMAGED")], { returnDate: daysAgo(1) });
+      data(await confirmReturn(second.id), 200);
+      data(await cancelDispatch(after.id), 200);
+      expect(await quantities(id)).toEqual(["5", "8", "4", "PARTIALLY_DISPATCHED"]);
+      await notCancelled(before);
+      expect(await p.stock(productId)).toBe("2.000");
+      await p.reconcile();
+    });
+
+    it("had not been dispatched if their draft was entered before a dispatch of that day", async () => {
+      const { id, lines } = await invoiceOf(await stocked());
+      const [line] = lines as [string];
+      const { id: draftId } = await returnDraft(id, [back(line, "2")]);
+      const dispatch = await sent(id, line, "5");
+      const credit = data(await confirmReturn(draftId), 200);
+      expect(await noLongerDispatchable(credit)).toEqual([{ saleItemId: line, quantity: "2" }]);
+      expect(await quantities(id)).toEqual(["2", "8", "5", "PARTIALLY_DISPATCHED"]);
+      await exceeded(id, line, "4");
+      // They can also have come back after it, until the return was confirmed.
+      await notCancelled(dispatch);
+    });
+
+    it("are taken off as far as they can be, and wholly once a later dispatch is cancelled", async () => {
+      const { id, lines } = await invoiceOf(await stocked());
+      const [line] = lines as [string];
+      const { id: draftId } = await returnDraft(id, [back(line, "2")], { returnDate: daysAgo(1) });
+      await sent(id, line, "5", daysAgo(1));
+      const today = await sent(id, line, "4");
+      // Only one piece is left, so one of the two had been part of yesterday's dispatch.
+      const credit = data(await confirmReturn(draftId), 200);
+      expect(await noLongerDispatchable(credit)).toEqual([{ saleItemId: line, quantity: "1" }]);
+      expect(await quantities(id)).toEqual(["2", "9", "9", "FULLY_DISPATCHED"]);
+
+      // Without today's dispatch, that is no longer certain.
+      data(await cancelDispatch(today.id), 200);
+      expect(await noLongerDispatchable(today)).toEqual([{ saleItemId: line, quantity: "1" }]);
+      expect(await quantities(id)).toEqual(["2", "8", "5", "PARTIALLY_DISPATCHED"]);
+      await exceeded(id, line, "4");
+    });
+
+    it("are refused with a date that contradicts a dispatch", async () => {
+      const [corrected, cancelled] = [await stocked(), await stocked()];
+      const { id, lines } = await invoiceOf(corrected, cancelled);
+      const [line, other] = lines as [string, string];
+      const refused = async (saleItemId: string) => {
+        const { id: draftId } = await returnDraft(id, [back(saleItemId, "2")], { returnDate: daysAgo(1) });
+        const dispatch = await sent(id, saleItemId, "9");
+        // Only 8 would have been left to send today.
+        await p.refused(() => confirmReturn(draftId), 409, "RETURN_CONTRADICTS_DISPATCH", "returnDate");
+        return { draftId, dispatch };
+      };
+      const [first, second] = [await refused(line), await refused(other)];
+      expect(await quantities(id)).toEqual(["0", "10", "9", "PARTIALLY_DISPATCHED"]);
+      expect([await p.stock(corrected), await p.stock(cancelled)]).toEqual(["0.000", "0.000"]);
+
+      // They came back today: one had been dispatched, and the other one was the last that was left.
+      data(await p.admin.patch(`${RETURNS}/${first.draftId}`, { returnDate: TODAY }), 200);
+      data(await confirmReturn(first.draftId), 200);
+      expect(await quantities(id)).toEqual(["2", "9", "9", "PARTIALLY_DISPATCHED"]);
+      await exceeded(id, line, "1");
+
+      // The date was right, but not the dispatch.
+      data(await cancelDispatch(second.dispatch.id), 200);
+      data(await confirmReturn(second.draftId), 200);
+      expect((await sale(id)).items[1]).toMatchObject({ dispatchableQuantity: "8", dispatchedQuantity: "0" });
+      await exceeded(id, other, "9");
+      expect([await p.stock(corrected), await p.stock(cancelled)]).toEqual(["2.000", "2.000"]);
+      await p.reconcile();
+    });
+
+    it("stay out through any mix of dispatches, returns and cancellations", async () => {
+      const productId = await stocked();
+      const { id, lines } = await invoiceOf(productId);
+      const [line] = lines as [string];
+      const steps: [() => Promise<unknown>, string[]][] = [
+        [() => returned(id, [back(line, "1")]), ["1", "9", "0"]],
+        [() => sent(id, line, "4"), ["1", "9", "4"]],
+        [() => returned(id, [back(line, "2")]), ["3", "9", "4"]],
+        [() => sent(id, line, "2"), ["3", "9", "6"]],
+        [() => returned(id, [back(line, "5", "DAMAGED")]), ["8", "8", "6"]],
+        [() => sent(id, line, "2"), ["8", "8", "8"]],
+        [() => returned(id, [back(line, "2")]), ["10", "8", "8"]],
+      ];
+      for (const [step, expected] of steps) {
+        await step();
+        expect((await quantities(id)).slice(0, 3)).toEqual(expected);
+      }
+      const dispatches = data(await p.staff.get(`${DISPATCHES}?saleId=${id}`), 200);
+      expect(dispatches).toHaveLength(3);
+      for (const dispatch of dispatches) await notCancelled(dispatch);
+      await exceeded(id, line, "1");
+      // 5 of the 10 were sellable, and came back to stock once.
+      expect(await p.stock(productId)).toBe("5.000");
+      await p.reconcile();
+    });
+
+    /** The first request gets the lock of the invoice, and the second one waits for it. */
+    const inOrder = (saleId: string, ...requests: (() => PromiseLike<Response>)[]) =>
+      heldUp(p.database.owner, ["SELECT 1 FROM sales WHERE id = $1 FOR UPDATE", [saleId]], requests);
+
+    it("count once when a request is repeated with its key", async () => {
+      const productId = await stocked();
+      const { id, lines } = await invoiceOf(productId);
+      const [line] = lines as [string];
+      const drafts = [await returnDraft(id, [back(line, "2")]), await returnDraft(id, [back(line, "1")])];
+      const keys = [randomUUID(), randomUUID(), randomUUID()] as const;
+      const confirmOnce = () => confirmReturn(drafts[0]!.id).set("Idempotency-Key", keys[0]);
+      const sendOnce = () => send(id, line, "5").set("Idempotency-Key", keys[1]);
+
+      const confirmations = await inOrder(id, confirmOnce, confirmOnce);
+      expect(confirmations.map(({ status }) => status)).toEqual([200, 200]);
+      expect(await quantities(id)).toEqual(["2", "8", "0", "PENDING"]);
+      expect(await p.stock(productId)).toBe("2.000");
+
+      const [dispatch, same] = (await inOrder(id, sendOnce, sendOnce)).map((response) => data(response, 201));
+      expect(same.id).toBe(dispatch.id);
+      expect(await quantities(id)).toEqual(["2", "8", "5", "PARTIALLY_DISPATCHED"]);
+
+      // A cancellation that is repeated after a later return is still the one that was made.
+      const cancelOnce = () => cancelDispatch(dispatch.id).set("Idempotency-Key", keys[2]);
+      data(await cancelOnce(), 200);
+      await sent(id, line, "4");
+      data(await confirmReturn(drafts[1]!.id), 200);
+      expect(data(await cancelOnce(), 200)).toMatchObject({ id: dispatch.id, status: "CANCELLED" });
+      // The draft was there before the last dispatch, so its piece had not been part of that.
+      expect(await quantities(id)).toEqual(["3", "7", "4", "PARTIALLY_DISPATCHED"]);
+      await p.reconcile();
+    });
+
+    it("and dispatches recorded at the same time never count the same goods", async () => {
+      const { id, lines } = await invoiceOf(await stocked());
+      const [line] = lines as [string];
+      const [first, second] = [
+        await returnDraft(id, [back(line, "4")]),
+        await returnDraft(id, [back(line, "5", "DAMAGED")]),
+      ];
+      const afterReturn = await inOrder(
+        id,
+        () => confirmReturn(first.id),
+        () => send(id, line, "7"),
+        () => send(id, line, "6"),
+      );
+      expect(afterReturn.map(({ status, body }) => [status, body.code])).toEqual([
+        [200, undefined],
+        [409, "DISPATCH_QUANTITY_EXCEEDED"],
+        [201, undefined],
+      ]);
+      expect(await quantities(id)).toEqual(["4", "6", "6", "FULLY_DISPATCHED"]);
+      data(await cancelDispatch(afterReturn[2]!.body.data.id), 200);
+
+      // The other way round, all 5 count, but at most one of the goods returned now had not been dispatched.
+      const beforeReturn = await inOrder(
+        id,
+        () => send(id, line, "5"),
+        () => confirmReturn(second.id),
+        () => send(id, line, "2"),
+      );
+      expect(beforeReturn.map(({ status }) => status)).toEqual([201, 200, 409]);
+      expect(await quantities(id)).toEqual(["9", "5", "5", "FULLY_DISPATCHED"]);
+    });
+
+    it("and the cancellation of their dispatch cannot pass each other", async () => {
+      const { id, lines } = await invoiceOf(await stocked());
+      const [line] = lines as [string];
+      const [first, second] = [await sent(id, line, "5"), await sent(id, line, "5")];
+      data(await cancelDispatch(second.id), 200);
+      const drafts = [await returnDraft(id, [back(line, "2")]), await returnDraft(id, [back(line, "2")])];
+
+      // Cancelled first: these goods never left, and those returned are not dispatchable.
+      const cancelledFirst = await inOrder(
+        id,
+        () => cancelDispatch(first.id),
+        () => confirmReturn(drafts[0]!.id),
+      );
+      expect(cancelledFirst.map(({ status }) => status)).toEqual([200, 200]);
+      expect(await quantities(id)).toEqual(["2", "8", "0", "PENDING"]);
+
+      const third = await sent(id, line, "5");
+      const returnedFirst = await inOrder(
+        id,
+        () => confirmReturn(drafts[1]!.id),
+        () => cancelDispatch(third.id),
+      );
+      expect(returnedFirst.map(({ status, body }) => [status, body.code])).toEqual([
+        [200, undefined],
+        [409, "DISPATCH_HAS_RETURNS"],
+      ]);
+      expect(await quantities(id)).toEqual(["4", "6", "5", "PARTIALLY_DISPATCHED"]);
+      await p.reconcile();
+    });
+  });
+
   it("shows another business nothing of this one", async () => {
     const productId = await stocked();
     const invoice = await confirmed([{ productId, quantity: "2" }]);
@@ -568,6 +929,11 @@ describe("sales, dispatches and sales returns", () => {
     await missing(p.outsider.post(`${DISPATCHES}/${dispatch.id}/cancel`, { reason: "x" }));
     await missing(p.outsider.get(`${RETURNS}/${salesReturn.id}`));
     await missing(p.outsider.post(`${RETURNS}/${salesReturn.id}/confirm`));
+    // Nor that goods of the dispatch were returned.
+    data(await confirmReturn(salesReturn.id), 200);
+    await missing(p.outsider.post(`${DISPATCHES}/${dispatch.id}/cancel`, { reason: "x" }));
+    const theirDispatch = await send(invoice.id, items[0]!.saleItemId, "1", p.outsider);
+    expect(refusal(theirDispatch)).toEqual({ status: 400, code: "SALE_NOT_AVAILABLE", fields: ["saleId"] });
     for (const url of [SALES, DISPATCHES, RETURNS]) expect(data(await p.outsider.get(url), 200)).toEqual([]);
     const theirs = await p.outsider.post(SALES, body([{ productId, quantity: "1" }]));
     expect(refusal(theirs)).toEqual({ status: 400, code: "CUSTOMER_NOT_AVAILABLE", fields: ["customerId"] });

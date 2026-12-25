@@ -9,8 +9,15 @@ import { AuditService } from "../audit/index.ts";
 import { ProductLookupService } from "../catalog/index.ts";
 import { DocumentDatesService, DocumentNumbersService, IdempotencyService } from "../settings/index.ts";
 import { TenantsService } from "../tenants/index.ts";
-import { dispatchStatus, pendingQuantity } from "./dispatch-status.ts";
-import { assertQuantityFits, json, lockSaleRow, saleNotAvailable } from "./documents.ts";
+import { dispatchStatus, dispatchableQuantity, mayBeReturned, pendingQuantity } from "./dispatch-status.ts";
+import {
+  assertQuantityFits,
+  json,
+  lineEvents,
+  lockSaleRow,
+  noLongerDispatchable,
+  saleNotAvailable,
+} from "./documents.ts";
 import type { CreateDispatchDto, ListDispatchesDto } from "./dto/dispatch.dto.ts";
 
 const DISPATCH = {
@@ -43,6 +50,7 @@ const ITEM = {
       unitSymbol: true,
       batchNumber: true,
       quantity: true,
+      dispatchableQuantity: true,
       dispatchedQuantity: true,
       returnedQuantity: true,
     },
@@ -65,6 +73,8 @@ export type DispatchDetails = Dispatch & {
     /** In this dispatch. */
     quantity: Decimal;
     invoiceQuantity: Decimal;
+    /** Without the goods that were returned before they were dispatched. */
+    dispatchableQuantity: Decimal;
     /** By all active dispatches of the invoice, now. */
     dispatchedQuantity: Decimal;
     returnedQuantity: Decimal;
@@ -126,7 +136,9 @@ export class DispatchesService {
     });
   }
 
-  /** Makes its goods pending again. The record stays, with who cancelled it and why. */
+  /**
+   * Makes its goods pending again, which returned goods must never be. The record stays, with who cancelled it and why.
+   */
   async cancel(id: string, reason: string, key: string | undefined): Promise<DispatchDetails> {
     return this.database.post(async (tx, scope) => {
       const { tenantId, userId } = scope;
@@ -136,28 +148,55 @@ export class DispatchesService {
         await lockSaleRow(tx, tenantId, found.saleId);
         const dispatch = await tx.dispatch.findFirstOrThrow({
           where: { tenantId, id },
-          select: { status: true, items: { select: { saleItemId: true, quantity: true } } },
+          select: {
+            id: true,
+            status: true,
+            items: {
+              select: {
+                saleItemId: true,
+                quantity: true,
+                saleItem: { select: { quantity: true, dispatchableQuantity: true } },
+              },
+            },
+          },
         });
         if (dispatch.status !== "ACTIVE") {
           const message = "The dispatch is already cancelled";
           throw new ConflictException({ code: "DISPATCH_NOT_ACTIVE", message });
+        }
+        const events = await lineEvents(tx, tenantId, found.saleId);
+        const eventsOf = (saleItemId: string) => events.get(saleItemId) ?? [];
+        // With the ID as it is stored. The one in the URL may be in capitals.
+        if (dispatch.items.some(({ saleItemId }) => mayBeReturned(dispatch.id, eventsOf(saleItemId)))) {
+          const message = "Some of these goods were returned after the dispatch, so it can no longer be cancelled";
+          throw new ConflictException({ code: "DISPATCH_HAS_RETURNS", message });
         }
         await tx.dispatch.update({
           where: { id, tenantId },
           data: { status: "CANCELLED", cancelledAt: new Date(), cancelledById: userId, cancellationReason: reason },
           select: { id: true },
         });
-        await this.addDispatched(
-          tx,
-          tenantId,
-          dispatch.items.map(({ saleItemId, quantity }) => ({ saleItemId, quantity: quantity.negated() })),
-        );
+        const lines = dispatch.items.map(({ saleItemId, quantity, saleItem }) => {
+          const others = eventsOf(saleItemId).filter(({ documentId }) => documentId !== dispatch.id);
+          return {
+            saleItemId,
+            quantity: quantity.negated(),
+            previously: saleItem.dispatchableQuantity,
+            dispatchableQuantity: dispatchableQuantity(saleItem, others),
+          };
+        });
+        await this.addDispatched(tx, tenantId, lines);
         await this.audit.record(tx, {
           action: "dispatch.cancel",
           entityType: "dispatch",
           entityId: id,
           before: { status: "ACTIVE" },
-          after: { status: "CANCELLED", reason, dispatchStatus: await this.statusOf(tx, tenantId, found.saleId) },
+          after: {
+            status: "CANCELLED",
+            reason,
+            dispatchStatus: await this.statusOf(tx, tenantId, found.saleId),
+            noLongerDispatchable: noLongerDispatchable(lines),
+          },
         });
         return id;
       });
@@ -178,7 +217,7 @@ export class DispatchesService {
           select: {
             id: true,
             productId: true,
-            quantity: true,
+            dispatchableQuantity: true,
             dispatchedQuantity: true,
             unitSymbol: true,
           },
@@ -211,7 +250,7 @@ export class DispatchesService {
         const message = `Only ${pending.toFixed()} of this line is still to be dispatched`;
         throw conflict("DISPATCH_QUANTITY_EXCEEDED", `${field}.quantity`, message);
       }
-      return { saleItemId, quantity };
+      return { saleItemId, quantity, dispatchableQuantity: line.dispatchableQuantity };
     });
 
     const dispatchNumber = await this.numbers.next(tx, tenantId, "DISPATCH", year);
@@ -228,7 +267,7 @@ export class DispatchesService {
       select: { id: true },
     });
     await tx.dispatchItem.createMany({
-      data: dispatched.map((item) => ({ ...item, tenantId, saleId, dispatchId: id })),
+      data: dispatched.map(({ saleItemId, quantity }) => ({ tenantId, saleId, dispatchId: id, saleItemId, quantity })),
     });
     await this.addDispatched(tx, tenantId, dispatched);
     await this.audit.record(tx, {
@@ -246,22 +285,27 @@ export class DispatchesService {
     return id;
   }
 
-  /** The database refuses a total below zero or above what was sold, and one that its dispatches do not add up to. */
+  /** The database refuses a total below zero, above what is dispatchable, or other than that of the active dispatches. */
   private async addDispatched(
     tx: TenantClient,
     tenantId: string,
-    items: { saleItemId: string; quantity: Decimal }[],
+    items: { saleItemId: string; quantity: Decimal; dispatchableQuantity: Decimal }[],
   ): Promise<void> {
     await tx.$executeRaw`
-      UPDATE sale_items s SET dispatched_quantity = s.dispatched_quantity + d.quantity, updated_at = now()
-      FROM unnest(${items.map((item) => item.saleItemId)}::uuid[], ${items.map((item) => item.quantity.toFixed())}::numeric[])
-        AS d(id, quantity)
+      UPDATE sale_items s SET dispatched_quantity = s.dispatched_quantity + d.quantity,
+        dispatchable_quantity = d.dispatchable, updated_at = now()
+      FROM unnest(
+        ${items.map((item) => item.saleItemId)}::uuid[],
+        ${items.map((item) => item.quantity.toFixed())}::numeric[],
+        ${items.map((item) => item.dispatchableQuantity.toFixed())}::numeric[]
+      ) AS d(id, quantity, dispatchable)
       WHERE s.tenant_id = ${tenantId}::uuid AND s.id = d.id`;
   }
 
   private async statusOf(tx: TenantClient, tenantId: string, saleId: string) {
     const where = { tenantId, saleId };
-    return dispatchStatus(await tx.saleItem.findMany({ where, select: { quantity: true, dispatchedQuantity: true } }));
+    const select = { dispatchableQuantity: true, dispatchedQuantity: true };
+    return dispatchStatus(await tx.saleItem.findMany({ where, select }));
   }
 
   private async find(tx: TenantClient, tenantId: string, id: string): Promise<DispatchDetails> {

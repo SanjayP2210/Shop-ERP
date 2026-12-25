@@ -124,6 +124,8 @@ model SaleItem {
   returnedQuantity     Decimal       @default(0) @map("returned_quantity") @db.Decimal(18, 3)
   /// Running total of active dispatches. The database checks it against them.
   dispatchedQuantity   Decimal       @default(0) @map("dispatched_quantity") @db.Decimal(18, 3)
+  /// What can be dispatched in all: quantity, less the goods returned without having been dispatched. Never rises.
+  dispatchableQuantity Decimal       @map("dispatchable_quantity") @db.Decimal(18, 3)
   createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 

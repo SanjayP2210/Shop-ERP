@@ -138,7 +138,7 @@ describe("purchases, sales and returns", () => {
 
   it("cannot return more than was sold", async () => {
     const sale = await run((s) => confirmedSale(s, shop));
-    await run((s) => s.update("sale_items", sale.itemId, { returned_quantity: "10" }));
+    await run((s) => s.update("sale_items", sale.itemId, { returned_quantity: "10", dispatchable_quantity: "0" }));
     await assertRejected(
       run((s) => s.query("UPDATE sale_items SET returned_quantity = returned_quantity + 0.001 WHERE id = $1", [sale.itemId])),
       /sale_items_returned_quantity_check/);
@@ -148,7 +148,8 @@ describe("purchases, sales and returns", () => {
     const sale = await run((s) => confirmedSale(s, shop));
     const returnSix = () => run(async (s) => {
       await s.query("SELECT id FROM sales WHERE id = $1 FOR UPDATE", [sale.id]);
-      await s.query("UPDATE sale_items SET returned_quantity = returned_quantity + 6 WHERE id = $1", [sale.itemId]);
+      await s.query(`UPDATE sale_items SET returned_quantity = returned_quantity + 6,
+        dispatchable_quantity = GREATEST(dispatchable_quantity - 6, 0) WHERE id = $1`, [sale.itemId]);
     });
     const results = await Promise.allSettled([returnSix(), returnSix()]);
     assert.deepEqual(results.map((r) => r.status).sort(), ["fulfilled", "rejected"]);

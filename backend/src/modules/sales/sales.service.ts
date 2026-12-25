@@ -88,6 +88,7 @@ const ITEM = {
   igstAmount: true,
   lineTotal: true,
   returnedQuantity: true,
+  dispatchableQuantity: true,
   dispatchedQuantity: true,
 } satisfies Prisma.SaleItemSelect;
 
@@ -180,7 +181,7 @@ export class SalesService {
       };
       const rows = await tx.sale.findMany({
         where,
-        select: { ...SALE, items: { select: { quantity: true, dispatchedQuantity: true } } },
+        select: { ...SALE, items: { select: { dispatchableQuantity: true, dispatchedQuantity: true } } },
         orderBy: [{ [sortBy]: sortOrder }, { id: sortOrder }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
@@ -561,7 +562,14 @@ export class SalesService {
     ids: string[],
   ): Promise<string[]> {
     const saved = await tx.saleItem.createManyAndReturn({
-      data: items.map((item, index) => ({ ...item, id: ids[index], tenantId, saleId, lineNumber: index + 1 })),
+      data: items.map((item, index) => ({
+        ...item,
+        dispatchableQuantity: item.quantity,
+        id: ids[index],
+        tenantId,
+        saleId,
+        lineNumber: index + 1,
+      })),
       select: { id: true, lineNumber: true },
     });
     return saved.sort((a, b) => a.lineNumber - b.lineNumber).map(({ id }) => id);
@@ -690,7 +698,7 @@ function viewSale<Row extends { invoiceDate: Date; status: string }>(
 
 /** The same rule as `dispatchStatus`, as a filter. */
 function whereDispatched(tx: TenantClient, status: DispatchState): Prisma.SaleWhereInput {
-  const open = { dispatchedQuantity: { lt: tx.saleItem.fields.quantity } };
+  const open = { dispatchedQuantity: { lt: tx.saleItem.fields.dispatchableQuantity } };
   const some: Prisma.SaleWhereInput = { items: { some: { dispatchedQuantity: { gt: 0 } } } };
   const where: Record<DispatchState, Prisma.SaleWhereInput> = {
     PENDING: { items: { every: { dispatchedQuantity: 0 } } },
