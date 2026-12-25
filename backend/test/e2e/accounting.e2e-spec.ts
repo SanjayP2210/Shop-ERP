@@ -152,7 +152,10 @@ describe("ledgers, opening balances and payment methods", () => {
         ...["createdAt", "date", "description", "document", "id", "type"],
       ]);
       expect(seen.entries[0].document).toEqual({ type: "PURCHASE", id: bill.id });
-      expect(JSON.stringify(seen)).not.toMatch(/840|800|"40/);
+      // Random IDs and times may contain the same digits.
+      const text = JSON.stringify(seen, (key, value: unknown) => (/^(id|createdAt)$/.test(key) ? undefined : value));
+      expect(text).toContain("PAY/");
+      expect(text).not.toMatch(/840|800|"40/);
     });
   });
 
