@@ -101,9 +101,11 @@ Staff can change any draft until it is confirmed. So between the moment an owner
 | A discount above 5 percent, or a date more than 7 days back | Required. Without it: `400 REVIEWED_VERSION_REQUIRED` |
 | Neither | Optional, but checked if it is sent |
 
-If the draft was changed after that version, the answer is `409 SALE_OUTDATED` and nothing is saved: no number, stock movement, receivable or authorization. Load the draft again, let the user review it, and confirm with the new `updatedAt`. Never send a fresh `updatedAt` without showing the draft: that would approve what nobody has seen.
+If the draft was changed after that version, the answer is `409 SALE_OUTDATED` and nothing is saved: no number, stock movement, receivable or authorization. Load the draft again, let the user review it, and confirm with the new `updatedAt`. Never send a fresh `updatedAt` without showing the draft: that would approve what nobody has seen. This includes the `updatedAt` in the answer to a `PATCH`: a draft that is saved again keeps what others changed in the meantime, so show the returned draft first.
 
 The version is compared with the row in the database, after confirmation has locked it. A change that comes at the same moment either is saved first, and the confirmation is refused, or waits, and is refused because the invoice is confirmed.
+
+The version covers the draft itself, with its customer, date, lines, prices and discounts. The customer's name, phone, GSTIN and addresses, and the names and codes of the products, are copied again at confirmation, so that the invoice shows the current ones. Changing them does not make the version outdated, unless it changes the tax or the total or raises an exceptional discount (also `409 SALE_OUTDATED`).
 
 ### Numbers and dates
 
@@ -273,7 +275,7 @@ npm run db:seed          # adds the dispatch permissions to existing roles
 - A line sold above list price can offset a discount on another, as the discount is measured over the invoice.
 - On an invoice with goods that have no list price, any invoice discount counts against the other goods, so an owner or admin may be needed for a small one.
 - The rupee round-off can put the total up to 0.50 above the sum of MRP prices. To confirm with the accountant.
-- Only sales are confirmed by version. If an owner confirms a sales return dated more than 7 days back, its draft may have been changed after they opened it. Only owners and admins can change it.
+- Only sales are confirmed by version. If an owner confirms a sales return dated more than 7 days back, its draft may have been changed after they opened it. By default, only owners and admins can change it.
 - A sales return has no cancellation, though the permission `sales-returns:cancel` exists.
 - No printable invoice or credit note, no frontend.
 
