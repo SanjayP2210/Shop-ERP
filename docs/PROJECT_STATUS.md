@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 0 | Requirements and Architecture | IN PROGRESS |
 | 1 | Foundation, Authentication and Tenant Management | IN PROGRESS |
-| 2 | Master Data Management | NOT STARTED |
+| 2 | Master Data Management | IN PROGRESS |
 | 3 | Purchase and Inventory | NOT STARTED |
 | 4 | Sales and Dispatch | NOT STARTED |
 | 5 | Accounting and Finance | NOT STARTED |
@@ -27,4 +27,5 @@ Task IDs use `<phase>.<sequence>`. Task statuses are `NOT STARTED`, `IN PROGRESS
 | 3 | Authentication and authorization | `feature/task-3-authentication-authorization` | DONE | 1, 2 | [Sign-in, sessions, business selection, roles and permissions](architecture/authentication.md) implemented. Merged (PR #6). Open: delivery of password resets, and creating the first business and user. |
 | 3.1 | Session limits, permission catalogue and CSRF protection | `feature/task-3-permissions-and-sessions` | DONE | 3 | The final Task 3 decisions, made after PR #6 was merged: [session expiry](architecture/authentication.md#tokens-and-sessions), [roles and their seed](architecture/authentication.md#roles-and-permissions-data), CSRF protection. Merged (PR #7). |
 | 3.2 | Staff sales confirmation | `feature/task-3-staff-sales-confirmation` | DONE | 3.1 | Permissions for the [decision](requirements/open-questions.md#oq-03-staff-permissions) made after PR #7 was merged, including a migration for existing staff roles. Merged (PR #8). The sales module, which applies the rules, is Phase 4. Open: [which discounts are exceptional](requirements/open-questions.md#oq-29-exceptional-discounts). |
-| 4 | Business (tenant) foundation and business management | `feature/task-4-business-tenant-foundation` | IN REVIEW | 3.2 | [Business profile, settings, deactivation, members and audit trail](architecture/business-management.md). No schema or permission changes. Awaiting review and merge. Open: [what is not implemented](architecture/business-management.md#not-implemented). |
+| 4 | Business (tenant) foundation and business management | `feature/task-4-business-tenant-foundation` | DONE | 3.2 | [Business profile, settings, deactivation, members and audit trail](architecture/business-management.md). No schema or permission changes. Merged (PR #9). Open: [what is not implemented](architecture/business-management.md#not-implemented). |
+| 5 | Product and master data management | `feature/task-5-product-management` | IN REVIEW | 4 | [Categories, brands, units and products](architecture/product-management.md), with a [migration](architecture/product-management.md#migration) for case-insensitive uniqueness. Awaiting review and merge. Open: [what is not implemented](architecture/product-management.md#not-implemented). |

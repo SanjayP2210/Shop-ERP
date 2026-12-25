@@ -27,7 +27,8 @@ export async function overlapping<T>(
   }
 }
 
-async function waitForLocks(db: TestDatabase, expected: number): Promise<void> {
+/** Resolves when this many connections of the database wait for a lock. */
+export async function waitForLocks(db: TestDatabase, expected: number): Promise<void> {
   for (let tries = 0; tries < 400; tries++) {
     const { rows } = await db.pool.query<{ waiting: number }>(
       `SELECT count(*)::int AS waiting FROM pg_stat_activity

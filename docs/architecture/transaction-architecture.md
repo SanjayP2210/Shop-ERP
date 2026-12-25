@@ -20,9 +20,10 @@ The **safety rules** are Accepted where they come from [CLAUDE.md](../../CLAUDE.
   1. Idempotency record
   2. Source documents (by ID)
   3. Financial year (shared lock, so it cannot close mid-posting)
-  4. Stock balance rows, sorted by product then batch
-  5. Money rows: invoices being settled, accounts with a stored balance (sorted by ID)
-  6. Document number counter, last, to keep it locked briefly
+  4. Products, then their units (shared locks, each sorted by ID), so that [what a movement relies on](product-management.md#for-the-inventory-module) cannot change
+  5. Stock balance rows, sorted by product then batch
+  6. Money rows: invoices being settled, accounts with a stored balance (sorted by ID)
+  7. Document number counter, last, to keep it locked briefly
 - A missing balance row is created with `INSERT ... ON CONFLICT DO NOTHING` before locking.
 - On deadlock or serialization failure (Prisma `P2034`, or the equivalent raw query error), retry the whole transaction a few times, then return `409`.
 - Set lock and transaction timeouts.

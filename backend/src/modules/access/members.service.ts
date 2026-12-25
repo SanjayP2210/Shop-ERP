@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { requireTenant, requireUser } from "../../common/context/request-context.ts";
+import type { PageQueryDto } from "../../common/dto/page-query.dto.ts";
 import { userByIdentifier } from "../../common/identifier.ts";
 import { DatabaseService } from "../../database/database.service.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
@@ -13,7 +14,6 @@ import type { RecordStatus } from "../../generated/prisma/enums.ts";
 import { AuditService } from "../audit/index.ts";
 import { AccessService } from "./access.service.ts";
 import type { AddMemberDto } from "./dto/add-member.dto.ts";
-import type { ListMembersDto } from "./dto/list-members.dto.ts";
 import type { PermissionCode, RoleCode } from "./permission-catalogue.ts";
 
 const MEMBER = {
@@ -42,7 +42,7 @@ export class MembersService {
     private readonly audit: AuditService,
   ) {}
 
-  async list({ page, pageSize }: ListMembersDto): Promise<{ members: Member[]; total: number }> {
+  async list({ page, pageSize }: PageQueryDto): Promise<{ members: Member[]; total: number }> {
     const tenantId = requireTenant().id;
     return this.database.withTenant(tenantId, async (tx) => ({
       members: await tx.businessMembership.findMany({

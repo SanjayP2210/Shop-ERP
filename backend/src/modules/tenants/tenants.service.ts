@@ -3,7 +3,7 @@ import { requireTenant } from "../../common/context/request-context.ts";
 import { DatabaseService } from "../../database/database.service.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import { AccessService } from "../access/index.ts";
-import { type AuditEntry, AuditService } from "../audit/index.ts";
+import { type AuditEntry, AuditService, changedValues } from "../audit/index.ts";
 import type { UpdateBusinessDto } from "./dto/update-business.dto.ts";
 import type { UpdateSettingsDto } from "./dto/update-settings.dto.ts";
 
@@ -67,15 +67,7 @@ export class TenantsService {
   private async change(action: AuditEntry["action"], requested: Changes): Promise<void> {
     await this.access.changeBusiness(async (tx, id) => {
       const current = await tx.business.findUniqueOrThrow({ where: { id }, select: { ...PROFILE, ...SETTINGS } });
-
-      const before: Record<string, string | null> = {};
-      const after: Record<string, string | null> = {};
-      for (const field of Object.keys(requested) as (keyof Changes)[]) {
-        const value = requested[field];
-        if (value === undefined || value === current[field]) continue;
-        before[field] = current[field];
-        after[field] = value;
-      }
+      const { before, after } = changedValues<Required<Changes>>(current, requested);
       if (Object.keys(after).length === 0) return;
 
       await tx.business.update({ where: { id }, data: after, select: { id: true } });

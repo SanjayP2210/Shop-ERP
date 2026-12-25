@@ -30,6 +30,7 @@ describe("UpdateBusinessDto", () => {
     ["an empty name", { name: "  " }],
     ["no name", { name: null }],
     ["a long name", { name: "x".repeat(201) }],
+    ["a name too long for its column", { name: "a\uFE0F".repeat(200) }],
     ["a short GSTIN", { gstin: "24AAAAA0000A1Z" }],
     ["a GSTIN in lower case", { gstin: "24aaaaa0000a1z5" }],
     ["a state name", { stateCode: "GJ" }],

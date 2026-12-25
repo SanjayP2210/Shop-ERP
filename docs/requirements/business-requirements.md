@@ -1,6 +1,6 @@
 # Business Requirements
 
-Entry point for the Shop ERP business requirements and workflow specification (Task 0.3). No application code exists yet.
+Entry point for the Shop ERP business requirements and workflow specification (Task 0.3). What is implemented so far is in [Project status](../PROJECT_STATUS.md).
 
 **Approval:** this specification is awaiting review by the business owner (Vipul). Nothing labelled Proposed or Pending is an agreed requirement.
 
@@ -116,9 +116,9 @@ These are the defaults of a new business. The permission code of each capability
 | **View** suppliers, customers, products, categories, stock quantities, purchases, sales | Yes | Yes | Yes |
 | View customer and supplier ledgers | Yes | Yes | Yes |
 | View returns, and the list of payments | Yes | Yes | No |
-| View stock cost, stock value and margin | Yes | Yes | No |
+| View stock cost (including a product's purchase price), stock value and margin | Yes | Yes | No |
 | **Create and edit** customers | Yes | Yes | Yes |
-| Create and edit suppliers, products, categories | Yes | Yes | No |
+| Create and edit suppliers, products, categories (with brands and units) | Yes | Yes | No |
 | Edit product prices and tax rate | Yes | Yes | No |
 | **Deactivate** master data | Yes | Yes | No |
 | **Sales:** create, edit drafts, confirm | Yes | Yes | Yes |

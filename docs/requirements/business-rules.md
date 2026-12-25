@@ -8,7 +8,7 @@ Uniqueness is always within one business.
 
 | ID | Rule | Status |
 | --- | --- | --- |
-| BR-01 | Product SKU is unique; barcode is unique when present. Codes of inactive products are not reused | R (SKU), P |
+| BR-01 | Product codes, unit symbols, and the names of categories, brands and units are unique, ignoring case and surrounding spaces. Barcode is unique when present. Values of inactive records are not reused | R (product code), D ([AD-26](../ARCHITECTURE_DECISIONS.md)), P |
 | BR-02 | A supplier GSTIN is unique among suppliers, and a customer GSTIN among customers | P |
 | BR-03 | Our sales invoice, return and receipt numbers are unique within their series and never reused ([OQ-08](open-questions.md#oq-08-document-numbering)) | P |
 | BR-04 | The same supplier invoice number cannot be confirmed twice for one supplier in one financial year, ignoring case and surrounding spaces. A cancelled purchase frees the number | P |

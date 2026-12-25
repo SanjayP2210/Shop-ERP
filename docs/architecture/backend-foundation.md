@@ -2,7 +2,7 @@
 
 What Task 2 implemented. The overall design, including parts not built yet, is in [Backend architecture](backend-architecture.md). Setup and commands are in the [backend README](../../backend/README.md), and settings in [Backend environment](backend-environment.md).
 
-Task 3 added [authentication and authorization](authentication.md), and Task 4 [business management](business-management.md). Redis, the job worker and the trading modules (products, purchases, sales and so on) are **not** implemented.
+Task 3 added [authentication and authorization](authentication.md), Task 4 [business management](business-management.md), and Task 5 [product management](product-management.md). Redis, the job worker and the trading modules (purchases, sales and so on) are **not** implemented.
 
 ## Structure
 
@@ -15,11 +15,13 @@ backend/src/
 ├── config/                 # Validated environment, logger
 ├── database/               # Prisma Client and tenant transactions
 ├── health/
-├── modules/                # access, audit, auth, tenants
+├── modules/                # access, audit, auth, catalog, tenants
 └── generated/prisma/       # Generated, not committed
 ```
 
 Business modules go in `src/modules/<module>/` and are imported in `app.module.ts`.
+
+Shared helpers: validation decorators in `common/decorators/validation.decorators.ts`, `PageQueryDto` for paged lists in `common/dto/page-query.dto.ts`, `containsText` (literal, case-insensitive search) in `database/text-filter.ts`, and `violatedIndex` (which unique index a write broke) in `database/unique-violation.ts`.
 
 The project uses ES modules. Relative imports carry the `.ts` extension, which the build rewrites to `.js`.
 
@@ -123,8 +125,8 @@ Rules for future services:
 
 | Suite | Covers |
 | --- | --- |
-| Unit (Jest, `src/**/*.spec.ts`) | Configuration, validation, log level, health, access guards, permission catalogue, password rules, cookie, origin and CSRF checks |
-| End-to-end (Jest and Supertest, `test/e2e/`) | The real application on real PostgreSQL, as a restricted login role: startup, shutdown, outage, responses, errors, CORS, authentication, authorization, the permissions of each role, the permission seed, business and member management, tenant isolation |
-| Database (Node.js runner, `test/*.test.ts`) | Schema rules from Task 1 |
+| Unit (Jest, `src/**/*.spec.ts`) | Configuration, validation, log level, health, access guards, permission catalogue, password rules, cookie, origin and CSRF checks, shared and catalog input rules, search text, audit values |
+| End-to-end (Jest and Supertest, `test/e2e/`) | The real application on real PostgreSQL, as a restricted login role: startup, shutdown, outage, responses, errors, CORS, authentication, authorization, the permissions of each role, the permission seed, business and member management, product and master data management, tenant isolation |
+| Database (Node.js runner, `test/*.test.ts`) | What the schema guarantees: tenant isolation, documents, stock, payments, confirming a sale, and uniqueness in the catalog with its migration |
 
 `createApplication` in `test/support/application.ts` starts the application for a test, optionally with test-only controllers.

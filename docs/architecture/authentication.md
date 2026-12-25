@@ -92,11 +92,12 @@ Roles and permissions are read from the database on each request and never taken
 | Decorator | Admits |
 | --- | --- |
 | `@Permissions(["sales:cancel"])` | Users whose role in the selected business has **every** listed permission. The normal choice |
+| `@AnyPermission(["products:update", "products:update-prices"])` | Users with **at least one** of the listed permissions. For a route where the request decides which is needed; the service checks that |
 | `@Roles(["BUSINESS_OWNER"])` | Users with **one of** the listed roles. Avoid it: ownership, too, has permissions |
 | `@AuthenticatedOnly()` | Any signed-in user, even without a selected business |
 | `@Public()` | Everyone |
 
-**A route without any of these is closed** to everybody, and the attempt is logged as an error. A decorator on a handler replaces the same decorator on its controller. `@Roles` and `@Permissions` together must both be satisfied.
+**A route without any of these is closed** to everybody, and the attempt is logged as an error. A decorator on a handler replaces the same decorator on its controller. Different decorators on one route, such as `@Roles` and `@Permissions`, must all be satisfied.
 
 ```ts
 @Controller("sales")
@@ -111,7 +112,7 @@ export class SalesController {
 
 The initial role codes are `BUSINESS_OWNER`, `BUSINESS_ADMIN` and `STAFF`. Each business has its own role rows, so a permission set can differ between businesses. What each role may do is in the [permission matrix](../requirements/business-requirements.md#permission-matrix).
 
-[permission-catalogue.ts](../../backend/src/modules/access/permission-catalogue.ts) lists every permission and the default roles. `@Permissions` accepts only codes from it, so a typing error does not compile. **The catalogue grants nothing by itself:** requests are decided by the rows in `role_permissions`, and a permission without a row is denied, even to the owner.
+[permission-catalogue.ts](../../backend/src/modules/access/permission-catalogue.ts) lists every permission and the default roles. `@Permissions` and `@AnyPermission` accept only codes from it, so a typing error does not compile. **The catalogue grants nothing by itself:** requests are decided by the rows in `role_permissions`, and a permission without a row is denied, even to the owner.
 
 **Ownership.** `ownership:transfer`, `ownership:manage-owners`, `ownership:manage-settings` and `business:deactivate` work only for `BUSINESS_OWNER`. `AccessService` ignores them on every other role, even if a row assigns them. The [member endpoints](business-management.md#rules-for-members) also require `ownership:manage-owners` whenever the owner role or an owner is involved, because `users:update` alone would let an admin make owners.
 

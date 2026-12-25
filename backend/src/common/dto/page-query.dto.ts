@@ -1,7 +1,8 @@
 import { Type } from "class-transformer";
 import { IsInt, Max, Min } from "class-validator";
 
-export class ListMembersDto {
+/** The page of a list that a request asks for. */
+export class PageQueryDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)

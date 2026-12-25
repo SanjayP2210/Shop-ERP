@@ -2,7 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { type ExecutionContext, ForbiddenException, Logger } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { type ActiveTenant, runInRequestContext } from "../../common/context/request-context.ts";
-import { AuthenticatedOnly, Permissions, Public, Roles } from "./access.decorators.ts";
+import { AnyPermission, AuthenticatedOnly, Permissions, Public, Roles } from "./access.decorators.ts";
 import { PermissionsGuard } from "./permissions.guard.ts";
 import { RolesGuard } from "./roles.guard.ts";
 
@@ -13,6 +13,8 @@ class Open {
   me() {}
   @Permissions(["sales:view", "sales:cancel"])
   cancel() {}
+  @AnyPermission(["sales:view", "sales:cancel"])
+  either() {}
   @Roles(["BUSINESS_OWNER", "BUSINESS_ADMIN"])
   manage() {}
   @Roles(["BUSINESS_OWNER"])
@@ -26,6 +28,8 @@ class Protected {
   inherited() {}
   @Permissions(["sales:cancel"])
   stricter() {}
+  @AnyPermission(["sales:create", "sales:cancel"])
+  narrowed() {}
 }
 
 const reflector = new Reflector();
@@ -54,6 +58,25 @@ describe("access guards", () => {
     expect(() => allowed(Open, "cancel", { role: "BUSINESS_OWNER" })).toThrow(ForbiddenException);
   });
 
+  it.each([
+    ["the first", ["sales:view"]],
+    ["the second", ["sales:cancel"]],
+    ["both", ["sales:view", "sales:cancel"]],
+  ])("allows with %s of the alternative permissions", (_which, codes) => {
+    expect(allowed(Open, "either", permissions(...codes))).toBe(true);
+  });
+
+  it("refuses without any of the alternative permissions, even to the owner", () => {
+    expect(() => allowed(Open, "either", permissions("sales:create"))).toThrow(ForbiddenException);
+    expect(() => allowed(Open, "either", { role: "BUSINESS_OWNER" })).toThrow(ForbiddenException);
+  });
+
+  it("requires the permissions of the controller and one of the alternatives of the handler", () => {
+    expect(allowed(Protected, "narrowed", permissions("sales:view", "sales:create"))).toBe(true);
+    expect(() => allowed(Protected, "narrowed", permissions("sales:view"))).toThrow(ForbiddenException);
+    expect(() => allowed(Protected, "narrowed", permissions("sales:create"))).toThrow(ForbiddenException);
+  });
+
   it("requires one of the listed roles", () => {
     expect(allowed(Open, "manage", { role: "BUSINESS_ADMIN" })).toBe(true);
     expect(() => allowed(Open, "manage", { role: "STAFF" })).toThrow(ForbiddenException);
@@ -71,7 +94,7 @@ describe("access guards", () => {
   });
 
   it("requires a selected business for roles and permissions", () => {
-    for (const method of ["cancel", "manage"]) {
+    for (const method of ["cancel", "either", "manage"]) {
       expect(() => allowed(Open, method)).toThrow("Select a business to continue");
     }
   });

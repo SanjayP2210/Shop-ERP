@@ -45,14 +45,14 @@ These apply to every workflow and are not repeated:
 | Aspect | Detail |
 | --- | --- |
 | Starting condition | Category and unit exist, or are added first |
-| User action | Enter name, SKU, category, unit, prices, MRP, GST %, HSN, minimum level, batch tracking; save. Opening stock is a separate owner action |
-| Validation | Unique SKU and barcode; non-negative prices; valid GST rate; selling price within MRP ([BR-14](business-rules.md#pricing-discounts-and-gst)) |
+| User action | Enter name, product code, category, unit, prices, MRP, GST %, HSN, minimum level, batch tracking; save. Opening stock is a separate owner action |
+| Validation | Unique product code and barcode; non-negative prices; valid GST rate; selling price within MRP ([BR-14](business-rules.md#pricing-discounts-and-gst)) |
 | State changes | Active product with zero stock; opening stock entry records a movement with unit cost |
 | Stock impact | None at creation; increase at opening stock |
 | Ledger impact | None |
 | Payment impact | None |
 | Final result | Product is available to purchases and, once in stock, to sales |
-| Failure scenarios | Duplicate SKU or barcode; missing field; price above MRP; opening stock entered twice, or without batch or expiry for a tracked product |
+| Failure scenarios | Duplicate product code or barcode; missing field; price above MRP; opening stock entered twice, or without batch or expiry for a tracked product |
 
 ## Purchase flow
 

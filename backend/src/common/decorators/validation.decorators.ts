@@ -1,0 +1,54 @@
+import { applyDecorators } from "@nestjs/common";
+import { Transform } from "class-transformer";
+import { IsUUID, Matches, ValidateIf } from "class-validator";
+
+/** Removes surrounding spaces. Anything but text is left to the validators. */
+export const Trim = () =>
+  Transform(({ value }: { value: unknown }) => (typeof value === "string" ? value.trim() : value));
+
+/** The field may be left out, but not be null. `@IsOptional()` allows both. */
+export const IsOmittable = () => ValidateIf((_, value) => value !== undefined);
+
+// PostgreSQL cannot store NUL or half a surrogate pair, so these are refused with the other control
+// characters. The invisible joiners of Indian scripts are neither and stay allowed. The patterns count
+// characters as PostgreSQL does. `@MaxLength()` does not, and lets text pass that a column refuses.
+
+/** One line of 1 to `max` characters, without surrounding spaces. */
+export const IsLine = (max: number) =>
+  applyDecorators(
+    Trim(),
+    Matches(new RegExp(`^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}]{1,${max}}$`, "u"), {
+      message: `$property must be text of 1 to ${max} characters on one line`,
+    }),
+  );
+
+/** Like {@link IsLine}, with line breaks and tabs. */
+export const IsText = (max: number) =>
+  applyDecorators(
+    Trim(),
+    Matches(new RegExp(`^(?:[^\\p{Cc}\\p{Cs}]|[\\t\\r\\n]){1,${max}}$`, "u"), {
+      message: `$property must be text of 1 to ${max} characters without control characters`,
+    }),
+  );
+
+/** The ID of another record, in lower case as PostgreSQL returns it, so that the two can be compared. */
+export const IsId = () =>
+  applyDecorators(
+    Transform(({ value }: { value: unknown }) => (typeof value === "string" ? value.toLowerCase() : value)),
+    IsUUID(),
+  );
+
+/**
+ * A decimal of 0 or more that fits NUMERIC(precision, scale), as text. JSON numbers are refused,
+ * because they are floating-point.
+ */
+export const IsDecimalString = (precision: number, scale: number) =>
+  Matches(new RegExp(`^\\d{1,${precision - scale}}(?:\\.\\d{1,${scale}})?$`), {
+    message: `$property must be a decimal string of 0 or more, with at most ${precision - scale} digits before and ${scale} after the point`,
+  });
+
+/** A percentage from 0 to 100 that fits NUMERIC(7,4), as text. */
+export const IsPercentage = () =>
+  Matches(/^(?:\d{1,2}(?:\.\d{1,4})?|100(?:\.0{1,4})?)$/, {
+    message: "$property must be a decimal string from 0 to 100, with at most 4 digits after the point",
+  });
