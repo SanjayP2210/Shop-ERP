@@ -103,6 +103,9 @@ const DESCRIPTIONS = {
   SUPPLIER_REFUND: "Refund",
 } as const satisfies Record<PaymentType, string>;
 
+/** Their references name one transfer. One user may call it UPI and another one a bank transfer. */
+const TRANSFERS = ["UPI", "BANK_TRANSFER"] as const;
+
 /** Money in and out. It counts at once, is never edited, and is corrected by reversing it (BR-26). */
 @Injectable()
 export class PaymentsService {
@@ -396,13 +399,20 @@ export class PaymentsService {
     const reference = referenceNumber
       ? ({ equals: referenceNumber.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" } as const)
       : null;
-    const isUnique = reference && (kind === "UPI" || kind === "BANK_TRANSFER");
+    const isUnique = referenceNumber && TRANSFERS.some((transfer) => transfer === kind);
+    if (isUnique) {
+      // Any party may have the same reference, so the lock on this party is not enough.
+      const name = `${tenantId}/${paymentType}/${referenceNumber.toLowerCase()}`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${name}, 0))`;
+    }
     const found = await tx.payment.findFirst({
       where: {
         ...{ tenantId, paymentType, status: "POSTED" },
         OR: [
           { ...(rest as Prisma.PaymentWhereInput), referenceNumber: reference },
-          ...(isUnique ? [{ referenceNumber: reference, paymentMethod: { is: { kind } } }] : []),
+          ...(isUnique
+            ? [{ referenceNumber: reference, paymentMethod: { is: { kind: { in: [...TRANSFERS] } } } }]
+            : []),
         ],
       },
       select: { paymentNumber: true },

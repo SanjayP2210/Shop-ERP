@@ -80,7 +80,7 @@ const TABLES = {
 
 /**
  * What is still to be paid. One query needs documents, returns, payments and opening balances together, so
- * this reads tables of other modules, but never writes them (AD-60).
+ * this reads tables of other modules, but never writes them (AD-63).
  */
 @Injectable()
 export class OutstandingService {

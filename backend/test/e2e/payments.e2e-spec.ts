@@ -181,6 +181,14 @@ describe("payments", () => {
       expect(outcomes(responses)).toEqual(["201", "409 POSSIBLE_DUPLICATE"]);
     });
 
+    it("notices one transfer that is entered for two customers at the same moment", async () => {
+      const values = { paymentMethodId: m.methods.UPI, referenceNumber: "UTR-SAME" };
+      const requests = [await m.customer(), await m.customer()].map((id) => m.receipt(id, "42", values));
+      const sends = requests.map((request) => () => m.send(RECEIPTS, request));
+      const responses = await overlapping(p.database.owner, p.shop.tenantId, sends);
+      expect(outcomes(responses)).toEqual(["201", "409 POSSIBLE_DUPLICATE"]);
+    });
+
     it("asks before it saves what looks like the same payment", async () => {
       const [customerId, other] = [await m.customer(), await m.customer()];
       const first = await m.received(customerId, "75");
@@ -197,6 +205,8 @@ describe("payments", () => {
       const { id } = await m.received(customerId, "20", upi);
       const repeated = m.receipt(other, "30", { ...upi, referenceNumber: "upi_100%A" });
       await refused(RECEIPTS, repeated, 409, "POSSIBLE_DUPLICATE");
+      const asBank = { ...repeated, paymentMethodId: m.methods["Bank transfer"] };
+      await refused(RECEIPTS, asBank, 409, "POSSIBLE_DUPLICATE");
       await m.received(other, "30", { ...upi, referenceNumber: "UPIx100ya" });
       // A reversed payment is no longer in the way.
       data(await m.reverse(id), 200);
