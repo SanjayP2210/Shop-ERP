@@ -24,7 +24,7 @@ All under `/api/v1`. They work on the business selected in the session and accep
 
 By default owners and admins have all of these permissions. Staff view both, and create and edit customers, as [decided](../requirements/business-requirements.md#permission-matrix). Task 6 added no permission.
 
-**Activating needs the permission to deactivate.** For products and members it needs the one to edit. Here that would let staff, who may edit customers, undo a deactivation by an admin.
+**Activating needs the permission to deactivate.** For products and members it needs the one to edit. Here that would let staff, who may edit customers, undo a deactivation by an admin (AD-31).
 
 ## Fields
 
@@ -51,7 +51,7 @@ By default owners and admins have all of these permissions. Staff view both, and
 
 ### Codes
 
-A party entered without a code gets the next free one: `SUP-0001` or `CUS-0001`, counted in each business. Codes in use are skipped. A code can be changed later.
+A party entered without a code gets the next free one: `SUP-0001` or `CUS-0001`, counted in each business. Codes in use are skipped. A code can be changed later (AD-30).
 
 ### Shipping addresses of customers
 
@@ -121,16 +121,9 @@ Creation records all values. Later records hold only what changed, and the whole
 - Documents copy name, address, GSTIN and state when confirmed, so later changes here do not alter them.
 - Opening balances and ledgers have their own tables. Nothing here stores an amount.
 
-## To confirm
-
-| Choice made | Alternative |
-| --- | --- |
-| Codes are assigned as `SUP-0001` and `CUS-0001` | Another format, or codes always entered by hand |
-| Activating needs `suppliers:deactivate` or `customers:deactivate` | The permission to edit, as for products |
-| No PAN field: neither the schema nor the requirements have one, and a regular GSTIN contains it | An optional column |
-
 ## Known limitations
 
+- There is no PAN field ([AD-32](../ARCHITECTURE_DECISIONS.md)). A regular GSTIN contains the PAN.
 - The first two digits of the GSTIN are not compared with `stateCode`, [as for the business](business-management.md#not-implemented). Its check digit is not verified either.
 - `9876543210` and `+919876543210` are found by the same search, but the warning about duplicates treats them as different.
 - Credit limits and terms ([OQ-19](../requirements/open-questions.md#oq-19-credit-terms-and-limits)), walk-in customers ([OQ-22](../requirements/open-questions.md#oq-22-walk-in-customers)), licence numbers ([OQ-27](../requirements/open-questions.md#oq-27-regulatory-requirements)) and importing existing parties ([OQ-26](../requirements/open-questions.md#oq-26-existing-data-and-opening-balances)) are open questions.
