@@ -5,9 +5,15 @@ import type { DocumentType } from "../../generated/prisma/enums.ts";
 import { type FinancialYear, yearsOf } from "./financial-year.ts";
 
 /** Three letters at most, so that a number stays within the 16 characters of a GST invoice number. */
-const SERIES = { PURCHASE: "PUR", PURCHASE_RETURN: "PRT", STOCK_ADJUSTMENT: "ADJ" } as const satisfies Partial<
-  Record<DocumentType, string>
->;
+const SERIES = {
+  PURCHASE: "PUR",
+  PURCHASE_RETURN: "PRT",
+  STOCK_ADJUSTMENT: "ADJ",
+  SALE: "INV",
+  /** The number of a sales return is that of its credit note. */
+  SALES_RETURN: "CRN",
+  DISPATCH: "DSP",
+} as const satisfies Partial<Record<DocumentType, string>>;
 
 /** Numbers such as `PUR/26-27/00001` (OQ-08), counted per business, type of document and financial year. */
 @Injectable()

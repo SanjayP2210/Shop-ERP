@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
-import { exact, sum } from "../../common/decimal.ts";
-import { calculateReturn } from "./return-calculation.ts";
+import { exact, sum } from "./decimal.ts";
+import { calculateReturn } from "./document-calculation.ts";
 
 const original = {
   quantity: exact("3"),

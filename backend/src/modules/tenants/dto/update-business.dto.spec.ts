@@ -51,10 +51,22 @@ describe("UpdateSettingsDto", () => {
     expect(await parse(UpdateSettingsDto, { timezone: "Asia/Kolkata" })).toEqual({ timezone: "Asia/Kolkata" });
   });
 
-  it.each([{}, { timezone: "+05:30" }, { timezone: "India" }, { timezone: null }, { currency: "USD" }])(
-    "rejects %j",
-    async (body) => {
-      await expect(parse(UpdateSettingsDto, body)).rejects.toThrow(BadRequestException);
-    },
-  );
+  it("accepts the price setting alone or with the time zone", async () => {
+    for (const body of [{ salesPricesIncludeTax: false }, { timezone: "UTC", salesPricesIncludeTax: true }]) {
+      expect(await parse(UpdateSettingsDto, body)).toEqual(body);
+    }
+  });
+
+  it.each([
+    {},
+    { timezone: "+05:30" },
+    { timezone: "India" },
+    { timezone: null },
+    { timezone: null, salesPricesIncludeTax: true },
+    { salesPricesIncludeTax: null },
+    { salesPricesIncludeTax: "false" },
+    { currency: "USD" },
+  ])("rejects %j", async (body) => {
+    await expect(parse(UpdateSettingsDto, body)).rejects.toThrow(BadRequestException);
+  });
 });

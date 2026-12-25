@@ -1,6 +1,6 @@
 import { ConflictException, Injectable } from "@nestjs/common";
 import { type BusinessDate, fromDate, toDate } from "../../common/business-date.ts";
-import { exact } from "../../common/decimal.ts";
+import { type Decimal, exact } from "../../common/decimal.ts";
 import { conflict, invalid } from "../../common/errors.ts";
 import { TenantDatabase, type TenantClient, type TenantScope } from "../../database/tenant-database.ts";
 import { AuditService } from "../audit/index.ts";
@@ -13,6 +13,15 @@ export interface BatchDetails {
   batchNumber: string;
   expiryDate?: BusinessDate | null;
   mrp?: string | null;
+}
+
+/** What a sale needs to know of a batch. */
+export interface SellableBatch {
+  id: string;
+  productId: string;
+  batchNumber: string;
+  expiryDate: BusinessDate | null;
+  mrp: Decimal | null;
 }
 
 interface BatchRow {
@@ -44,6 +53,17 @@ export class BatchesService {
       }
       return this.insert(tx, scope, details);
     });
+  }
+
+  /** Batches by their ID, for other modules. IDs that the business does not have are missing. */
+  async lookup(tx: TenantClient, tenantId: string, ids: readonly string[]): Promise<Map<string, SellableBatch>> {
+    const rows = await tx.productBatch.findMany({
+      where: { tenantId, id: { in: [...new Set(ids)] } },
+      select: { id: true, productId: true, batchNumber: true, expiryDate: true, mrp: true },
+    });
+    return new Map(
+      rows.map(({ expiryDate, ...batch }) => [batch.id, { ...batch, expiryDate: expiryDate && fromDate(expiryDate) }]),
+    );
   }
 
   /**

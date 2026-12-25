@@ -1,0 +1,70 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from "@nestjs/common";
+import { ApiSuccess } from "../../common/types/api-response.ts";
+import { Permissions } from "../access/index.ts";
+import { IdempotencyKey } from "../settings/index.ts";
+import { CancelDto, CreateSaleDto, ListSalesDto, UpdateSaleDto } from "./dto/sale.dto.ts";
+import { type Sale, type SaleDetails, SalesService } from "./sales.service.ts";
+
+@Controller("sales")
+export class SalesController {
+  constructor(private readonly sales: SalesService) {}
+
+  @Permissions(["sales:view"])
+  @Get()
+  async list(@Query() query: ListSalesDto): Promise<ApiSuccess<Sale[]>> {
+    const { rows, total } = await this.sales.list(query);
+    return new ApiSuccess(rows, { meta: { page: query.page, pageSize: query.pageSize, total } });
+  }
+
+  @Permissions(["sales:view"])
+  @Get(":id")
+  async get(@Param("id", ParseUUIDPipe) id: string): Promise<SaleDetails> {
+    return this.sales.get(id);
+  }
+
+  @Permissions(["sales:create"])
+  @Post()
+  async create(
+    @Body() body: CreateSaleDto,
+    @IdempotencyKey() key: string | undefined,
+  ): Promise<ApiSuccess<SaleDetails>> {
+    const { sale, warnings } = await this.sales.create(body, key);
+    return new ApiSuccess(sale, { message: "Sale created", meta: { warnings } });
+  }
+
+  @Permissions(["sales:update"])
+  @Patch(":id")
+  async update(@Param("id", ParseUUIDPipe) id: string, @Body() body: UpdateSaleDto): Promise<ApiSuccess<SaleDetails>> {
+    const { sale, warnings } = await this.sales.update(id, body);
+    return new ApiSuccess(sale, { message: "Sale updated", meta: { warnings } });
+  }
+
+  @Permissions(["sales:delete-draft"])
+  @Delete(":id")
+  async delete(@Param("id", ParseUUIDPipe) id: string): Promise<ApiSuccess<null>> {
+    await this.sales.delete(id);
+    return new ApiSuccess(null, { message: "Draft deleted" });
+  }
+
+  /** An exceptional discount also needs `sales:authorize-discount`, which the service checks. */
+  @Permissions(["sales:confirm"])
+  @Post(":id/confirm")
+  @HttpCode(200)
+  async confirm(
+    @Param("id", ParseUUIDPipe) id: string,
+    @IdempotencyKey() key: string | undefined,
+  ): Promise<ApiSuccess<SaleDetails>> {
+    return new ApiSuccess(await this.sales.confirm(id, key), { message: "Sale confirmed" });
+  }
+
+  @Permissions(["sales:cancel"])
+  @Post(":id/cancel")
+  @HttpCode(200)
+  async cancel(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() { reason }: CancelDto,
+    @IdempotencyKey() key: string | undefined,
+  ): Promise<ApiSuccess<SaleDetails>> {
+    return new ApiSuccess(await this.sales.cancel(id, reason, key), { message: "Sale cancelled" });
+  }
+}

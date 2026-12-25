@@ -2,7 +2,8 @@ import { describe, expect, it } from "@jest/globals";
 import { BadRequestException } from "@nestjs/common";
 import { type Decimal, exact, sum } from "../../common/decimal.ts";
 import type { SupplyType } from "../../generated/prisma/enums.ts";
-import { apportion, calculatePurchase } from "./purchase-calculation.ts";
+import { apportion } from "../../common/document-calculation.ts";
+import { calculatePurchase } from "./purchase-calculation.ts";
 
 const line = (quantity: string, unitPrice: string, gstRate = "5", lineDiscountAmount = "0") => ({
   quantity: exact(quantity),

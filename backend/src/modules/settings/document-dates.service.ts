@@ -55,6 +55,16 @@ export class DocumentDatesService {
     return { id: year.id, startDate: fromDate(year.start_date), endDate: fromDate(year.end_date) };
   }
 
+  /** Refuses to change what a closed financial year holds. The year is locked until the transaction ends. */
+  async assertYearOpen(tx: TenantClient, tenantId: string, financialYearId: string): Promise<void> {
+    const [year] = await tx.$queryRaw<{ status: string }[]>`
+      SELECT status::text FROM financial_years
+      WHERE tenant_id = ${tenantId}::uuid AND id = ${financialYearId}::uuid FOR SHARE`;
+    if (year?.status !== "OPEN") {
+      throw new ConflictException({ code: "FINANCIAL_YEAR_CLOSED", message: "The financial year is closed" });
+    }
+  }
+
   private async lockYear(tx: TenantClient, tenantId: string, date: BusinessDate) {
     const [year] = await tx.$queryRaw<{ id: string; status: string; start_date: Date; end_date: Date }[]>`
       SELECT id, status::text, start_date, end_date FROM financial_years

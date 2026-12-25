@@ -1,0 +1,703 @@
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { type BusinessDate, fromDate, toDate, today } from "../../common/business-date.ts";
+import { requireTenant } from "../../common/context/request-context.ts";
+import { type Decimal, ZERO, exact } from "../../common/decimal.ts";
+import { invalid } from "../../common/errors.ts";
+import type { FieldError } from "../../common/types/api-response.ts";
+import { type TenantClient, TenantDatabase, type TenantScope } from "../../database/tenant-database.ts";
+import { containsText } from "../../database/text-filter.ts";
+import type { Prisma } from "../../generated/prisma/client.ts";
+import type { PermissionCode } from "../access/index.ts";
+import { CustomerLedgerService } from "../accounting/index.ts";
+import { AuditService } from "../audit/index.ts";
+import { ProductLookupService } from "../catalog/index.ts";
+import { CustomersService } from "../customers/index.ts";
+import { BatchesService, StockLedgerService, mayViewCost } from "../inventory/index.ts";
+import { DocumentDatesService, DocumentNumbersService, IdempotencyService } from "../settings/index.ts";
+import { type DocumentSettings, TenantsService } from "../tenants/index.ts";
+import { type DispatchState, dispatchStatus } from "./dispatch-status.ts";
+import { assertQuantityFits, given, json, lockSaleRow, notDraft } from "./documents.ts";
+import type { CreateSaleDto, ListSalesDto, UpdateSaleDto } from "./dto/sale.dto.ts";
+import { calculateSale, exceedsMrp, isExceptionalDiscount, onPriceBasis } from "./sales-calculation.ts";
+
+const AUTHORIZE_DISCOUNT: PermissionCode = "sales:authorize-discount";
+
+const SALE = {
+  id: true,
+  invoiceNumber: true,
+  invoiceDate: true,
+  customerId: true,
+  customerName: true,
+  customerPhone: true,
+  customerGstin: true,
+  placeOfSupply: true,
+  supplyType: true,
+  pricesIncludeTax: true,
+  subtotal: true,
+  invoiceDiscountAmount: true,
+  discountAmount: true,
+  effectiveDiscountPercent: true,
+  discountAuthorizedById: true,
+  taxableAmount: true,
+  cgstAmount: true,
+  sgstAmount: true,
+  igstAmount: true,
+  totalTax: true,
+  roundOff: true,
+  grandTotal: true,
+  paidAmount: true,
+  creditedAmount: true,
+  outstandingAmount: true,
+  paymentStatus: true,
+  status: true,
+  notes: true,
+  financialYear: { select: { id: true, name: true } },
+  confirmedAt: true,
+  confirmedById: true,
+  cancelledAt: true,
+  cancelledById: true,
+  cancellationReason: true,
+  createdAt: true,
+  createdById: true,
+  updatedAt: true,
+  updatedById: true,
+} satisfies Prisma.SaleSelect;
+
+const ITEM = {
+  id: true,
+  lineNumber: true,
+  productId: true,
+  productCode: true,
+  productName: true,
+  hsnCode: true,
+  unitSymbol: true,
+  batchId: true,
+  batchNumber: true,
+  expiryDate: true,
+  mrp: true,
+  quantity: true,
+  listPrice: true,
+  unitPrice: true,
+  grossAmount: true,
+  lineDiscountAmount: true,
+  invoiceDiscountShare: true,
+  gstRate: true,
+  taxableAmount: true,
+  cgstAmount: true,
+  sgstAmount: true,
+  igstAmount: true,
+  lineTotal: true,
+  returnedQuantity: true,
+  dispatchedQuantity: true,
+} satisfies Prisma.SaleItemSelect;
+
+const SELLER = {
+  sellerName: true,
+  sellerGstin: true,
+  sellerStateCode: true,
+  sellerAddress: true,
+  billingAddress: true,
+  shippingAddress: true,
+} satisfies Prisma.SaleSelect;
+
+type SaleRow = Prisma.SaleGetPayload<{ select: typeof SALE }>;
+type ItemRow = Prisma.SaleItemGetPayload<{ select: typeof ITEM }> & { unitCost?: Decimal | null };
+
+/** In a list, without the lines. */
+export type Sale = Omit<SaleRow, "invoiceDate"> & {
+  invoiceDate: BusinessDate;
+  /** Of a confirmed sale, from its active dispatches. Null otherwise. */
+  dispatchStatus: DispatchState | null;
+};
+export type SaleDetails = Sale &
+  Prisma.SaleGetPayload<{ select: typeof SELLER }> & {
+    items: (Omit<ItemRow, "expiryDate"> & { expiryDate: BusinessDate | null })[];
+  };
+
+export interface SavedSale {
+  sale: SaleDetails;
+  warnings: FieldError[];
+}
+
+/** What a user enters, and what decides whether a saved draft still adds up. */
+const VALUES = {
+  customerId: true,
+  invoiceDate: true,
+  notes: true,
+  pricesIncludeTax: true,
+  supplyType: true,
+  invoiceDiscountAmount: true,
+  taxableAmount: true,
+  totalTax: true,
+  grandTotal: true,
+  effectiveDiscountPercent: true,
+  items: {
+    select: { productId: true, batchId: true, quantity: true, unitPrice: true, lineDiscountAmount: true },
+    orderBy: { lineNumber: "asc" },
+  },
+} satisfies Prisma.SaleSelect;
+type Values = Prisma.SaleGetPayload<{ select: typeof VALUES }>;
+
+/** A sale that was checked and calculated, but not saved. */
+type Prepared = Awaited<ReturnType<SalesService["prepare"]>>;
+
+/**
+ * Sales invoices. Only drafts can be changed. A confirmed sale has taken its goods out of stock, and is
+ * corrected by a return or, while nothing has left the shop, by cancelling it.
+ */
+@Injectable()
+export class SalesService {
+  constructor(
+    private readonly database: TenantDatabase,
+    private readonly tenants: TenantsService,
+    private readonly customers: CustomersService,
+    private readonly products: ProductLookupService,
+    private readonly dates: DocumentDatesService,
+    private readonly numbers: DocumentNumbersService,
+    private readonly idempotency: IdempotencyService,
+    private readonly batches: BatchesService,
+    private readonly stock: StockLedgerService,
+    private readonly customerLedger: CustomerLedgerService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async list(query: ListSalesDto): Promise<{ rows: Sale[]; total: number }> {
+    const { search, status, customerId, productId, batchNumber, paymentStatus, dispatchStatus: dispatch } = query;
+    const { dateFrom, dateTo, sortBy, sortOrder } = query;
+    return this.database.run(async (tx, { tenantId }) => {
+      const where: Prisma.SaleWhereInput = {
+        tenantId,
+        status,
+        customerId,
+        paymentStatus,
+        invoiceDate: { gte: dateFrom && toDate(dateFrom), lte: dateTo && toDate(dateTo) },
+        AND: [
+          productId ? { items: { some: { productId } } } : {},
+          batchNumber ? { items: { some: { batchNumber: containsText(batchNumber) } } } : {},
+          dispatch ? whereDispatched(tx, dispatch) : {},
+          search ? { OR: [{ invoiceNumber: containsText(search) }, { customerName: containsText(search) }] } : {},
+        ],
+      };
+      const rows = await tx.sale.findMany({
+        where,
+        select: { ...SALE, items: { select: { quantity: true, dispatchedQuantity: true } } },
+        orderBy: [{ [sortBy]: sortOrder }, { id: sortOrder }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      });
+      return {
+        rows: rows.map(({ items, ...sale }) => viewSale(sale, items)),
+        total: await tx.sale.count({ where }),
+      };
+    });
+  }
+
+  async get(id: string): Promise<SaleDetails> {
+    return this.database.run((tx, { tenantId }) => this.find(tx, tenantId, id));
+  }
+
+  async create(request: CreateSaleDto, key: string | undefined): Promise<SavedSale> {
+    return this.database.post(async (tx, scope) => {
+      const { tenantId, userId } = scope;
+      const id = await this.idempotency.once(tx, scope, key, "sale.create", request, async () => {
+        const settings = await this.tenants.documentSettings(tx, { lock: true });
+        const sale = await this.prepare(tx, tenantId, settings, request, settings.salesPricesIncludeTax, "document");
+        const { id } = await tx.sale.create({
+          data: { ...sale.header, tenantId, createdById: userId, updatedById: userId },
+          select: { id: true },
+        });
+        await this.saveItems(tx, tenantId, id, sale.items, []);
+        await this.record(tx, id, "create", { after: snapshot(sale) });
+        return id;
+      });
+      return this.saved(tx, tenantId, id);
+    });
+  }
+
+  async update(id: string, request: UpdateSaleDto): Promise<SavedSale> {
+    return this.database.post(async (tx, { tenantId, userId }) => {
+      const settings = await this.tenants.documentSettings(tx, { lock: true });
+      const draft = await this.lockDraft(tx, tenantId, id);
+      const merged = { ...asRequest(draft), ...given(request) };
+      // On the price basis that the draft was created with, whatever the setting says now.
+      const sale = await this.prepare(tx, tenantId, settings, merged, draft.pricesIncludeTax, "document");
+      const [before, after] = differences(snapshot(draft), snapshot(sale));
+      if (Object.keys(after).length > 0) {
+        const itemIds = await this.removeItems(tx, tenantId, id);
+        await tx.sale.update({
+          where: { id, tenantId },
+          data: { ...sale.header, updatedById: userId },
+          select: { id: true },
+        });
+        await this.saveItems(tx, tenantId, id, sale.items, itemIds);
+        await this.record(tx, id, "update", { before, after });
+      }
+      return this.saved(tx, tenantId, id);
+    });
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.database.post(async (tx, { tenantId }) => {
+      const draft = await this.lockDraft(tx, tenantId, id);
+      await this.record(tx, id, "delete-draft", { before: snapshot(draft) });
+      await tx.sale.delete({ where: { id, tenantId }, select: { id: true } });
+    });
+  }
+
+  /**
+   * Issues the invoice. Its number, the stock that leaves, what the customer owes and the audit records are
+   * saved together, or nothing is.
+   */
+  async confirm(id: string, key: string | undefined): Promise<SaleDetails> {
+    return this.database.post(async (tx, scope) => {
+      await this.idempotency.once(tx, scope, key, "sale.confirm", { id }, async () => {
+        await this.postDraft(tx, scope, id);
+        return id;
+      });
+      return this.find(tx, scope.tenantId, id);
+    });
+  }
+
+  /** Takes an invoice back while none of its goods has been dispatched or returned. */
+  async cancel(id: string, reason: string, key: string | undefined): Promise<SaleDetails> {
+    return this.database.post(async (tx, scope) => {
+      await this.idempotency.once(tx, scope, key, "sale.cancel", { id, reason }, async () => {
+        await this.reverse(tx, scope, id, reason);
+        return id;
+      });
+      return this.find(tx, scope.tenantId, id);
+    });
+  }
+
+  /** Locks in the fixed order of transaction-architecture.md. */
+  private async postDraft(tx: TenantClient, scope: TenantScope, id: string): Promise<void> {
+    const { tenantId, userId } = scope;
+    const settings = await this.tenants.documentSettings(tx, { lock: true });
+    const draft = await this.lockDraft(tx, tenantId, id);
+    const date = fromDate(draft.invoiceDate);
+    const year = await this.dates.yearForPosting(tx, tenantId, settings.timezone, "invoiceDate", date);
+
+    // Everything is checked and calculated again, because the customer, the products, their prices or the
+    // batches may have changed since the draft was saved.
+    const sale = await this.prepare(tx, tenantId, settings, asRequest(draft), draft.pricesIncludeTax, "stock");
+    const changed = (["supplyType", "taxableAmount", "totalTax", "grandTotal"] as const).some(
+      (field) => String(sale.header[field]) !== String(draft[field]),
+    );
+    if (changed) {
+      throw new ConflictException({
+        code: "SALE_OUTDATED",
+        message: "The tax of this invoice has changed since it was saved. Save it again and check the total",
+      });
+    }
+
+    const { effectiveDiscountPercent, grandTotal, customerId } = sale.header;
+    const exceptional = isExceptionalDiscount(effectiveDiscountPercent);
+    // Whoever authorizes a discount must have been able to see it on the draft.
+    if (exceptional && effectiveDiscountPercent.greaterThan(draft.effectiveDiscountPercent)) {
+      throw new ConflictException({
+        code: "SALE_OUTDATED",
+        message: "List prices have changed, so the discount is now larger. Save the invoice again and check it",
+      });
+    }
+    if (exceptional && !requireTenant().permissions.has(AUTHORIZE_DISCOUNT)) {
+      const message = `A discount of ${effectiveDiscountPercent.toFixed()}% needs an owner or admin to confirm it`;
+      throw new ForbiddenException({ code: "DISCOUNT_NOT_AUTHORIZED", message });
+    }
+    const short = await this.shortages(tx, tenantId, sale.items);
+    if (short.length > 0) {
+      const message = "There is not enough stock";
+      throw new ConflictException({ code: "INSUFFICIENT_STOCK", message, errors: short });
+    }
+
+    const itemIds = await this.saveItems(tx, tenantId, id, sale.items, await this.removeItems(tx, tenantId, id));
+    const posted = await this.stock.post(tx, scope, {
+      date,
+      document: { type: "sale", id },
+      entries: sale.items.map(({ productId, batchId, quantity }, index) => ({
+        source: { movementType: "SALE", saleItemId: itemIds[index]! },
+        productId,
+        batchId,
+        quantity: quantity.negated(),
+        field: `items.${index}`,
+      })),
+    });
+    // The cost of the goods as they left, for gross profit and for returns (OQ-13).
+    await tx.$executeRaw`
+      UPDATE sale_items i SET unit_cost = c.cost
+      FROM unnest(${itemIds}::uuid[], ${posted.map(({ unitCost }) => unitCost.toFixed())}::numeric[]) AS c(id, cost)
+      WHERE i.tenant_id = ${tenantId}::uuid AND i.id = c.id`;
+
+    const invoiceNumber = await this.numbers.next(tx, tenantId, "SALE", year);
+    await this.customerLedger.post(tx, scope, {
+      customerId,
+      date,
+      source: { saleId: id },
+      amount: grandTotal,
+      description: `Invoice ${invoiceNumber}`,
+    });
+    await tx.sale.update({
+      where: { id, tenantId },
+      data: {
+        ...sale.header,
+        status: "CONFIRMED",
+        invoiceNumber,
+        financialYearId: year.id,
+        outstandingAmount: grandTotal,
+        paymentStatus: grandTotal.isZero() ? "PAID" : "UNPAID",
+        discountAuthorizedById: exceptional ? userId : null,
+        confirmedAt: new Date(),
+        confirmedById: userId,
+        updatedById: userId,
+      },
+      select: { id: true },
+    });
+    if (exceptional) {
+      await this.record(tx, id, "authorize-discount", {
+        after: {
+          effectiveDiscountPercent: effectiveDiscountPercent.toFixed(),
+          discountAmount: sale.header.discountAmount.toFixed(),
+          grandTotal: grandTotal.toFixed(),
+          authorizedById: userId,
+        },
+      });
+    }
+    await this.record(tx, id, "confirm", {
+      before: { status: "DRAFT" },
+      after: { status: "CONFIRMED", invoiceNumber, grandTotal: grandTotal.toFixed() },
+    });
+  }
+
+  private async reverse(tx: TenantClient, scope: TenantScope, id: string, reason: string): Promise<void> {
+    const { tenantId, userId } = scope;
+    const { timezone } = await this.tenants.documentSettings(tx, { lock: true });
+    await lockSaleRow(tx, tenantId, id);
+    const sale = await tx.sale.findFirst({
+      where: { tenantId, id },
+      select: {
+        status: true,
+        invoiceNumber: true,
+        financialYearId: true,
+        paidAmount: true,
+        items: { select: { dispatchedQuantity: true } },
+        returns: { where: { status: { not: "CANCELLED" } }, select: { id: true }, take: 1 },
+      },
+    });
+    if (!sale) throw notFound();
+    if (sale.status !== "CONFIRMED") {
+      const message = "Only a confirmed sale can be cancelled";
+      throw new ConflictException({ code: "SALE_NOT_CONFIRMED", message });
+    }
+    if (sale.returns.length > 0) {
+      const message = "The sale has a return. Delete it if it is a draft";
+      throw new ConflictException({ code: "SALE_HAS_RETURNS", message });
+    }
+    if (sale.items.some(({ dispatchedQuantity }) => !dispatchedQuantity.isZero())) {
+      const message = "The sale has an active dispatch. Cancel its dispatches first";
+      throw new ConflictException({ code: "SALE_HAS_DISPATCHES", message });
+    }
+    if (!sale.paidAmount.isZero()) {
+      const message = "Payments are allocated to the sale. Release them first";
+      throw new ConflictException({ code: "SALE_HAS_PAYMENTS", message });
+    }
+    await this.dates.assertYearOpen(tx, tenantId, sale.financialYearId!);
+    // The goods come back and the debt ends today, which must itself be open for posting.
+    const date = today(timezone);
+    await this.dates.yearForPosting(tx, tenantId, timezone, "date", date);
+
+    await this.stock.reverseSale(tx, scope, { saleId: id, date, reason });
+    const description = `Cancelled invoice ${sale.invoiceNumber}`;
+    await this.customerLedger.reverseSale(tx, scope, { saleId: id, date, description });
+    await tx.sale.update({
+      where: { id, tenantId },
+      data: {
+        status: "CANCELLED",
+        outstandingAmount: ZERO,
+        paymentStatus: "UNPAID",
+        cancelledAt: new Date(),
+        cancelledById: userId,
+        cancellationReason: reason,
+        updatedById: userId,
+      },
+      select: { id: true },
+    });
+    await this.record(tx, id, "cancel", {
+      before: { status: "CONFIRMED" },
+      after: { status: "CANCELLED", reason },
+    });
+  }
+
+  /** Checks a sale against its customer, products and batches, and calculates every amount. */
+  private async prepare(
+    tx: TenantClient,
+    tenantId: string,
+    settings: DocumentSettings,
+    request: CreateSaleDto,
+    pricesIncludeTax: boolean,
+    purpose: "document" | "stock",
+  ) {
+    const { customerId, invoiceDate, notes = null } = request;
+    const { stateCode, timezone } = settings;
+    this.dates.assertNotInFuture(timezone, { invoiceDate });
+    if (stateCode === null) {
+      const message = "Enter the state of the business first. It decides which GST applies";
+      throw new ConflictException({ code: "BUSINESS_STATE_REQUIRED", message });
+    }
+    const customer = await this.customers.findActive(tx, tenantId, customerId);
+    if (!customer) {
+      throw invalid("CUSTOMER_NOT_AVAILABLE", "customerId", "The business has no such active customer");
+    }
+    const productIds = request.items.map(({ productId }) => productId);
+    const products = await this.products.lock(tx, tenantId, productIds, purpose);
+    const batchIds = request.items.flatMap(({ batchId }) => (batchId ? [batchId] : []));
+    const batches = await this.batches.lookup(tx, tenantId, batchIds);
+    const now = today(timezone);
+
+    const details = request.items.map((item, index) => {
+      const field = `items.${index}`;
+      const product = products.get(item.productId);
+      if (product?.status !== "ACTIVE") {
+        throw invalid("PRODUCT_NOT_AVAILABLE", `${field}.productId`, "The business has no such active product");
+      }
+      const quantity = exact(item.quantity);
+      assertQuantityFits(quantity, product.decimalPlaces, product.unitSymbol, `${field}.quantity`);
+
+      const batch = item.batchId ? batches.get(item.batchId) : undefined;
+      if (product.trackBatches && !item.batchId) {
+        const message = "The product has batch tracking, so pick the batch that is sold";
+        throw invalid("BATCH_REQUIRED", `${field}.batchId`, message);
+      }
+      if (!product.trackBatches && item.batchId) {
+        throw invalid("BATCH_NOT_TRACKED", `${field}.batchId`, "The product has no batch tracking");
+      }
+      if (item.batchId && batch?.productId !== product.id) {
+        throw invalid("BATCH_NOT_AVAILABLE", `${field}.batchId`, "The product has no such batch");
+      }
+      // The expiry date is the last day of use. Today counts, however far back the invoice is dated.
+      if (batch?.expiryDate && batch.expiryDate < now) {
+        const message = `Batch ${batch.batchNumber} expired on ${batch.expiryDate}`;
+        throw invalid("BATCH_EXPIRED", `${field}.batchId`, message);
+      }
+
+      const { sellingPrice, gstRate } = product;
+      const listPrice = onPriceBasis(sellingPrice, gstRate, settings.salesPricesIncludeTax, pricesIncludeTax);
+      const unitPrice = item.unitPrice === undefined ? listPrice : exact(item.unitPrice);
+      const mrp = batch?.mrp ?? product.mrp;
+      if (mrp && exceedsMrp(unitPrice, product.gstRate, pricesIncludeTax, mrp)) {
+        const message = `With GST the price would be above the MRP of ${mrp.toFixed()}`;
+        throw invalid("PRICE_ABOVE_MRP", `${field}.unitPrice`, message);
+      }
+      return {
+        productId: product.id,
+        productName: product.name,
+        productCode: product.productCode,
+        hsnCode: product.hsnCode,
+        unitSymbol: product.unitSymbol,
+        batchId: batch?.id ?? null,
+        batchNumber: batch?.batchNumber ?? null,
+        expiryDate: batch?.expiryDate ? toDate(batch.expiryDate) : null,
+        mrp,
+        quantity,
+        listPrice,
+        unitPrice,
+        lineDiscountAmount: exact(item.discountAmount ?? 0),
+        gstRate: exact(product.gstRate),
+      };
+    });
+
+    const supplyType = customer.stateCode === stateCode ? "INTRA_STATE" : "INTER_STATE";
+    const { lines, totals } = calculateSale(
+      supplyType,
+      pricesIncludeTax,
+      details,
+      exact(request.invoiceDiscountAmount ?? 0),
+    );
+    return {
+      header: {
+        invoiceDate: toDate(invoiceDate),
+        customerId,
+        sellerName: settings.name,
+        sellerGstin: settings.gstin,
+        sellerStateCode: stateCode,
+        sellerAddress: settings.address,
+        customerName: customer.name,
+        customerPhone: customer.phone,
+        customerGstin: customer.gstin,
+        billingAddress: customer.billingAddress,
+        shippingAddress: customer.shippingAddress,
+        placeOfSupply: customer.stateCode,
+        supplyType,
+        pricesIncludeTax,
+        notes,
+        ...totals,
+      } as const,
+      items: details.map((item, index) => ({ ...item, ...lines[index]! })),
+    };
+  }
+
+  /**
+   * Every line that asks for more than its batch or product has left after the lines before it. The products
+   * must be locked for stock, so that this cannot change before the stock moves.
+   */
+  private async shortages(tx: TenantClient, tenantId: string, items: Prepared["items"]): Promise<FieldError[]> {
+    const left = new Map<string, Decimal>();
+    const errors: FieldError[] = [];
+    for (const [index, { productId, batchId, quantity }] of items.entries()) {
+      const key = `${productId}/${batchId ?? ""}`;
+      const available = left.get(key) ?? exact(await this.stock.quantity(tx, tenantId, productId, batchId));
+      if (quantity.greaterThan(available)) {
+        errors.push({ field: `items.${index}.quantity`, message: `Only ${available.toFixed()} in stock` });
+      }
+      left.set(key, quantity.greaterThan(available) ? available : available.minus(quantity));
+    }
+    return errors;
+  }
+
+  /** @param ids Of the lines replaced, which keep them as far as there are as many. */
+  private async saveItems(
+    tx: TenantClient,
+    tenantId: string,
+    saleId: string,
+    items: Prepared["items"],
+    ids: string[],
+  ): Promise<string[]> {
+    const saved = await tx.saleItem.createManyAndReturn({
+      data: items.map((item, index) => ({ ...item, id: ids[index], tenantId, saleId, lineNumber: index + 1 })),
+      select: { id: true, lineNumber: true },
+    });
+    return saved.sort((a, b) => a.lineNumber - b.lineNumber).map(({ id }) => id);
+  }
+
+  private async removeItems(tx: TenantClient, tenantId: string, saleId: string): Promise<string[]> {
+    const where = { tenantId, saleId };
+    const items = await tx.saleItem.findMany({ where, select: { id: true }, orderBy: { lineNumber: "asc" } });
+    await tx.saleItem.deleteMany({ where });
+    return items.map(({ id }) => id);
+  }
+
+  private async find(tx: TenantClient, tenantId: string, id: string): Promise<SaleDetails> {
+    const row = await tx.sale.findFirst({
+      where: { tenantId, id },
+      select: {
+        ...SALE,
+        ...SELLER,
+        // The cost reveals the margin (AD-27).
+        items: { select: { ...ITEM, unitCost: mayViewCost() }, orderBy: { lineNumber: "asc" } },
+      },
+    });
+    if (!row) throw notFound();
+    const { items, ...sale } = row;
+    return {
+      ...viewSale(sale, items),
+      items: items.map(({ expiryDate, ...item }) => ({ ...item, expiryDate: expiryDate && fromDate(expiryDate) })),
+    };
+  }
+
+  private async lockDraft(tx: TenantClient, tenantId: string, id: string): Promise<Values> {
+    await lockSaleRow(tx, tenantId, id);
+    const row = await tx.sale.findFirst({ where: { tenantId, id }, select: { ...VALUES, status: true } });
+    if (!row) throw notFound();
+    const { status, ...values } = row;
+    if (status !== "DRAFT") throw notDraft("SALE_NOT_DRAFT", "sale");
+    return values;
+  }
+
+  /** The draft with what would stop its confirmation, which does not prevent saving. */
+  private async saved(tx: TenantClient, tenantId: string, id: string): Promise<SavedSale> {
+    const sale = await this.find(tx, tenantId, id);
+    const warnings: FieldError[] = [];
+    if (sale.status !== "DRAFT") return { sale, warnings };
+    // Information only: a draft reserves nothing, and confirmation checks again.
+    for (const [index, { productId, batchId, quantity }] of sale.items.entries()) {
+      const available = await this.stock.quantity(tx, tenantId, productId, batchId);
+      if (quantity.greaterThan(available)) {
+        warnings.push({ field: `items.${index}.quantity`, message: `Only ${available.toFixed()} in stock` });
+      }
+    }
+    if (isExceptionalDiscount(sale.effectiveDiscountPercent)) {
+      const message = `The discount is ${sale.effectiveDiscountPercent.toFixed()}%, so an owner or admin must confirm`;
+      warnings.push({ field: "invoiceDiscountAmount", message });
+    }
+    if (sale.sellerGstin === null && !sale.totalTax.isZero()) {
+      warnings.push({ field: "items", message: "The invoice has GST, but the business has no GSTIN" });
+    }
+    return { sale, warnings };
+  }
+
+  private async record(
+    tx: TenantClient,
+    entityId: string,
+    action: string,
+    { before, after }: { before?: object; after?: object },
+  ): Promise<void> {
+    await this.audit.record(tx, {
+      action: `sale.${action}`,
+      entityType: "sale",
+      entityId,
+      before: before && json(before),
+      after: after && json(after),
+    });
+  }
+}
+
+/** A saved draft in the form of a request, to be checked and calculated like a new one. */
+const asRequest = ({ customerId, invoiceDate, notes, invoiceDiscountAmount, items }: Values): CreateSaleDto => ({
+  customerId,
+  invoiceDate: fromDate(invoiceDate),
+  notes,
+  invoiceDiscountAmount: invoiceDiscountAmount.toFixed(),
+  items: items.map((item) => ({
+    productId: item.productId,
+    batchId: item.batchId,
+    quantity: item.quantity.toFixed(),
+    unitPrice: item.unitPrice.toFixed(),
+    discountAmount: item.lineDiscountAmount.toFixed(),
+  })),
+});
+
+/** What the audit log keeps of a draft, and what decides whether it has changed. */
+function snapshot(sale: Values | Prepared) {
+  const { header, items } = "header" in sale ? sale : { header: sale, items: sale.items };
+  return {
+    ...asRequest({ ...header, items }),
+    supplyType: header.supplyType,
+    taxableAmount: header.taxableAmount.toFixed(),
+    totalTax: header.totalTax.toFixed(),
+    grandTotal: header.grandTotal.toFixed(),
+    effectiveDiscountPercent: header.effectiveDiscountPercent.toFixed(),
+  };
+}
+type Snapshot = ReturnType<typeof snapshot>;
+
+/** The fields that differ, before and after. The lines count as one field. */
+function differences(before: Snapshot, after: Snapshot): [Partial<Snapshot>, Partial<Snapshot>] {
+  const fields = (Object.keys(after) as (keyof Snapshot)[]).filter(
+    (field) => JSON.stringify(before[field]) !== JSON.stringify(after[field]),
+  );
+  const pick = (values: Snapshot) => Object.fromEntries(fields.map((field) => [field, values[field]]));
+  return [pick(before), pick(after)];
+}
+
+function viewSale<Row extends { invoiceDate: Date; status: string }>(
+  { invoiceDate, ...sale }: Row,
+  items: Parameters<typeof dispatchStatus>[0],
+) {
+  return {
+    ...sale,
+    invoiceDate: fromDate(invoiceDate),
+    dispatchStatus: sale.status === "CONFIRMED" ? dispatchStatus(items) : null,
+  };
+}
+
+/** The same rule as `dispatchStatus`, as a filter. */
+function whereDispatched(tx: TenantClient, status: DispatchState): Prisma.SaleWhereInput {
+  const open = { dispatchedQuantity: { lt: tx.saleItem.fields.quantity } };
+  const some: Prisma.SaleWhereInput = { items: { some: { dispatchedQuantity: { gt: 0 } } } };
+  const where: Record<DispatchState, Prisma.SaleWhereInput> = {
+    PENDING: { items: { every: { dispatchedQuantity: 0 } } },
+    PARTIALLY_DISPATCHED: { AND: [some, { items: { some: open } }] },
+    FULLY_DISPATCHED: { AND: [some, { items: { none: open } }] },
+  };
+  return { status: "CONFIRMED", ...where[status] };
+}
+
+const notFound = () => new NotFoundException({ code: "SALE_NOT_FOUND", message: "Sale not found" });

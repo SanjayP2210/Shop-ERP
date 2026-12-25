@@ -12,6 +12,9 @@ import { averageAfterReceipt } from "./average-cost.ts";
 export type StockSource =
   | { movementType: "PURCHASE"; purchaseItemId: string }
   | { movementType: "PURCHASE_RETURN"; purchaseReturnItemId: string }
+  | { movementType: "SALE"; saleItemId: string }
+  | { movementType: "SALES_RETURN"; salesReturnItemId: string }
+  | { movementType: "REVERSAL"; reversesMovementId: string }
   | { movementType: "OPENING_STOCK" | "ADJUSTMENT"; stockAdjustmentId: string };
 
 export interface StockEntry {
@@ -145,6 +148,34 @@ export class StockLedgerService {
       after: { date, movements: audited },
     });
     return posted;
+  }
+
+  /**
+   * Puts back what the lines of a sale took out, at the cost it left with, as new movements that each name
+   * the one they reverse. The database refuses to reverse a movement twice.
+   */
+  async reverseSale(
+    tx: TenantClient,
+    scope: TenantScope,
+    { saleId, date, reason }: { saleId: string; date: BusinessDate; reason: string },
+  ): Promise<void> {
+    const movements = await tx.stockMovement.findMany({
+      where: { tenantId: scope.tenantId, saleItem: { saleId } },
+      select: { id: true, productId: true, batchId: true, quantity: true, unitCost: true },
+      orderBy: { postingSeq: "asc" },
+    });
+    await this.post(tx, scope, {
+      date,
+      document: { type: "sale", id: saleId },
+      entries: movements.map(({ id, productId, batchId, quantity, unitCost }) => ({
+        source: { movementType: "REVERSAL", reversesMovementId: id },
+        productId,
+        batchId,
+        quantity: quantity.negated(),
+        unitCost,
+        reason,
+      })),
+    });
   }
 
   /** Whether stock of the product, in this batch or without one, has ever moved. The product must be locked. */

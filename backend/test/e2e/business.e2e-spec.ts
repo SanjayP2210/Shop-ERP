@@ -75,7 +75,11 @@ describe("business", () => {
       createdAt: expect.any(String),
       updatedAt: expect.any(String),
     });
-    expect((await browser.get(SETTINGS)).body.data).toEqual({ timezone: "Asia/Kolkata", currency: "INR" });
+    expect((await browser.get(SETTINGS)).body.data).toEqual({
+      timezone: "Asia/Kolkata",
+      currency: "INR",
+      salesPricesIncludeTax: true,
+    });
   });
 
   it("changes the given fields only, and audits what changed", async () => {
@@ -87,6 +91,7 @@ describe("business", () => {
     expect((await browser.patch(SETTINGS, { timezone: "Asia/Dubai" })).body.data).toEqual({
       timezone: "Asia/Dubai",
       currency: "INR",
+      salesPricesIncludeTax: true,
     });
 
     const [profile, settings, ...rest] = await audits(a);
