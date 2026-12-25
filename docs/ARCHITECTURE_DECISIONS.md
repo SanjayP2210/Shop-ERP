@@ -72,7 +72,7 @@ Design documents start at [system architecture](architecture/system-architecture
 - [ADR-001 Modular monolith](decisions/ADR-001-modular-monolith.md): accepted (AD-08)
 - [ADR-002 PostgreSQL and Prisma](decisions/ADR-002-postgresql-and-prisma.md): accepted (AD-04, AD-05)
 - [ADR-003 Multi-tenancy strategy](decisions/ADR-003-multi-tenancy-strategy.md): accepted (AD-10)
-- [ADR-004 Financial data precision](decisions/ADR-004-financial-data-precision.md): accepted (AD-11); purchase rounding decided (AD-34), sales pending
+- [ADR-004 Financial data precision](decisions/ADR-004-financial-data-precision.md): accepted (AD-11); rounding of purchases (AD-34) and sales (AD-40) decided
 
 ## Pending technical decisions
 
