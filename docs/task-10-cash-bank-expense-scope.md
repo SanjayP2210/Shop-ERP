@@ -1,6 +1,6 @@
 # Task 10: Cash, Bank and Expense Management (scope proposal)
 
-**Status: PROPOSED – NOT APPROVED. Nothing here is implemented.** Written on 2026-12-26 against `main` at `a8b461e`.
+**Status: PROPOSED – NOT APPROVED. Nothing here is implemented.** Written on 2026-12-26 against `main` at `a8b461e`. One requirement is confirmed since then: expenses store GST details ([CB-11](#cb-11-gst-on-expenses)).
 
 | Label | Meaning |
 | --- | --- |
@@ -33,7 +33,7 @@ There are no accounts, balances, transfers, owner withdrawals, expenses or expen
 
 ## 4. Approved scope
 
-These existing decisions bind Task 10. **Its feature scope is not approved.**
+These decisions bind Task 10. **Apart from the GST details of expenses, its feature scope is not approved.**
 
 | Rule | Source |
 | --- | --- |
@@ -48,10 +48,11 @@ These existing decisions bind Task 10. **Its feature scope is not approved.**
 | Purchases, returns and adjustments have no approval step | OQ-04. It does not mention expenses |
 | No double entry, chart of accounts or journals. Bank reconciliation is out of the first release | [Out of scope](requirements/business-requirements.md#out-of-scope), [Not included](accounting-financial-management.md#not-included) |
 | Net profit = gross profit − stock write-offs − operating expenses + other income | [Profit definitions](requirements/module-requirements.md#profit-definitions) |
+| Expenses store GST details for manual entry in external GST software. No GST filing or portal connection, no TDS, no input tax credit | Confirmed business requirement, 2026-12-26 ([CB-11](#cb-11-gst-on-expenses)) |
 
 ## 5. Proposed features
 
-All RECOMMENDED, and subject to the [open decisions](#14-open-decisions):
+All RECOMMENDED, and subject to the [open decisions](#14-open-decisions), except that storing GST details is confirmed:
 
 1. Any number of cash and bank accounts: create, edit, activate, deactivate.
 2. An opening balance per account.
@@ -59,7 +60,7 @@ All RECOMMENDED, and subject to the [open decisions](#14-open-decisions):
 4. A balance and a statement per account.
 5. Transfers between accounts, including bank deposits and withdrawals.
 6. Other money in and out: owner contributions and withdrawals, count differences.
-7. Expense categories, and paid expenses with their reversal.
+7. Expense categories, and paid expenses with their reversal and optional GST details.
 
 ## 6. Deferred features
 
@@ -70,7 +71,7 @@ Where a decision of [section 14](#14-open-decisions) covers a feature, deferring
 | Bank reconciliation, statement import, cheque clearance | Out of the first release; OQ-21 has no clearance tracking |
 | Unpaid and partly paid expenses, expenses on credit from a supplier | [CB-09](#cb-09-expenses-without-immediate-payment), [CB-10](#cb-10-partly-paid-expenses) |
 | Attachments | No file storage exists, and hosting is not decided |
-| GST breakdown and tax deducted on expenses | Accountant |
+| GST filing and portal connection, TDS, input tax credit | Explicitly excluded by the confirmed requirement ([CB-11](#explicitly-excluded-from-task-10)) |
 | Reports by category, profit and loss, balances of all accounts on a past date | Phase 6 |
 | Sale and payment in one request, write-offs, credit limits, closing a financial year | Deferred by Task 9, unchanged |
 | Recurring expenses, budgets, payroll | Not requested; payroll is out of scope |
@@ -110,7 +111,7 @@ RECOMMENDED. Seven new tables and one new column. Every table has `id`, `tenant_
 | `account_transfers` | `transfer_number`, `financial_year_id`, `transfer_date`, `from_account_id`, `to_account_id`, `amount`, `reference_number`, `notes`, status and reversal fields | Reversed only |
 | `account_adjustments` | `adjustment_number`, `financial_year_id`, `adjustment_date`, `financial_account_id`, `adjustment_type`, `direction`, `amount`, `notes`, status and reversal fields | Reversed only |
 | `expense_categories` | `name`, `status` | Edited, deactivated |
-| `expenses` | `expense_number`, `financial_year_id`, `expense_date`, `category_id`, `amount`, `payment_method_id`, `financial_account_id`, `payee_name`, `bill_number`, `reference_number`, `cheque_date`, `description`, `notes`, status and reversal fields | Reversed only |
+| `expenses` | `expense_number`, `financial_year_id`, `expense_date`, `category_id`, `amount`, `payment_method_id`, `financial_account_id`, `payee_name`, `payee_gstin`, `bill_number`, `taxable_amount`, `cgst_amount`, `sgst_amount`, `igst_amount`, `round_off`, `reference_number`, `cheque_date`, `description`, `notes`, status and reversal fields | Reversed only |
 | `payments` (existing) | New column `financial_account_id` | The existing guard trigger already refuses changes to it |
 
 **Why `account_entries` does not duplicate payments.** The payment stays the only record of the receipt. Its entry says what that did to one account, as its ledger entry says what it did to one customer. A customer balance and a bank balance are different facts, and each entry names its payment.
@@ -126,7 +127,7 @@ RECOMMENDED. Seven new tables and one new column. Every table has `id`, `tenant_
 | Tenant ownership | `tenant_id` everywhere; composite foreign keys `(tenant_id, …)`; unique `(tenant_id, id)` |
 | Row-Level Security | Enabled and forced, with the policy `tenant_isolation` of the other tables. It must be added for each new table |
 | Grants to `shop_erp_app` | `account_entries`: `SELECT`, `INSERT`, and `USAGE` on its sequence. `payment_method_accounts`: also `UPDATE`, `DELETE`. The others: `SELECT`, `INSERT`, `UPDATE`. No `DELETE` on any financial record |
-| Checks | Amounts `NUMERIC(18,2)` above zero; exactly one of `money_in` and `money_out`; exactly one source, matching the type; different accounts in a transfer; reversal fields complete exactly when reversed; bank fields only on a `BANK` account |
+| Checks | Amounts `NUMERIC(18,2)` above zero, except the GST details of an expense, which follow [their own rules](#validation-of-gst-details); exactly one of `money_in` and `money_out`; exactly one source, matching the type; different accounts in a transfer; reversal fields complete exactly when reversed; bank fields only on a `BANK` account |
 | Unique | Account and category names, ignoring case and surrounding spaces; numbers per business; one entry per payment, expense and adjustment; one per transfer **and** account; one reversal per entry; one posted opening balance per account |
 | Immutability | `allow_changes_only_to(…)` on transfers, adjustments and expenses, as on payments |
 | At commit | A deferred trigger checks that each payment, expense, transfer and adjustment has its entry, with the same account and amount, and that a reversed one has the opposite entry. It is new and separate from `payments_ledger` |
@@ -151,7 +152,7 @@ RECOMMENDED. All under `/api/v1`. Amounts are decimal strings. No endpoint accep
 | `GET /expense-categories` | `expenses:view` or `expenses:create` |
 | `POST /expense-categories`, `PATCH /:id`, `POST /:id/activate`, `/:id/deactivate` | `expense-categories:manage` |
 | `GET /expenses`, `GET /expenses/:id` (filters; total in `meta`) | `expenses:view` |
-| `POST /expenses` ² | `expenses:create` |
+| `POST /expenses` ² (GST details optional, [validated](#validation-of-gst-details)) | `expenses:create` |
 | `POST /expenses/:id/reverse` | `expenses:reverse` |
 
 ¹ And `inventory:view-cost`, because statements contain supplier payments (AD-59).
@@ -203,7 +204,7 @@ RECOMMENDED, except where they repeat approved rules.
 5. The financial account belongs to the same business as its source, enforced by foreign keys.
 6. Transfers, contributions and withdrawals are neither income nor expense. They stay out of profit.
 7. An expense never touches a supplier ledger. A purchase bill is never entered as an expense.
-8. Exact decimals only.
+8. Exact decimals only. The GST details of an expense add up exactly to its total ([CB-11](#validation-of-gst-details)), and exactly that total leaves the account.
 9. **Locking** follows the [existing order](architecture/transaction-architecture.md#isolation-and-locking), which already reserves step 8 for accounts: after the payment method and reference, before the document number. Accounts are sorted by ID. Money into an account takes `FOR SHARE`; money out of a cash account takes `FOR NO KEY UPDATE`, so that two payouts cannot both spend the last cash; deactivation takes `FOR UPDATE`.
 
 ## 13. Dependencies
@@ -229,7 +230,7 @@ RECOMMENDED, except where they repeat approved rules.
 
 Every decision below is **OPEN – BUSINESS DECISION REQUIRED** unless its status says otherwise. CB-01 to CB-20 answer the questions of the brief in its order. CB-21 to CB-29 were found during the inspection.
 
-**The ones that change the design most:** CB-09, CB-11, CB-17, CB-21, CB-23, CB-24 and CB-26.
+**The ones that change the design most:** CB-09, CB-17, CB-21, CB-23, CB-24 and CB-26.
 
 ### CB-01 Several cash accounts
 
@@ -366,13 +367,80 @@ Every decision below is **OPEN – BUSINESS DECISION REQUIRED** unless its statu
 | | |
 | --- | --- |
 | Question | Can expenses have GST information? |
-| Options | A: the total only, with an optional bill number. B: also GSTIN of the seller, taxable value and CGST, SGST or IGST, for information. C: B with input tax credit |
-| Recommended | A until the accountant answers. If tax credit is claimed on expenses, B is better from the start |
-| Reason | Whether GST on expenses is recoverable, and what must be kept, is a tax question. Expenses entered under A would have to be completed from paper later |
-| Financial impact | Under A, an expense includes its GST, so profit is understated if the tax is recoverable |
-| Security impact | None |
-| Database impact | B adds nullable columns, which can also come later |
-| Status | OPEN – ACCOUNTANT REVIEW REQUIRED |
+| Options | A: the total only, with an optional bill number. B: also GSTIN of the seller, taxable amount and CGST, SGST or IGST, for information. C: B with input tax credit |
+| Confirmed | **B.** GST details are stored so that they can be entered by hand in the external GST software. No filing and no input tax credit |
+| Recommended | The [validation rules](#validation-of-gst-details) below |
+| Reason | The business enters an expense in Shop ERP first, then copies it into its separate GST/TDS software or portal |
+| Financial impact | The total, including GST, leaves the account. Total and GST are both stored, so a later profit report can use either |
+| Security impact | None. The details need `expenses:view`, like the rest of the expense |
+| Database impact | Nullable columns on `expenses`, and checks |
+| Status | Storing GST details: **APPROVED** (confirmed business requirement, 2026-12-26). Validation rules: OPEN – BUSINESS DECISION REQUIRED. Tax treatment: OPEN – ACCOUNTANT REVIEW REQUIRED |
+
+#### Confirmed business requirement
+
+For each expense that has GST, Shop ERP stores what the bill shows. An expense without GST leaves the GST details empty.
+
+| Detail | Field of `expenses` |
+| --- | --- |
+| GSTIN of the supplier or payee | `payee_gstin` |
+| Taxable amount | `taxable_amount` |
+| CGST, SGST and IGST amounts | `cgst_amount`, `sgst_amount`, `igst_amount` |
+| Total expense amount | `amount` |
+| Bill or invoice number | `bill_number` |
+
+CGST, SGST and IGST must not be combined incorrectly, and the amounts must add up exactly.
+
+#### Explicitly excluded from Task 10
+
+- GST filing, and any connection to the GST portal or the external software.
+- Calculating, deducting or filing TDS.
+- Tracking or claiming input tax credit. No field says whether tax is recoverable.
+
+#### Validation of GST details
+
+RECOMMENDED. Both the service and database checks enforce these rules.
+
+1. **Complete or absent.** `taxable_amount`, `cgst_amount`, `sgst_amount` and `igst_amount` are all given or all empty. If given, the taxable amount and the sum of the taxes are above zero, and a tax that does not apply is `0`. The database counts the filled columns, because a check that meets an empty value passes.
+2. **One kind of GST.** Either IGST is above zero and CGST and SGST are zero, or CGST and SGST are both above zero and equal, and IGST is zero. Anything else is refused.
+3. **Exact total.** `amount` = `taxable_amount` + `cgst_amount` + `sgst_amount` + `igst_amount` + `round_off`. The user enters the total and the system compares it. It never corrects an amount.
+4. **Round-off.** `round_off` is an addition to the confirmed fields, because bills are often rounded to the rupee. It is from -1.00 to 1.00, as on [purchases](architecture/purchase-management.md#calculation), `0` if left out, and allowed only with GST details.
+5. **Exact decimals.** Amounts arrive as decimal strings with at most 2 decimals, are added as decimals and stored as `NUMERIC(18,2)`. There is no tolerance beyond the visible round-off.
+6. **GSTIN and bill number** are required with GST details, because the external software needs them and a posted expense cannot be edited (CB-16). Without GST details, both are optional.
+7. **GSTIN format** is that of suppliers: 2 digits, then 13 digits or capital letters. The check digit is not verified.
+
+The system does not calculate tax, compare it with a rate, or derive CGST/SGST or IGST from the state in the GSTIN. The user copies the bill. A hotel in another state, for example, may correctly charge CGST and SGST.
+
+| Example | Taxable | CGST | SGST | IGST | Round-off | Total | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Within the state | 1000.00 | 90.00 | 90.00 | 0 | 0 | 1180.00 | Accepted |
+| Between states | 1000.00 | 0 | 0 | 180.00 | 0 | 1180.00 | Accepted |
+| Rounded bill | 999.00 | 89.91 | 89.91 | 0 | 0.18 | 1179.00 | Accepted |
+| No GST | empty | empty | empty | empty | empty | 500.00 | Accepted |
+| Kinds combined | 1000.00 | 90.00 | 90.00 | 180.00 | 0 | 1360.00 | Refused, rule 2 |
+| CGST alone | 1000.00 | 90.00 | 0 | 0 | 0 | 1090.00 | Refused, rule 2 |
+| Wrong total | 1000.00 | 90.00 | 90.00 | 0 | 0 | 1200.00 | Refused, rule 3 |
+
+If an expense is reversed after it was copied, the external software must be corrected there by hand. The expense list shows which expenses are reversed.
+
+#### Questions for the business
+
+OPEN – BUSINESS DECISION REQUIRED, before stage 4:
+
+- Are the validation rules accepted, including `round_off` and the required GSTIN and bill number?
+- Is the **bill date** needed? It is not among the confirmed fields. `expense_date` is the day of payment (CB-09), which can be in another month than the bill.
+- How is a bill entered that also has items without GST? RECOMMENDED: as two expenses with the same bill number, because rule 3 refuses one.
+
+#### Tax treatment that depends on the accountant
+
+OPEN – ACCOUNTANT REVIEW REQUIRED. Nothing is assumed:
+
+| Question | Until it is answered |
+| --- | --- |
+| Do the confirmed fields suffice for the external software, or are others needed, such as GST rate, HSN/SAC code, place of supply, cess or a separate UTGST amount? | Only the confirmed fields are planned. A bill with cess does not add up, and is refused with GST details |
+| How are expenses under reverse charge recorded, where the bill does not charge the tax? | GST details hold only tax that the bill charges |
+| How is a bill recorded if TDS was deducted, so that less than its total is paid? | **Not covered.** `amount` is both the bill total and the money leaving the account. With a deduction these differ, so rule 3 or the account balance would be wrong |
+| How is the GST of a bill paid in parts recorded? Under CB-10 A, each payment is an expense of its own | Not covered. GST details describe a bill that is paid in full |
+| Does the GST count as a cost in the profit? | Not decided. Task 10 has no profit report |
 
 ### CB-12 Expense categories
 
@@ -617,8 +685,8 @@ All **OPEN – ACCOUNTANT REVIEW REQUIRED**. The first three were recorded in [T
 | Legal limits on cash received or paid | **Yes.** They may also apply to expenses. Task 10 would neither check nor warn, as now |
 | GST on advances | No. Task 10 only says where the money is |
 | Mandatory fields of receipts and refund vouchers | Only if they include the account, or if expense vouchers have such fields. Nothing is printed yet |
-| GST on expenses, and which bill details to keep | Yes, CB-11 |
-| Tax to be deducted from some expenses | Not included. The amount recorded is the money paid |
+| GST on expenses: further bill details, reverse charge, bills paid in parts, GST as a cost | Yes, [CB-11](#tax-treatment-that-depends-on-the-accountant). Storing the confirmed details does not depend on it |
+| Tax to be deducted from some expenses (TDS) | Excluded. How to record a bill that was paid less TDS is open, [CB-11](#tax-treatment-that-depends-on-the-accountant) |
 | Whether expenses may count on the day of payment | Yes, CB-09 |
 | Owner contributions and withdrawals, and equipment bought for long use | Yes, CB-12 and CB-23: whether such purchases may be entered as expenses |
 
@@ -632,6 +700,7 @@ Targeted tests during each stage, and the full suite once before the pull reques
 | Database | Every check, unique rule, guard and commit trigger refuses bad rows; the application role cannot change or delete entries; Row-Level Security and foreign keys on all seven tables |
 | API, accounts | Balance = sum of counted entries after every workflow, for each account; the total of all accounts is unchanged by a transfer |
 | API, payments | All four types with and without a named account; reversal; a bounced cheque with and without a refund (AD-67); allocation changes no account. **The existing tests of Task 9 pass without weaker expectations** |
+| API, expenses | With and without GST details; each [validation rule](#validation-of-gst-details) refused by the API and by the database; the account changes by the total |
 | API, opening balance | Old receipts do not count; both answers of CB-24; reversing and entering it again with another date |
 | At the same moment | Two payouts of the last cash; opposite transfers between two accounts; a payment while its account is deactivated; the same key twice; two reversals |
 | Access | Staff: names only. Without `inventory:view-cost`: no balances. Another business: answered as if nothing existed |
@@ -661,7 +730,7 @@ The brief suggested a separate stage for permissions, audit and integrity. They 
 | **1. Accounts** | New `cash-bank`; `settings` (numbers), `access` (catalogue), `prisma/seed.ts` | `financial_accounts`, `payment_method_accounts`, `account_entries`, `account_adjustments` | Accounts, options, defaults, adjustments, statement | Balance, opening balance, access, isolation | CB-01 to 05, 17, 18, 21, 23, 25, 27 | An account can be opened, adjusted and read, and its balance equals its entries |
 | **2. Payments** | `payments` (service, DTO, controller), `cash-bank`; test helpers | `payments.financial_account_id`, commit trigger | `financialAccountId` on four endpoints; filter | All payment types, reversal, AD-67, old receipts | Stage 1; CB-03, 22, 24, 26 | Every payment changes one account once, and all tests of Task 9 pass |
 | **3. Transfers** | `cash-bank` | `account_transfers` | Transfers | Both sides, reversal, simultaneous transfers | Stage 1; CB-06 to 08 | A transfer never changes the total |
-| **4. Expenses** | New `expenses`; `payments` (reference check) | `expense_categories`, `expenses` | Categories, expenses | Exactly one deduction, duplicates, reversal | Stages 1 and 2; CB-09 to 16, 20, 28, 29 | An expense changes its account once, and no party ledger |
+| **4. Expenses** | New `expenses`; `payments` (reference check) | `expense_categories`, `expenses` | Categories, expenses | Exactly one deduction, GST details, duplicates, reversal | Stages 1 and 2; CB-09 to 16, 20, 28, 29, with the open GST questions of CB-11 | An expense changes its account once, and no party ledger |
 | **5. Final review and PR** | Documentation: module guide, decisions, requirements, status, lock order, module map | Drift check | None | Full suite once; security review | Stages 1 to 4 | All checks pass, and the pull request awaits approval |
 
 Stage 3 can come before or after stage 2. All stages go into one branch, `feature/task-10-cash-bank-expense-management`, and one pull request, so that `main` never has accounts that miss the payments.
