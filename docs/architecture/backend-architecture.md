@@ -20,8 +20,8 @@ A module owns its tables. Only the owner writes them; others go through its expo
 | Inventory, batch management | `inventory` | Stock movements, balances, batches | Merged: batch rules cannot be enforced apart from stock |
 | Receipts, payments | `payments` | Receipts, supplier payments, refunds, allocations; outstanding queries | Merged: one set of allocation rules for both directions |
 | Accounting | `accounting` | Ledger entries, statements, opening balances | Separate: the single place that posts to ledgers. No double entry |
-| Cash and bank | `cash-bank` | Cash and bank accounts and their transactions | Separate. Not built yet (AD-55) |
-| Expenses | `expenses` | Expense records and categories | Separate |
+| Cash and bank | `cash-bank` | Cash and bank accounts, their entries, transfers, adjustments, default accounts of payment methods | Separate: the single place that moves money in an account (AD-68) |
+| Expenses | `expenses` | Expense records and categories | Separate. Paid expenses only, so nothing is posted to a party ledger (AD-72) |
 | Reports, dashboard | `reporting` | No tables; read-only queries | Merged: both are read models |
 | Audit logs | `audit` | Audit trail | Separate, used by all |
 
@@ -39,7 +39,6 @@ flowchart TD
     payments --> cashbank["cash-bank"]
     accounting --> customers
     accounting --> suppliers
-    expenses --> accounting
     expenses --> cashbank
     sales --> inventory
     sales --> accounting
@@ -60,7 +59,7 @@ flowchart TD
 - `catalog` may read whether `stock_movements` exist, to [protect the unit and batch tracking](product-management.md#rules). It cannot ask `inventory`, which depends on it (AD-29).
 - `inventory` reads products, units and the numbers of the documents behind movements, for its lists (AD-37).
 - `payments` reads documents, returns and opening balances for the outstanding lists, and the numbers of what it allocated (AD-63).
-- `settings` reads whether a payment uses a payment method, before it renames the method. It cannot ask `payments`, which depends on it (AD-64).
+- `settings` reads whether a payment or expense uses a payment method, before it renames the method. It cannot ask `payments` or `expenses`, which depend on it (AD-64, AD-78).
 - These are the only exceptions to table ownership. None of them writes.
 
 ## Layers

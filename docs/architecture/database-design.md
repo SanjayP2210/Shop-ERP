@@ -64,6 +64,11 @@ A new tenant-owned table needs its own grants and policy in its migration. Tests
 | Stock changes only together with a movement that continues from the previous quantity | `check_stock_consistency`, deferred to commit |
 | A source line, payment or document posts to stock or a ledger once, and is reversed once | Unique constraints on source columns |
 | Posted payments, opening balances and allocations change only by reversal or release | `allow_changes_only_to` triggers |
+| Payments, expenses, transfers and account adjustments have exactly their account entries, and reversed ones the opposite entries | `check_posted_to_account`, deferred to commit |
+| Expenses, transfers and account adjustments change only by reversal, and the kind of an account never | `allow_changes_only_to` triggers |
+| A payment method and its cash or bank account fit | `check_account_fits_method` trigger |
+| GST details of an expense are complete or absent, and add up exactly | `expenses_gst_check` |
+| An account has one posted opening balance | Partial unique index |
 | Allocation source and target are in effect and belong to one party | `check_allocation_parties` |
 | A supplier invoice number is confirmed once per supplier and financial year | Partial unique index |
 
@@ -76,6 +81,7 @@ The database does not check these:
 - A reversal mirrors the amount or quantity of its original, except for payments and opening balances (`check_posted_to_ledger`).
 - A stock movement has the same product, batch and quantity as its source line.
 - A document date falls inside its financial year, and that year is open. Financial years do not overlap.
+- A cash account below zero was confirmed, an inactive account takes nothing new, and only an empty account is deactivated.
 - A purchase with a confirmed return is not cancelled.
 - Which returned goods had been dispatched, and that a return does not contradict a later dispatch. [Sales](../modules/sales-dispatch-management.md#what-can-be-dispatched) work it out from the dates of the documents.
 - Batch-tracked products have a batch, expired batches are not sold, and quantities respect the unit's decimals.
@@ -116,7 +122,9 @@ Each operation is one database transaction. Lock order, retries and idempotency 
 | Cancellation of a sale | `sales` to `CANCELLED`, reversing movements, inventory, reversing ledger entry |
 | Dispatch, or its cancellation | Dispatch, its lines, `dispatched_quantity`; at cancellation also `dispatchable_quantity` |
 | Stock adjustment or opening stock | Adjustment, movement, inventory |
-| Payment | Payment, ledger entry, any allocations |
+| Payment | Payment, ledger entry, account entry, any allocations |
+| Expense or account adjustment | The document and its account entry |
+| Account transfer | Transfer and two account entries |
 | Allocation | Allocation, source `allocated_amount`, target `paid_amount` or `credited_amount` with status |
 | Purchase return | Return, `returned_quantity`, movements out, inventory, supplier ledger, purchase settlement |
 | Sales return | Return, `returned_quantity`, `dispatchable_quantity`, movements in for sellable lines, inventory, customer ledger, sale settlement |
@@ -172,4 +180,4 @@ The schema follows the choices below. Those on batches, negative stock, purchase
 | [OQ-17](../requirements/open-questions.md#oq-17-return-conditions) Returns | Require the original document |
 | [OQ-23](../requirements/open-questions.md#oq-23-one-party-as-both-supplier-and-customer) Supplier who is also a customer | Two separate records |
 
-Not modelled until decided; each can be added without reshaping existing tables: credit terms (OQ-19), expenses and cash or bank accounts (OQ-01), and regulatory fields (OQ-27).
+Not modelled until decided; each can be added without reshaping existing tables: credit terms (OQ-19) and regulatory fields (OQ-27).

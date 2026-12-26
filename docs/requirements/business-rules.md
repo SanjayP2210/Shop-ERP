@@ -88,7 +88,7 @@ Decided in AD-55 to AD-67 and implemented in [Accounting and financial managemen
 | BR-23 | Total returned quantity of an original line never exceeds its purchased or sold quantity | R |
 | BR-24 | A return refers to an original confirmed document and uses its price, discount and tax ([OQ-17](open-questions.md#oq-17-return-conditions)) | D |
 | BR-25 | Confirmed documents are not edited ([OQ-15](open-questions.md#oq-15-editing-after-confirmation)) | D |
-| BR-26 | Confirmed financial transactions are never physically deleted; corrections are linked reversals with reason, user and time | R |
+| BR-26 | Confirmed financial transactions, expenses and account transfers included, are never physically deleted; corrections are linked reversals with reason, user and time | R |
 | BR-27 | A document is cancelled at most once, and not while it has a confirmed return or when reversal would make stock negative. A sale is not cancelled while it has any return, an active dispatch, or an allocated payment or credit ([OQ-16](open-questions.md#oq-16-cancellation-rules)) | D (sales), P |
 | BR-28 | No posting is dated in a closed financial year, or in the future ([OQ-09](open-questions.md#oq-09-financial-year-and-backdating)) | D |
 | BR-29 | Audit records, stock movements and ledger entries are append-only | P |

@@ -21,10 +21,10 @@ The **safety rules** are Accepted where they come from [CLAUDE.md](../../CLAUDE.
   2. Business (shared), because its state and time zone decide the result
   3. Documents, each kind sorted by ID: first what gives credit (payments, returns, opening balances), then what it settles or what is returned (refunds, opening balances, sales, purchases)
   4. Financial year (shared, so it cannot close mid-posting)
-  5. Supplier or customer (shared, but a payment or opening balance excludes others of the same party), then the payment method (shared) and the UPI or bank reference
+  5. Supplier or customer (shared, but a payment or opening balance excludes others of the same party), or the expense category (shared); then the payment method (shared) and the UPI or bank reference. Equal expenses or transfers exclude each other here
   6. Products, then their units, each sorted by ID, so that [what a movement relies on](product-management.md#for-the-inventory-module) cannot change. A posting takes `FOR NO KEY UPDATE` on products, so that movements of a product exclude each other without blocking foreign key checks. A draft of a purchase or return takes `FOR SHARE`, and one of a stock adjustment the same lock as a posting
   7. Stock balance rows, sorted by product then batch
-  8. Accounts with a stored balance, once there are any (sorted by ID)
+  8. Cash and bank accounts, sorted by ID. Money in and bank payouts share them. A payout from a cash account, an opening balance and a change of the account take `FOR NO KEY UPDATE`
   9. Document number counter, last, to keep it locked briefly
 - A missing balance row is created with `INSERT ... ON CONFLICT DO NOTHING` before locking.
 - A posting transaction may take 20 seconds and wait 8 seconds for a lock. A deadlock is retried, at most 3 attempts in all. Then, or after a lock timeout, the answer is `409 CONCURRENT_CHANGE`.
@@ -33,7 +33,7 @@ The **safety rules** are Accepted where they come from [CLAUDE.md](../../CLAUDE.
 
 Two independent protections:
 
-- **Idempotency key.** The client sends `Idempotency-Key` per user intent. It is mandatory for payments and allocations, which have no draft. The server stores it, unique per tenant, with the operation, a hash of the request and the user, and the ID of the affected record, in the same transaction as the work. A repeated request reads the record again, so it shows only what the user may see now.
+- **Idempotency key.** The client sends `Idempotency-Key` per user intent. It is mandatory for payments, allocations, expenses, account transfers and account adjustments, which have no draft. The server stores it, unique per tenant, with the operation, a hash of the request and the user, and the ID of the affected record, in the same transaction as the work. A repeated request reads the record again, so it shows only what the user may see now.
 - **State guard.** Status changes are conditional (`... WHERE id = ? AND status = 'DRAFT'`); zero rows updated means someone else already acted.
 
 ```mermaid
@@ -116,7 +116,7 @@ Read-only checks, run on demand and later on a schedule:
 | Settlement | Invoice settled amount = sum of its net allocations |
 | Allocation | Net allocations of a payment ≤ its amount |
 | Ledger | Every confirmed document has its entries; party balance = sum of entries |
-| Cash and bank | Stored balance, if any, = sum of transactions |
+| Cash and bank | Every payment, expense, transfer and adjustment has its account entries. No balance is stored |
 
 A mismatch is reported and investigated. It is never corrected by overwriting; fixes are recorded adjustments.
 

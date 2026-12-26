@@ -269,6 +269,10 @@ Implemented in [Accounting and financial management](../accounting-financial-man
 
 Workflows: [customer collection](workflows.md#9-customer-payment-collection), [supplier payment](workflows.md#10-supplier-payment).
 
+## Cash, bank and expenses
+
+Decided in Task 10. The rules are in [Cash, bank and expense management](../modules/cash-bank-expense-management.md).
+
 ## Customer and supplier ledgers
 
 **Purpose:** an explainable, running balance for each party. Customer and supplier ledgers are separate (Required).
@@ -365,7 +369,7 @@ For the stock report, the supplier filter means products previously purchased fr
 | Gross profit | Sales revenue − cost of goods sold |
 | Net profit | Gross profit − stock write-offs − operating expenses, plus other income |
 
-The first release reports **gross profit**. Net profit is shown only if expense recording is confirmed in scope ([OQ-01](open-questions.md#oq-01-expenses-cash-and-bank-accounts)); otherwise it must not be displayed or implied. Stock write-offs from adjustments are shown separately.
+The first release reports **gross profit**. Expenses are recorded since Task 10 ([OQ-01](open-questions.md#oq-01-expenses-cash-and-bank-accounts)), so net profit is possible, but no report shows it yet. Transfers and account adjustments are never part of it. Stock write-offs from adjustments are shown separately.
 
 ### Dashboard
 

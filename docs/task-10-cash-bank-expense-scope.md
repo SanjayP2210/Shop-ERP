@@ -1,15 +1,16 @@
-# Task 10: Cash, Bank and Expense Management (scope proposal)
+# Task 10: Cash, Bank and Expense Management (scope)
 
-**Status: PROPOSED – NOT APPROVED. Nothing here is implemented.** Written on 2026-12-26 against `main` at `a8b461e`. Two requirements for expenses are confirmed since then: GST details ([CB-11](#cb-11-gst-on-expenses)) and a separate bill date ([CB-09](#cb-09-expenses-without-immediate-payment)). TDS is excluded ([CB-30](#cb-30-tds-on-expenses)). The decisions that stages 1 and 2 need were approved on 2026-12-26 ([section 17](#17-implementation-phases)).
+**Status: APPROVED and implemented** on `feature/task-10-cash-bank-expense-management`, awaiting the review of its pull request. Not deployed. All decisions were approved by the business/project owner on 2026-12-26, with TDS, reconciliation and attachments deferred. The questions for the accountant stay open.
+
+This document records what was decided and why. It was written before the implementation, so [section 5](#5-proposed-features) and sections 7 to 17 describe the plan. What was built is in the [module guide](modules/cash-bank-expense-management.md), and [section 19](#19-differences-from-the-proposal) lists where it differs.
 
 | Label | Meaning |
 | --- | --- |
 | **APPROVED** | Already decided, with its source |
-| **RECOMMENDED** | Design advice. It becomes a decision only when approved |
+| **RECOMMENDED** | Design advice of the proposal, followed except for [these differences](#19-differences-from-the-proposal) |
 | **OPEN – BUSINESS DECISION REQUIRED** | Needs an answer from the business owner or project maintainer |
 | **OPEN – ACCOUNTANT REVIEW REQUIRED** | Nothing is assumed until an accountant answers |
 | **DEFERRED** | Not in Task 10 |
-| **READY FOR IMPLEMENTATION** | May be built. No part of Task 10 has this status yet |
 
 ## 1. Business objective
 
@@ -51,7 +52,7 @@ There are no accounts, balances, transfers, owner withdrawals, expenses or expen
 
 ## 4. Approved scope
 
-These decisions bind Task 10. **Apart from the last six rows, its feature scope is not approved.**
+These decisions bind Task 10.
 
 | Rule | Source |
 | --- | --- |
@@ -69,14 +70,15 @@ These decisions bind Task 10. **Apart from the last six rows, its feature scope 
 | Net profit = gross profit − stock write-offs − operating expenses + other income | [Profit definitions](requirements/module-requirements.md#profit-definitions) |
 | Expenses store GST details for manual entry in external GST software. No GST filing or portal connection, no input tax credit | Confirmed business requirement, 2026-12-26 ([CB-11](#cb-11-gst-on-expenses)) |
 | An expense has a bill date, which is the date on the bill, and an expense date, which is the day of payment and the date in the account. One never stands in for the other | Confirmed business requirement, 2026-12-26 ([CB-09](#cb-09-expenses-without-immediate-payment)) |
-| Cash and bank accounts: number, default per payment method, deactivation, opening balances, negative balances, adjustments, who sees balances, account numbers | Approved by the business/project owner, 2026-12-26 (CB-01 to CB-05, CB-17, CB-18, CB-21, CB-23, CB-25 and CB-27 in [section 14](#14-open-decisions)) |
+| Cash and bank accounts: number, default per payment method, deactivation, opening balances, negative balances, adjustments, who sees balances, account numbers | Approved by the business/project owner, 2026-12-26 (CB-01 to CB-05, CB-17, CB-18, CB-21, CB-23, CB-25 and CB-27 in [section 14](#14-decisions)) |
 | A cheque changes the bank balance when it is recorded. No clearance tracking | Approved by the business/project owner, 2026-12-26 ([CB-22](#cb-22-cheques)) |
 | When a payment from before the opening balance is reversed, the user says whether money moved | Approved by the business/project owner, 2026-12-26 ([CB-24](#cb-24-reversing-something-from-before-the-opening-balance)) |
+| Transfers, expenses, their permissions and warnings, and what is deferred | Approved by the business/project owner, 2026-12-26 ([section 14](#14-decisions)) |
 | Tasks 9 and 10 are deployed together | Approved by the business/project owner, 2026-12-26 ([CB-26](#cb-26-deploying-tasks-9-and-10)) |
 
 ## 5. Proposed features
 
-All RECOMMENDED, and subject to the [open decisions](#14-open-decisions), except that GST details, the bill date and the approved decisions on accounts and payments ([section 4](#4-approved-scope)) are settled:
+All approved with the [decisions](#14-decisions) of 2026-12-26:
 
 1. Any number of cash and bank accounts: create, edit, activate, deactivate.
 2. An opening balance per account.
@@ -88,7 +90,7 @@ All RECOMMENDED, and subject to the [open decisions](#14-open-decisions), except
 
 ## 6. Deferred features
 
-Where a decision of [section 14](#14-open-decisions) covers a feature, deferring it is RECOMMENDED only, and the decision is open.
+Deferred with the [decisions](#14-decisions) of 2026-12-26.
 
 | Feature | Why |
 | --- | --- |
@@ -231,7 +233,9 @@ These are additive, except that some reversals need one more answer:
 
 ## 10. Permission matrix
 
-RECOMMENDED, except that balances and statements are for owner and admin only, which is approved ([CB-25](#cb-25-who-sees-balances)). No new role. Cash and bank share permissions, because no requirement separates them.
+**APPROVED** by the business/project owner, 2026-12-26: these eight permissions, for owner and admin only. No new role. Cash and bank share permissions, because no requirement separates them.
+
+`account-transactions:create` is for transfers and adjustments. It must never stop staff from recording customer receipts, which they are permitted to do. The account entry of a receipt is part of its transaction, and gives staff no access to other account operations.
 
 | New permission | Owner | Admin | Staff |
 | --- | --- | --- | --- |
@@ -244,7 +248,7 @@ RECOMMENDED, except that balances and statements are for owner and admin only, w
 | `expenses:reverse` | Yes | Yes | No |
 | `expense-categories:manage` | Yes | Yes | No |
 
-- There is no `expenses:approve` unless [CB-14](#cb-14-who-approves-expenses) asks for approval.
+- There is no `expenses:approve`, because expenses have no approval step ([CB-14](#cb-14-who-approves-expenses)).
 - The seed gives new permissions to the owner and admin roles of existing businesses, because it assigns permissions that are new in a run.
 - **Staff** keep `customer-receipts:create`. They see the names of accounts when they record a receipt, but no balance, statement or expense. No error message states a balance.
 
@@ -296,13 +300,20 @@ RECOMMENDED, except where they repeat approved rules.
 | Balances reveal supplier payments | Balances need `inventory:view-cost` too |
 | An amount paid by card or UPI arrives less a fee | Record the full receipt, and the fee as an expense |
 
-## 14. Open decisions
+## 14. Decisions
 
-Every decision below is **OPEN – BUSINESS DECISION REQUIRED** unless its status says otherwise. CB-01 to CB-20 answer the questions of the brief in its order. CB-21 to CB-29 were found during the inspection. CB-30 was added later, and excludes TDS.
+CB-01 to CB-20 answer the questions of the brief in its order. CB-21 to CB-29 were found during the inspection. CB-30 was added later, and excludes TDS.
 
-**Approved:** CB-01 to CB-05, CB-17, CB-18, CB-21, CB-23, CB-25 and CB-27, all that stage 1 needs; CB-22, CB-24 and CB-26, all that stage 2 needs besides.
+**All are decided** since 2026-12-26. Deferred: CB-19 (reconciliation by hand), CB-20 (attachments) and CB-30 (TDS). Open: only the [questions for the accountant](#for-the-accountant).
 
-**The open one that changes the design most:** CB-09.
+Approved on the same day, besides the options below:
+
+| Question | Approved |
+| --- | --- |
+| Notes on adjustments | Mandatory for every adjustment. An opening balance ([CB-17](#cb-17-entering-opening-balances)) may have none |
+| Count difference | For cash and bank accounts |
+| A method of the kind `OTHER` without a default account | The user must choose the account |
+| The first migration of Task 10 | Refuses if any payment exists ([CB-26](#cb-26-deploying-tasks-9-and-10)) |
 
 ### CB-01 Several cash accounts
 
@@ -375,12 +386,12 @@ Every decision below is **OPEN – BUSINESS DECISION REQUIRED** unless its statu
 | --- | --- |
 | Question | Are account transfers supported in Task 10? |
 | Options | A: yes. B: later |
-| Recommended | A |
+| Approved | A. Between cash and bank, bank and bank, and cash and cash. Both accounts change together, with the same date and amount. No fee in a transfer: it is an expense of its own |
 | Reason | Without transfers, both balances are wrong after the first cash deposit in the bank |
 | Financial impact | Not income or expense; the total is unchanged |
 | Security impact | Owner and admin only |
 | Database impact | `account_transfers` |
-| Status | OPEN – BUSINESS DECISION REQUIRED |
+| Status | **APPROVED** by the business/project owner, 2026-12-26 |
 
 ### CB-07 Reversing a transfer
 
@@ -388,12 +399,12 @@ Every decision below is **OPEN – BUSINESS DECISION REQUIRED** unless its statu
 | --- | --- |
 | Question | Can transfers be reversed? |
 | Options | A: yes, as a whole, with a reason, dated today. B: only by an opposite transfer |
-| Recommended | A |
+| Approved | A. As a whole, with a reason, dated today |
 | Reason | The same rule as for payments (AD-56), and the history shows that it was a mistake |
 | Financial impact | Both accounts return to their earlier balance |
 | Security impact | Own permission; audited |
 | Database impact | Reversal fields, two opposite entries |
-| Status | OPEN – BUSINESS DECISION REQUIRED |
+| Status | **APPROVED** by the business/project owner, 2026-12-26 |
 
 ### CB-08 Deposits and withdrawals
 
@@ -401,12 +412,12 @@ Every decision below is **OPEN – BUSINESS DECISION REQUIRED** unless its statu
 | --- | --- |
 | Question | Are cash deposits and withdrawals separate documents? |
 | Options | A: separate documents. B: transfers between a cash and a bank account |
-| Recommended | B |
+| Approved | B. They are transfers |
 | Reason | It is the same event. Two kinds of document could record it twice |
 | Financial impact | One record for each deposit |
 | Security impact | None |
 | Database impact | No further table |
-| Status | OPEN – BUSINESS DECISION REQUIRED |
+| Status | **APPROVED** by the business/project owner, 2026-12-26 |
 
 ### CB-09 Expenses without immediate payment
 
@@ -414,12 +425,12 @@ Every decision below is **OPEN – BUSINESS DECISION REQUIRED** unless its statu
 | --- | --- |
 | Question | Can expenses be recorded without immediate payment? |
 | Options | A: paid expenses only. B: also unpaid ones, with a due list |
-| Recommended | A |
+| Approved | A. Paid expenses only |
 | Reason | B needs payables, allocation and an outstanding list for expenses, next to those for suppliers. No requirement asks for it |
 | Financial impact | An expense counts on the day it is paid. Rent for March that is paid in April counts in April. The bill date is stored, so a later report could use it instead. **Ask the accountant whether that is acceptable** |
 | Security impact | None |
 | Database impact | B would add a payee ledger and allocations |
-| Status | Two separate dates: **APPROVED** (confirmed business requirement, 2026-12-26). Paid expenses only: OPEN – BUSINESS DECISION REQUIRED |
+| Status | **APPROVED** by the business/project owner, 2026-12-26. Two separate dates: confirmed business requirement of the same day |
 
 | | Bill date (`billDate`) | Expense date (`expenseDate`) |
 | --- | --- | --- |
@@ -435,12 +446,12 @@ A bill that is not paid yet is not in the system, even though its date can be re
 | --- | --- |
 | Question | Can expenses be partially paid? |
 | Options | A: no; each payment is an expense of its own. B: yes |
-| Recommended | A |
+| Approved | A. No partial payment |
 | Reason | Follows from CB-09 |
 | Financial impact | The unpaid rest is not visible in the system. How a bill with GST is split over several payments is open ([CB-11](#tax-treatment-that-depends-on-the-accountant)) |
 | Security impact | None |
 | Database impact | As CB-09 |
-| Status | OPEN – BUSINESS DECISION REQUIRED |
+| Status | **APPROVED** by the business/project owner, 2026-12-26 |
 
 ### CB-11 GST on expenses
 
@@ -449,12 +460,12 @@ A bill that is not paid yet is not in the system, even though its date can be re
 | Question | Can expenses have GST information? |
 | Options | A: the total only, with an optional bill number. B: also GSTIN of the seller, taxable amount and CGST, SGST or IGST, for information. C: B with input tax credit |
 | Confirmed | **B.** GST details are stored so that they can be entered by hand in the external GST software. No filing and no input tax credit |
-| Recommended | The [validation rules](#validation-of-gst-details) below |
+| Approved | The [validation rules](#validation-of-gst-details) below |
 | Reason | The business enters an expense in Shop ERP first, then copies it into its separate GST software or portal |
 | Financial impact | The total, including GST, leaves the account. Total and GST are both stored, so a later profit report can use either |
 | Security impact | None. The details need `expenses:view`, like the rest of the expense |
 | Database impact | Nullable columns on `expenses`, and checks |
-| Status | Storing GST details: **APPROVED** (confirmed business requirement, 2026-12-26). Validation rules: OPEN – BUSINESS DECISION REQUIRED. Tax treatment: OPEN – ACCOUNTANT REVIEW REQUIRED |
+| Status | Storing GST details: **APPROVED** (confirmed business requirement, 2026-12-26). Validation rules, and a mixed bill as two expenses: **APPROVED** by the business/project owner, 2026-12-26. Tax treatment: OPEN – ACCOUNTANT REVIEW REQUIRED |
 
 #### Confirmed business requirement
 
@@ -479,7 +490,7 @@ CGST, SGST and IGST must not be combined incorrectly, and the amounts must add u
 
 #### Validation of GST details
 
-RECOMMENDED. Both the service and database checks enforce these rules.
+**APPROVED** by the business/project owner, 2026-12-26. Both the service and database checks enforce these rules.
 
 1. **Complete or absent.** `taxable_amount`, `cgst_amount`, `sgst_amount` and `igst_amount` are all given or all empty. If given, the taxable amount and the sum of the taxes are above zero, and a tax that does not apply is `0`. The database counts the filled columns, because a check that meets an empty value passes.
 2. **One kind of GST.** Either IGST is above zero and CGST and SGST are zero, or CGST and SGST are both above zero and equal, and IGST is zero. Anything else is refused.
@@ -503,12 +514,9 @@ The system does not calculate tax, compare it with a rate, or derive CGST/SGST o
 
 If an expense is reversed after it was copied, the external software must be corrected there by hand. The expense list shows which expenses are reversed.
 
-#### Questions for the business
+#### Mixed bills
 
-OPEN – BUSINESS DECISION REQUIRED, before stage 4:
-
-- Are the validation rules accepted, including `round_off` and the required GSTIN, bill number and bill date?
-- How is a bill entered that also has items without GST? RECOMMENDED: as two expenses with the same bill number, because rule 3 refuses one.
+**APPROVED** by the business/project owner, 2026-12-26: a bill that also has items without GST is entered as two expenses with the same bill number, because rule 3 refuses one. The two are not treated as duplicates of each other.
 
 #### Tax treatment that depends on the accountant
 
@@ -527,12 +535,12 @@ OPEN – ACCOUNTANT REVIEW REQUIRED. Nothing is assumed:
 | --- | --- |
 | Question | Can expense categories be customized? |
 | Options | A: a fixed list. B: each business has its own, with a starting list. C: each business has its own, starting empty |
-| Recommended | B. The owner names the starting list |
+| Approved | B. Starting list: Rent, Electricity, Telephone and internet, Salaries and wages, Transport and freight, Repairs and maintenance, Packing and stationery, Bank charges, Miscellaneous. A used category is deactivated, never deleted |
 | Reason | Categories differ between businesses, and the system must serve several |
 | Financial impact | Categories shape the later profit report |
 | Security impact | Own permission |
 | Database impact | `expense_categories`; names are unique, and a used category is deactivated, not deleted |
-| Status | OPEN – BUSINESS DECISION REQUIRED |
+| Status | **APPROVED** by the business/project owner, 2026-12-26 |
 
 ### CB-13 Who creates expenses
 
@@ -540,12 +548,12 @@ OPEN – ACCOUNTANT REVIEW REQUIRED. Nothing is assumed:
 | --- | --- |
 | Question | Who can create expenses? |
 | Options | A: owner and admin. B: staff too. C: staff up to a limit |
-| Recommended | A |
+| Approved | A. Owner and admin |
 | Reason | Staff have no permission today that takes money out. Under B, whoever holds the cash could also record it as spent |
 | Financial impact | Decides who can explain missing cash |
 | Security impact | New permission `expenses:create`, not given to staff |
 | Database impact | None; C needs a setting |
-| Status | OPEN – BUSINESS DECISION REQUIRED |
+| Status | **APPROVED** by the business/project owner, 2026-12-26 |
 
 ### CB-14 Who approves expenses
 
@@ -553,12 +561,12 @@ OPEN – ACCOUNTANT REVIEW REQUIRED. Nothing is assumed:
 | --- | --- |
 | Question | Who can approve expenses? |
 | Options | A: no approval; recording it is the approval. B: a second person approves |
-| Recommended | A |
+| Approved | A. No approval step |
 | Reason | OQ-04 decided the same for purchases, returns and adjustments. With CB-13 A, only the people who would approve can record |
 | Financial impact | None |
 | Security impact | B adds `expenses:approve`, and a rule that nobody approves their own |
 | Database impact | B needs a draft status |
-| Status | OPEN – BUSINESS DECISION REQUIRED |
+| Status | **APPROVED** by the business/project owner, 2026-12-26 |
 
 ### CB-15 Who reverses expenses
 
@@ -566,12 +574,12 @@ OPEN – ACCOUNTANT REVIEW REQUIRED. Nothing is assumed:
 | --- | --- |
 | Question | Who can reverse expenses? |
 | Options | A: owner and admin. B: owner only |
-| Recommended | A |
+| Approved | A. Owner and admin, with a reason |
 | Reason | As for payments (AD-56) |
 | Financial impact | The money is back in the account, dated today |
 | Security impact | Own permission; reason and user are audited |
 | Database impact | Reversal fields |
-| Status | OPEN – BUSINESS DECISION REQUIRED |
+| Status | **APPROVED** by the business/project owner, 2026-12-26 |
 
 ### CB-16 Editing expenses
 
@@ -579,12 +587,12 @@ OPEN – ACCOUNTANT REVIEW REQUIRED. Nothing is assumed:
 | --- | --- |
 | Question | Can confirmed expenses be edited? |
 | Options | A: never; reverse and enter again. B: category and notes only |
-| Recommended | A |
+| Approved | A. Never |
 | Reason | Payments and all confirmed documents follow this rule (OQ-15, AD-56). B would change past reports |
 | Financial impact | History stays reproducible |
 | Security impact | None |
 | Database impact | Guard trigger |
-| Status | OPEN – BUSINESS DECISION REQUIRED |
+| Status | **APPROVED** by the business/project owner, 2026-12-26 |
 
 ### CB-17 Entering opening balances
 
@@ -617,14 +625,14 @@ OPEN – ACCOUNTANT REVIEW REQUIRED. Nothing is assumed:
 | | |
 | --- | --- |
 | Question | Should bank reconciliation be included? |
-| Confirmed | Automatic reconciliation is excluded ([section 1](#payments-happen-outside-shop-erp)), and with it the automatic matching of option C. Whether entries can be marked by hand (option B) is still open |
+| Confirmed | Automatic reconciliation is excluded ([section 1](#payments-happen-outside-shop-erp)), and with it the automatic matching of option C. Marking entries by hand (option B) is deferred |
 | Options | A: no. B: mark entries as seen on the bank statement. C: import and match statements |
-| Recommended | A |
+| Approved | A. Reconciliation by hand is deferred |
 | Reason | [Out of the first release](accounting-financial-management.md#not-included). A statement per account with references allows a comparison by hand |
 | Financial impact | Differences from the bank are found by hand |
 | Security impact | None |
 | Database impact | None now; B can be added later |
-| Status | OPEN – BUSINESS DECISION REQUIRED (recommended: DEFERRED) |
+| Status | **DEFERRED** by the business/project owner, 2026-12-26 |
 
 ### CB-20 Attachments
 
@@ -632,12 +640,12 @@ OPEN – ACCOUNTANT REVIEW REQUIRED. Nothing is assumed:
 | --- | --- |
 | Question | Should expense attachments be supported? |
 | Options | A: no; the bill number, and the paper is kept. B: upload files |
-| Recommended | A |
+| Approved | A. Attachments are deferred |
 | Reason | File storage, its backup and its access rules do not exist, and hosting is undecided. **Ask the accountant whether paper bills are enough** |
 | Financial impact | None |
 | Security impact | B adds files with private data |
 | Database impact | B adds a table and storage |
-| Status | OPEN – BUSINESS DECISION REQUIRED (recommended: DEFERRED) |
+| Status | **DEFERRED** by the business/project owner, 2026-12-26 |
 
 ### CB-21 Negative balances
 
@@ -693,7 +701,7 @@ OPEN – ACCOUNTANT REVIEW REQUIRED. Nothing is assumed:
 
 #### Reversing a payment from before the opening balance
 
-The behaviour is approved. The names, codes and further rules are RECOMMENDED.
+The behaviour and the rules below are approved.
 
 | Answer of the user | `moneyMoved` | Date of the account entry | Counts in the balance | Party ledger |
 | --- | --- | --- | --- | --- |
@@ -706,9 +714,9 @@ The behaviour is approved. The names, codes and further rules are RECOMMENDED.
 - **Both answers** write exactly one opposite entry in the same account, and the audit record `payment.reverse` keeps the answer, the user and the reason. The entry also shows when it was created, so an entry with an old date is recognizable.
 - **At the same moment.** The reversal locks the account while it reads the opening date, so that the opening balance cannot change in between.
 
-**Not covered by this approval:** the decision is about payments. Reversing expenses, transfers and other adjustments from before the opening balance raises the same question. RECOMMENDED: the same rule, to be confirmed with the decisions of their stages.
+**Also for other documents.** Approved on 2026-12-26: the same question is asked for expenses, transfers and adjustments. A transfer asks if one of its accounts opened later, and the answer changes only that account. Reversing an opening balance never asks.
 
-**Known gap:** the question is asked at the time of the reversal. If a payment is reversed first, and an opening balance dated between the payment and its reversal is entered later, nobody was asked, and the reversal counts. RECOMMENDED: enter the opening balances before any payment, and settle in stage 2 whether the system refuses such an opening balance.
+**An opening balance entered later.** Approved on 2026-12-26: an opening balance is refused if an earlier document of the account was reversed on or after its date and nobody was asked whether money moved. Only one of the two entries would count.
 
 ### CB-25 Who sees balances
 
@@ -755,12 +763,12 @@ The behaviour is approved. The names, codes and further rules are RECOMMENDED.
 | --- | --- |
 | Question | Does the check for possible duplicates cover expenses and transfers? |
 | Options | A: only payments, as now. B: also expenses and transfers, among each other |
-| Recommended | B: the same UPI or bank reference anywhere, or an equal expense, must be confirmed |
+| Approved | B. An equal expense or transfer, or the same UPI or bank reference on any document, must be confirmed, and the confirmation is audited. The two expenses of one mixed bill are not duplicates of each other |
 | Reason | One bank transfer entered as a supplier payment and as an expense would leave the account twice |
 | Financial impact | Prevents double deductions |
 | Security impact | As AD-61; audited |
 | Database impact | `reference_number` on `account_entries`, a copy that cannot change |
-| Status | OPEN – BUSINESS DECISION REQUIRED |
+| Status | **APPROVED** by the business/project owner, 2026-12-26 |
 
 ### CB-29 Payee of an expense
 
@@ -768,12 +776,12 @@ The behaviour is approved. The names, codes and further rules are RECOMMENDED.
 | --- | --- |
 | Question | Is the payee of an expense a supplier? |
 | Options | A: an optional name as text. B: a link to a supplier |
-| Recommended | A |
+| Approved | A. An optional name as text |
 | Reason | Suppliers here are those whose goods are bought. A link would suggest that the expense is in the supplier ledger |
 | Financial impact | The supplier balance is never affected |
 | Security impact | None |
 | Database impact | `payee_name` |
-| Status | OPEN – BUSINESS DECISION REQUIRED |
+| Status | **APPROVED** by the business/project owner, 2026-12-26 |
 
 ### CB-30 TDS on expenses
 
@@ -833,16 +841,16 @@ Deploying Tasks 9 and 10 together, the `NOT NULL` column, the refusal and the ch
 
 ## 17. Implementation phases
 
-None is READY FOR IMPLEMENTATION before the decisions in the column "Needs". Those of stages 1 and 2 are all approved since 2026-12-26. Neither has started, and starting needs a separate instruction. Because all stages go into one pull request, the open decisions of the later stages are needed before that can be merged.
+All stages were implemented together, after every decision was approved on 2026-12-26.
 
 The brief suggested a separate stage for permissions, audit and integrity. They belong to every stage here, because a stage without them could not be merged safely.
 
 | Stage | Files and modules | Database | APIs | Tests | Needs | Complete when |
 | --- | --- | --- | --- | --- | --- | --- |
-| **1. Accounts** | New `cash-bank`; `settings` (numbers), `access` (catalogue), `prisma/seed.ts` | `financial_accounts`, `payment_method_accounts`, `account_entries`, `account_adjustments` | Accounts, options, defaults, adjustments, statement | Balance, opening balance, access, isolation | No open decision. CB-01 to 05, 17, 18, 21, 23, 25, 27 are approved | An account can be opened, adjusted and read, and its balance equals its entries |
-| **2. Payments** | `payments` (service, DTO, controller), `cash-bank`; test helpers | `payments.financial_account_id`, commit trigger | `financialAccountId` on four endpoints; `moneyMoved` on reversal; filter | All payment types, reversal, AD-67, old receipts and their reversal | Stage 1. No open decision: CB-03, 22, 24, 26 are approved | Every payment changes one account once, and all tests of Task 9 pass |
+| **1. Accounts** | New `cash-bank`; `settings` (numbers), `access` (catalogue), `prisma/seed.ts` | `financial_accounts`, `payment_method_accounts`, `account_entries`, `account_adjustments` | Accounts, options, defaults, adjustments, statement | Balance, opening balance, access, isolation | CB-01 to 05, 17, 18, 21, 23, 25, 27 | An account can be opened, adjusted and read, and its balance equals its entries |
+| **2. Payments** | `payments` (service, DTO, controller), `cash-bank`; test helpers | `payments.financial_account_id`, commit trigger | `financialAccountId` on four endpoints; `moneyMoved` on reversal; filter | All payment types, reversal, AD-67, old receipts and their reversal | Stage 1; CB-03, 22, 24, 26 | Every payment changes one account once, and all tests of Task 9 pass |
 | **3. Transfers** | `cash-bank` | `account_transfers` | Transfers | Both sides, reversal, simultaneous transfers | Stage 1; CB-06 to 08 | A transfer never changes the total |
-| **4. Expenses** | New `expenses`; `payments` (reference check) | `expense_categories`, `expenses` | Categories, expenses with both dates | Exactly one deduction, GST details, bill date, duplicates, reversal | Stages 1 and 2; CB-09 to 16, 20, 28, 29, with the open questions of CB-11 | An expense changes its account once, by its full amount, and no party ledger |
+| **4. Expenses** | New `expenses`; `payments` (reference check) | `expense_categories`, `expenses` | Categories, expenses with both dates | Exactly one deduction, GST details, bill date, duplicates, reversal | Stages 1 and 2; CB-09 to 16, 20, 28, 29 | An expense changes its account once, by its full amount, and no party ledger |
 | **5. Final review and PR** | Documentation: module guide, decisions, requirements, status, lock order, module map | Drift check | None | Full suite once; security review | Stages 1 to 4 | All checks pass, and the pull request awaits approval |
 
 Stage 3 can come before or after stage 2. All stages go into one branch, `feature/task-10-cash-bank-expense-management`, and one pull request, so that `main` never has accounts that miss the payments.
@@ -874,6 +882,20 @@ AD-36 to AD-38 are technical decisions that await the review of the maintainer. 
 
 | Item | Still open? | Severity | Blocks Task 10? | Recommendation |
 | --- | --- | --- | --- | --- |
-| Regression test for reversing a refund while credit is allocated to it | Yes. No test in `payments.e2e-spec.ts` covers it. `PaymentsService.reverse` locks the credits twice, and nothing would notice if one were removed | Low. The commit check should still refuse wrong totals | No | Separate maintenance task, **before stage 2**, which changes that method |
+| Regression test for reversing a refund while credit is allocated to it | Done in Task 10. Before it, no test in `payments.e2e-spec.ts` covered it. `PaymentsService.reverse` locks the credits twice, and nothing would notice if one were removed | Low. The commit check should still refuse wrong totals | No | Added with Task 10, because it changes that method: both orders end in the right amounts |
 | Tighten `assert_settled` | Yes. The limit in `20261226120000_refund_of_reversed_payment` is not used up | Low. Needs direct SQL; the API refuses it | No | The same maintenance task. A possible rule: an allocation to a refund is released only if the refund or its source payment is reversed |
 | Duration and locks of the migrations | Yes. `payment_integrity` creates triggers on seven tables and then checks every existing row in one transaction | Medium for a deployment, none for development | No. It blocks the **deployment** | Test together with the migrations of Task 10, before the first deployment |
+
+## 19. Differences from the proposal
+
+| Proposal | Implemented | Reason |
+| --- | --- | --- |
+| One migration per stage ([section 16](#16-migration-plan)) | One for the whole task, in one transaction | If it refuses, nothing of Task 10 stays behind |
+| `ifsc` on accounts | Left out | Nothing uses it, and it was not among the approved fields |
+| `description` on account entries | `document_number` | A statement shows the number, type and document |
+| None | `money_moved` on account entries | Keeps the answer of [CB-24](#cb-24-reversing-something-from-before-the-opening-balance), so that the database can check the date of a reversal |
+| None | `unique_reference` on account entries | Marks UPI and bank references, so that one search finds them on every kind of document |
+| `DELETE` on `payment_method_accounts` | Not granted | A default account is replaced, never removed |
+| An amount above zero on every adjustment | An opening balance may be zero | An empty drawer also has to say from when its entries count |
+| Categories can be renamed | Only until an expense uses them | As for payment methods (AD-64). Otherwise old expenses would mean something else |
+| `FOR UPDATE` to deactivate an account | `FOR NO KEY UPDATE` | It excludes the same requests without blocking checks of foreign keys |
