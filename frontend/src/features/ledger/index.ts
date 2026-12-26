@@ -1,2 +1,2 @@
 export { useCustomerOutstanding } from "./api";
-export { CustomerLedgerPage } from "./customer-ledger-page";
+export { CustomerLedgerPage, SupplierLedgerPage } from "./ledger-page";

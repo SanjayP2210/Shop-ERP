@@ -177,6 +177,6 @@ interface LineQuantities {
 export const pendingDispatch = ({ dispatchableQuantity, dispatchedQuantity }: LineQuantities) =>
   new Exact(dispatchableQuantity).minus(dispatchedQuantity).toFixed();
 
-export const isPositive = (quantity: string) => new Exact(quantity).greaterThan(0);
+export { isPositive } from "@/lib/amounts";
 export const addQuantities = (quantities: readonly string[]) =>
   sum(quantities.map((quantity) => parse(quantity) ?? ZERO)).toFixed();

@@ -12,6 +12,7 @@ import { ReasonDialog } from "@/components/shared/reason-dialog";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { useDraftActions } from "@/components/shared/use-draft-actions";
+import { AllocationsCard } from "@/features/accounting";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { returnable } from "@/lib/amounts";
@@ -399,6 +400,7 @@ export function SalesBillDetailsPage() {
             {sale.status !== "DRAFT" && <DispatchesOfSale sale={sale} />}
           </PermissionGuard>
           {isConfirmed && can("sales-returns:view") && <ReturnsOfSale query={returnsQuery} />}
+          {isConfirmed && <AllocationsCard recordType="SALE" recordId={sale.id} kind="customer" />}
         </div>
         <div className="grid gap-2">
           <DetailsCard title="Amounts">

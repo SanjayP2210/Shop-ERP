@@ -10,6 +10,7 @@ import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { useDraftActions } from "@/components/shared/use-draft-actions";
 import { Button } from "@/components/ui/button";
+import { AllocationsCard, CreditNoteActions } from "@/features/accounting";
 import { formatAmount, formatDate, formatQuantity } from "@/lib/format";
 import { type ReturnItem, salesReturns } from "./api";
 import { RETURNS_CRUMB } from "./crumbs";
@@ -163,10 +164,21 @@ export function SalesReturnDetailsPage() {
               <p className="mt-3 text-xs text-muted-foreground">
                 No money was paid out with this return. A refund is recorded separately.
               </p>
+              <CreditNoteActions
+                customerId={data.customerId}
+                returnId={data.id}
+                number={data.returnNumber ?? "credit note"}
+                available={data.creditBalance}
+              />
             </>
           )}
         </DetailsCard>
       </div>
+      {isConfirmed && (
+        <div className="mt-4">
+          <AllocationsCard recordType="SALES_RETURN" recordId={data.id} kind="customer" />
+        </div>
+      )}
       {dialogs}
     </>
   );

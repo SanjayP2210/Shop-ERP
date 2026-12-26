@@ -9,6 +9,7 @@ import { PermissionGuard } from "@/components/shared/permission-guard";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { useDraftActions } from "@/components/shared/use-draft-actions";
+import { AllocationsCard } from "@/features/accounting";
 import { Button } from "@/components/ui/button";
 import { NO_NUMBER } from "@/lib/documents";
 import { NO_VALUE, formatAmount, formatDate, formatPercent, formatQuantity, formatUnitPrice } from "@/lib/format";
@@ -246,6 +247,7 @@ export function PurchaseBillDetailsPage() {
           <PermissionGuard require={["purchase-returns:view"]}>
             {isConfirmed && <ReturnsOfBill bill={bill} />}
           </PermissionGuard>
+          {isConfirmed && <AllocationsCard recordType="PURCHASE" recordId={bill.id} kind="supplier" />}
         </div>
         {canViewCost ? (
           <DetailsCard title="Amounts">

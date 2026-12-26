@@ -23,6 +23,7 @@ const purchases = () => import("@/features/purchases");
 const inventory = () => import("@/features/inventory");
 const sales = () => import("@/features/sales");
 const ledger = () => import("@/features/ledger");
+const accounting = () => import("@/features/accounting");
 
 /** Every page of the application. A page is downloaded when it is first opened. */
 export const routes: RouteObject[] = [
@@ -319,6 +320,134 @@ export const routes: RouteObject[] = [
                       {
                         path: "/customer-ledger",
                         lazy: async () => ({ Component: (await ledger()).CustomerLedgerPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["supplier-ledgers:view"],
+                    [
+                      {
+                        path: "/supplier-ledger",
+                        lazy: async () => ({ Component: (await ledger()).SupplierLedgerPage }),
+                      },
+                    ],
+                  ),
+                  guarded({ any: ["payments:view", "reports:view-operational", "reports:view-financial"] }, [
+                    { path: "/accounting", lazy: async () => ({ Component: (await accounting()).AccountingPage }) },
+                  ]),
+                  guarded({ any: ["payments:view", "customer-receipts:create"] }, [
+                    {
+                      path: "/customer-receipts",
+                      lazy: async () => ({ Component: (await accounting()).CustomerReceiptsPage }),
+                    },
+                  ]),
+                  guarded({ any: ["payments:view", "supplier-payments:create"] }, [
+                    {
+                      path: "/supplier-payments",
+                      lazy: async () => ({ Component: (await accounting()).SupplierPaymentsPage }),
+                    },
+                  ]),
+                  guarded({ any: ["payments:view", "refunds:create"] }, [
+                    {
+                      path: "/customer-refunds",
+                      lazy: async () => ({ Component: (await accounting()).CustomerRefundsPage }),
+                    },
+                    {
+                      path: "/supplier-refunds",
+                      lazy: async () => ({ Component: (await accounting()).SupplierRefundsPage }),
+                    },
+                  ]),
+                  guarded(
+                    ["payments:view"],
+                    [
+                      {
+                        path: "/payments/:id",
+                        lazy: async () => ({ Component: (await accounting()).MoneyDetailsPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["customer-receipts:create", "customers:view"],
+                    [
+                      {
+                        path: "/customer-receipts/new",
+                        lazy: async () => ({ Component: (await accounting()).NewCustomerReceiptPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["supplier-payments:create", "inventory:view-cost", "suppliers:view"],
+                    [
+                      {
+                        path: "/supplier-payments/new",
+                        lazy: async () => ({ Component: (await accounting()).NewSupplierPaymentPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["refunds:create", "customers:view", "customer-ledgers:view"],
+                    [
+                      {
+                        path: "/customer-refunds/new",
+                        lazy: async () => ({ Component: (await accounting()).NewCustomerRefundPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["refunds:create", "inventory:view-cost", "suppliers:view", "supplier-ledgers:view"],
+                    [
+                      {
+                        path: "/supplier-refunds/new",
+                        lazy: async () => ({ Component: (await accounting()).NewSupplierRefundPage }),
+                      },
+                    ],
+                  ),
+                  guarded({ any: ["customer-ledgers:view", "reports:view-operational"] }, [
+                    {
+                      path: "/customer-outstanding",
+                      lazy: async () => ({ Component: (await accounting()).CustomerOutstandingPage }),
+                    },
+                    {
+                      path: "/customer-advances",
+                      lazy: async () => ({ Component: (await accounting()).CustomerAdvancesPage }),
+                    },
+                  ]),
+                  {
+                    // Everything on these pages is an amount of a supplier.
+                    element: (
+                      <PermissionGuard require={["inventory:view-cost"]} fallback={<ForbiddenState />}>
+                        <Outlet />
+                      </PermissionGuard>
+                    ),
+                    children: [
+                      guarded({ any: ["supplier-ledgers:view", "reports:view-financial"] }, [
+                        {
+                          path: "/supplier-outstanding",
+                          lazy: async () => ({ Component: (await accounting()).SupplierOutstandingPage }),
+                        },
+                        {
+                          path: "/supplier-advances",
+                          lazy: async () => ({ Component: (await accounting()).SupplierAdvancesPage }),
+                        },
+                      ]),
+                    ],
+                  },
+                  guarded({ any: ["opening-balances:create", "opening-balances:reverse"] }, [
+                    {
+                      path: "/opening-balances",
+                      lazy: async () => ({ Component: (await accounting()).OpeningBalancesPage }),
+                    },
+                    {
+                      path: "/opening-balances/:id",
+                      lazy: async () => ({ Component: (await accounting()).OpeningBalanceDetailsPage }),
+                    },
+                  ]),
+                  guarded(
+                    ["opening-balances:create"],
+                    [
+                      {
+                        path: "/opening-balances/new",
+                        lazy: async () => ({ Component: (await accounting()).NewOpeningBalancePage }),
                       },
                     ],
                   ),

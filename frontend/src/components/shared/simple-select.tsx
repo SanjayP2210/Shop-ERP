@@ -8,6 +8,8 @@ export function SimpleSelect({
   options,
   size = "default",
   className,
+  placeholder,
+  ...trigger
 }: {
   label: string;
   value: string;
@@ -15,11 +17,17 @@ export function SimpleSelect({
   options: readonly Option[];
   size?: "sm" | "default";
   className?: string;
+  /** Shown while the value is empty. */
+  placeholder?: string;
+  id?: string;
+  disabled?: boolean;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
 }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger aria-label={label} size={size} className={className}>
-        <SelectValue />
+      <SelectTrigger aria-label={label} size={size} className={className} {...trigger}>
+        <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
         {options.map((option) => (

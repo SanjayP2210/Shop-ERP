@@ -7,6 +7,7 @@ import { Decimal } from "decimal.js";
 export const Exact = Decimal.clone({ precision: 80, rounding: Decimal.ROUND_HALF_UP });
 export const ZERO = new Exact(0);
 export const sum = (values: readonly Decimal[]) => values.reduce((total, value) => total.plus(value), ZERO);
+export const isPositive = (value: string) => new Exact(value).greaterThan(0);
 export const toMoney = (value: Decimal) => value.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 
 /** A number that is typed completely. Anything else is undefined, and an empty one is 0 if that is allowed. */

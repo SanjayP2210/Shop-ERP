@@ -50,9 +50,15 @@ describe("customer ledger", () => {
       "/sales-returns/return-document",
     );
     expect(screen.getByRole("row", { name: /RCT/ })).toHaveTextContent("₹1,312.00");
-    expect(screen.queryByRole("link", { name: /RCT/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "RCT/26-27/00001" })).toHaveAttribute("href", "/payments/receipt-document");
     expect(screen.getByText("Closing balance").parentElement).toHaveTextContent("₹1,312.00");
     expect(api.to("GET /customer-ledgers/customer-1")[0]?.query).toEqual({ page: "1", pageSize: "25" });
+  });
+
+  it("does not link a receipt for a user who may not open it", async () => {
+    await openAs(["customer-ledgers:view"], "/customer-ledger?customerId=customer-1", routes);
+    expect(await screen.findByRole("row", { name: /RCT/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /RCT/ })).not.toBeInTheDocument();
   });
 
   it("filters by date on the server", async () => {

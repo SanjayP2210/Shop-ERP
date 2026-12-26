@@ -49,8 +49,8 @@ The API decides everything that counts: amounts, stock, document numbers, dates,
 ## Payments and the ledger
 
 - A bill shows what the API says: paid by receipts, credited for returns, outstanding and payment status.
-- The customer ledger shows the statement and the open balances of the API. No balance is calculated by the screens. It links to sales bills and credit notes.
-- Nothing is recorded here: receipts and refunds have no screen yet.
+- The customer ledger shows the statement and the open balances of the API. No balance is calculated by the screens. It links to sales bills, credit notes, receipts and opening balances. See [Accounting screens](accounting-screens.md).
+- Receipts, refunds and allocations are recorded on the [accounting screens](accounting-screens.md).
 
 ## Safety
 
