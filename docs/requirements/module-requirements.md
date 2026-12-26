@@ -245,7 +245,7 @@ A payment holds: party, date, amount, method, reference (UPI or bank transaction
 Allocation:
 
 - A payment may settle several invoices, and an invoice may be settled by several payments.
-- Allocation targets are confirmed invoices and opening balances of the same party.
+- Allocation targets of the same party are confirmed invoices and bills, opening balances, and refunds that are owed again because the payment they paid back was reversed ([AD-67](../accounting-financial-management.md#ad-67-reversing-a-payment-that-was-refunded-in-part)).
 - Unpaid documents are listed oldest first, and the user names those that a payment settles ([OQ-20](open-questions.md#oq-20-payment-allocation-and-advances)).
 - Any unallocated amount is an **advance**, available for later allocation or refund.
 

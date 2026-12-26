@@ -195,12 +195,14 @@ Each operation is one transaction, repeated after a deadlock. It locks in this o
 4. financial year, then the customer or supplier, the payment method, and the UPI or bank reference
 5. the number series, last
 
+One case can lock in another order: a refund is reversed while a credit is allocated to it at the same moment. PostgreSQL then ends one of them as a deadlock, and it is repeated.
+
 Limits are checked after locking. An allocation of a payment is added or released only while that payment is locked, so a reversal sees all of them.
 
 The database checks on its own, when a transaction commits:
 
 - The settled amounts of invoices, bills, returns, payments and opening balances equal their active allocations.
-- A refund is fully allocated to the credits that it pays out, except for what payments covered that were reversed since.
+- A refund is fully allocated to the credits that it pays out, except for what payments covered that were reversed since. This is an upper limit, see [AD-62](#ad-62-checks-at-commit).
 - Every payment and opening balance has its ledger entry with the same amount, and a reversed one has the opposite entry.
 
 How, and what it does not check, is in [AD-62](#ad-62-checks-at-commit).
@@ -262,12 +264,12 @@ npm run build            # then start the new version
 
 ## Invoices and bills from before the deployment
 
-> **Warning.** After the deployment, every invoice and bill confirmed so far shows as unpaid, cash sales included. **Do not collect or pay money from the outstanding lists or ledgers until the steps below are done.** A customer who has paid could be asked again, and a supplier paid twice. Staff see the customer lists too, so tell them.
+> **Warning.** After the deployment, every invoice and bill confirmed so far shows as unpaid, cash sales included, except for what credit notes settle. **Do not collect or pay money from the outstanding lists or ledgers until the steps below are done.** A customer who has paid could be asked again, and a supplier paid twice. Staff see the customer lists too, so tell them.
 
 Earlier versions could not record payments, so the database does not say which invoices were paid. The migration and the seed therefore mark none as paid. What they show as unpaid is the total less the credit notes.
 
 1. Collect the evidence: cash book, UPI and bank statements, cheques, and receipts of suppliers.
-2. List what is open with `GET /outstanding/customers` and `GET /outstanding/suppliers`, and the documents of each party with `/:id`.
+2. List what is open with `GET /outstanding/customers` and `GET /outstanding/suppliers`, and the documents of each party with `/:id`. **Go through the confirmed sales returns and purchase returns too.** An invoice or bill whose goods were all returned is settled by its credit note, so it is in neither list, even if it had been paid and the money was never paid back.
 3. For money that was really received or paid, enter a receipt or supplier payment with its real date, method and reference, and name the invoices that it settled. Only the owner can enter one dated more than 7 days back.
 4. If money was paid back for returned goods, enter the whole receipt or supplier payment, allocate only what is still outstanding, and then enter the refund from the advance that is left, with its real date. Without the refund, the system shows a credit that was already paid out. If the money was not paid back, that advance is what the customer or supplier still has.
 5. If it is refused as `POSSIBLE_DUPLICATE`, check that it is another payment before you confirm. That is likely for a customer named Walk-in, with equal amounts on one day.
@@ -339,7 +341,7 @@ AD-62 to AD-64 were decided on 2026-12-25 in the review of PR #15, as the mainta
 | Decision | Kept, and extended by [AD-67](#ad-67-reversing-a-payment-that-was-refunded-in-part). PostgreSQL refuses to commit settled amounts that differ from their allocations, a refund that is not covered by credits, and a payment or opening balance without its ledger entry |
 | Reason | A settled amount is stored next to the allocations behind it. A mistake in the application, now or later, can then not leave the two different |
 | Implementation | Deferred constraint triggers `check_settlement` and `check_posted_to_ledger`. They wait for the commit because every operation is inconsistent in between: it writes allocations first and totals after. So partial payments, several allocations at once and reversals pass, and only the result counts. If it is wrong, the whole transaction is undone |
-| Refunds | At first, a refund had to be covered completely, always. Since AD-67 it may lack exactly as much as reversed payments covered of it: `amount - allocated_amount` is not more than its released allocations whose payment is `REVERSED`. A refund without credit, or one whose credit was released while the payment is in effect, is still refused |
+| Refunds | At first, a refund had to be covered completely, always. Since AD-67 it may lack what reversed payments covered of it: `amount - allocated_amount` is not more than the sum of its released allocations whose payment is `REVERSED`. A refund that no reversed payment ever covered is still refused without its credits. The sum is an upper limit and is not used up: once a reversed payment covered a refund, the database alone would also accept that a later credit of it is released. The service refuses that (`409 REFUND_ALLOCATION`) |
 | Financial impact | No rule changes. Wrong totals and unposted payments cannot be saved |
 | Security impact | No new rights. The triggers run as the application role, so Row-Level Security limits them to the business of the transaction. That role can neither drop nor disable them |
 | Not checked | Whether sales, purchases and returns are in the ledger. Their services post them, and tests compare the result. Nor settled amounts in a transaction that switches to another business before its commit, because Row-Level Security hides them by then. No request can do that: `DatabaseService.withTenant` sets the business once, when the transaction begins. Only the seed of permissions switches, and it settles nothing |
@@ -400,7 +402,7 @@ AD-62 to AD-64 were decided on 2026-12-25 in the review of PR #15, as the mainta
 | Decision | Approved on 2026-12-26 (option A). A receipt or supplier payment is reversed as a whole although part of it was refunded. The refund stays, and what the payment covered of it is owed again at once |
 | Reason | The safeguard before it (AD-66) refused the reversal until the money was back. Until then the ledger showed an advance that did not exist, and it could be spent. If a refund was reversed only to get past the refusal, the debt was gone |
 | How the debt is calculated | The balance comes from the ledger alone, as always: receipt −1,000.00, refund +400.00, reversal +1,000.00. No entry is added for the debt. The amount due is `amount - allocated_amount` of the refund |
-| Implementation | The reversal releases all allocations of the payment, also those to refunds. Outstanding lists show refunds with an uncovered part, and allocations can name them as a target. No new table, column, endpoint or permission. Credits are locked before refunds everywhere, also when a refund is reversed |
+| Implementation | The reversal releases all allocations of the payment, also those to refunds. Outstanding lists show refunds with an uncovered part, and allocations can name them as a target. No new table, column, endpoint or permission. Credits are locked before refunds, also when a refund is reversed, with [one exception](#integrity-and-concurrency) that is repeated after a deadlock |
 | Effect on AD-56 | Extended: a payment is still reversed as a whole and dated today, now also after a refund |
 | Effect on AD-62 | The check on refunds allows exactly this case. See [AD-62](#ad-62-checks-at-commit) |
 | Alternative | A separate entry for a bounced cheque (option B) was not chosen. It needed a new table, number series and permission, and the cheque would still have looked received |
