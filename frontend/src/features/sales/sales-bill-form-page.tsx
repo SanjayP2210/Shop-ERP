@@ -1,4 +1,5 @@
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Plus } from "lucide-react";
+import { useState } from "react";
 import { type Control, Controller, useWatch } from "react-hook-form";
 import { Link, Navigate, useParams } from "react-router";
 import { AmountSummary, Row } from "@/components/shared/amounts";
@@ -8,7 +9,8 @@ import { PageHeader } from "@/components/shared/page-header";
 import { RecordSelect } from "@/components/shared/record-select";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { useUnsavedChanges } from "@/components/shared/use-unsaved-changes";
-import { type Customer, customers } from "@/features/customers";
+import { Button } from "@/components/ui/button";
+import { type Customer, NewCustomerDialog, customers } from "@/features/customers";
 import { useCustomerOutstanding } from "@/features/ledger";
 import { useBusinessState, usePricesIncludeTax, useToday } from "@/lib/business";
 import { isUncertain } from "@/lib/form-errors";
@@ -177,6 +179,7 @@ function SaleBillForm({ sale, today }: { sale?: SaleDetails; today: string }) {
   const { register, control, formState } = form;
   const { errors } = formState;
   const { leave, dialog } = useUnsavedChanges(formState.isDirty);
+  const [isAddingCustomer, setIsAddingCustomer] = useState(false);
 
   const customerId = useWatch({ control, name: "customerId" });
   // Fresh, because a draft can be outdated for the very reason that the customer was changed.
@@ -248,12 +251,14 @@ function SaleBillForm({ sale, today }: { sale?: SaleDetails; today: string }) {
             {...register("invoiceDate")}
           />
           {can("customers:create") && (
-            <p className="self-end pb-2 text-sm">
-              {/* In a new tab, so that what was entered here stays. */}
-              <Link to="/customers/new" target="_blank" className="inline-flex items-center gap-1 hover:underline">
-                New customer <ExternalLink className="size-3" aria-hidden />
-              </Link>
-            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="self-end justify-self-start"
+              onClick={() => setIsAddingCustomer(true)}
+            >
+              <Plus /> New customer
+            </Button>
           )}
           {customer && <CustomerNote customer={customer} businessState={businessState} />}
         </FormSection>
@@ -282,6 +287,15 @@ function SaleBillForm({ sale, today }: { sale?: SaleDetails; today: string }) {
           <Totals control={control} pricesIncludeTax={basis.pricesIncludeTax} supplyType={supplyType} />
         </div>
       </FormPage>
+      {isAddingCustomer && (
+        <NewCustomerDialog
+          onCreated={(id) => {
+            form.setValue("customerId", id, { shouldDirty: true, shouldValidate: true });
+            setIsAddingCustomer(false);
+          }}
+          onClose={() => setIsAddingCustomer(false)}
+        />
+      )}
       {dialog}
     </>
   );
