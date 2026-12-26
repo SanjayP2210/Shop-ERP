@@ -211,6 +211,51 @@ describe("new sales bill", () => {
     });
   });
 
+  it("adds a customer in a dialog and chooses it, without losing the bill", async () => {
+    const added = { ...customer, id: "customer-2", customerCode: "CUS-0002", name: "Example Clinic" };
+    let list = [customer];
+    const { user, api, location } = await openAs(undefined, "/sales-bills/new", {
+      ...routes,
+      "GET /customers": () => page(list),
+      "GET /customers/:id": ({ path }: Call) => ok(path.endsWith("customer-2") ? added : customer),
+      "POST /customers": () => {
+        list = [customer, added];
+        return ok(added, { message: "Customer created", meta: { warnings: [] } });
+      },
+    });
+    await user.type(await screen.findByLabelText("Notes"), "Deliver on Monday");
+    await user.click(screen.getByRole("button", { name: "New customer" }));
+    const dialog = await screen.findByRole("dialog", { name: "New customer" });
+    await user.type(field(dialog, "Customer name"), "Example Clinic");
+    await user.click(within(dialog).getByRole("combobox", { name: /^Type/ }));
+    await user.click(await screen.findByRole("option", { name: "Clinic" }));
+    await user.click(within(dialog).getByRole("combobox", { name: /^State/ }));
+    await user.click(await screen.findByRole("option", { name: "Gujarat (24)" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add customer" }));
+
+    expect(await screen.findByRole("combobox", { name: "Customer: Example Clinic" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Notes")).toHaveValue("Deliver on Monday");
+    expect(location()).toBe("/sales-bills/new");
+    expect(api.to("POST /customers")[0]?.body).toMatchObject({ name: "Example Clinic", stateCode: "24" });
+    // Saving the customer must not submit the bill behind it.
+    expect(api.to("POST /sales")).toHaveLength(0);
+    expect(screen.queryByText("Add at least one product")).not.toBeInTheDocument();
+  });
+
+  it("asks before it discards a customer that was started", async () => {
+    const { user } = await openAs(undefined, "/sales-bills/new", routes);
+    await user.click(await screen.findByRole("button", { name: "New customer" }));
+    await user.type(field(await screen.findByRole("dialog"), "Customer name"), "Example");
+    await user.keyboard("{Escape}");
+    const question = await screen.findByRole("alertdialog", { name: "Discard the new customer?" });
+    await user.click(within(question).getByRole("button", { name: "Keep editing" }));
+    expect(field(await screen.findByRole("dialog"), "Customer name")).toHaveValue("Example");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(await screen.findByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
   it("checks the lines before it sends anything", async () => {
     const { user, api } = await openAs(undefined, "/sales-bills/new", routes);
     await screen.findByRole("combobox", { name: /^Customer/ });

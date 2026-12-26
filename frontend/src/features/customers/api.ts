@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { partyFields, partyRecord } from "@/features/parties";
+import { partyFields, partyFormValues, partyRecord } from "@/features/parties";
 import { createResource } from "@/lib/resource";
 import { optionalCode, requiredCode, requiredLine, requiredText, stateCode } from "@/lib/validation";
 
@@ -51,6 +51,13 @@ export const newCustomerSchema = z.object({ ...fields, customerCode: optionalCod
 export const customerSchema = z.object({ ...fields, customerCode: requiredCode });
 export type CustomerForm = z.input<typeof newCustomerSchema>;
 export type CustomerInput = z.output<typeof newCustomerSchema>;
+
+export const customerFormValues = (customer?: Customer): CustomerForm => ({
+  ...partyFormValues(customer),
+  customerCode: customer?.customerCode ?? "",
+  customerType: customer?.customerType ?? "",
+  shippingAddresses: customer?.shippingAddresses ?? [],
+});
 
 export const customers = createResource<CustomerRow, Customer, CustomerInput>({
   path: "/customers",

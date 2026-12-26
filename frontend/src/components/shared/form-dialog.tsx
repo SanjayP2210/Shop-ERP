@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +20,7 @@ export function FormDialog({
   isPending,
   onSubmit,
   onClose,
+  className,
   children,
 }: {
   title: string;
@@ -28,12 +30,14 @@ export function FormDialog({
   isPending: boolean;
   onSubmit: () => void;
   onClose: () => void;
+  /** For example a greater width. */
+  className?: string;
   children: ReactNode;
 }) {
   return (
     <Dialog open onOpenChange={(open) => !open && !isPending && onClose()}>
       <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+        className={cn("max-h-[calc(100dvh-2rem)] overflow-y-auto", className)}
         // A click beside the dialog would lose what was typed.
         onInteractOutside={(event) => event.preventDefault()}
         {...(!description && { "aria-describedby": undefined })}
