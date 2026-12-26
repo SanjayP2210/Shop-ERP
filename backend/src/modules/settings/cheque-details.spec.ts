@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
 import type { PaymentMethodKind } from "../../generated/prisma/enums.ts";
-import { assertChequeDetails } from "./payment-rules.ts";
+import { assertChequeDetails } from "./cheque-details.ts";
 
 const check = (kind: PaymentMethodKind, referenceNumber: string | null, chequeDate: string | null) => {
   try {

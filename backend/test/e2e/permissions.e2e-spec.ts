@@ -75,6 +75,19 @@ const NOT_FOR_STAFF: [string, PermissionCode[]][] = [
   ["authorize exceptional discounts", ["sales:authorize-discount"]],
   ["modify business settings", ["business:update", "settings:update"]],
   ["access audit logs", ["audit-logs:view"]],
+  [
+    "manage cash, bank accounts or expenses",
+    [
+      "financial-accounts:view",
+      "financial-accounts:manage",
+      "account-transactions:create",
+      "account-transactions:reverse",
+      "expenses:view",
+      "expenses:create",
+      "expenses:reverse",
+      "expense-categories:manage",
+    ],
+  ],
   ["see cost, margin or financial reports", ["inventory:view-cost", "reports:view-financial"]],
 ];
 

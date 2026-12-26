@@ -749,6 +749,33 @@ describe("payments", () => {
         expect((await standing(id)).amounts).toEqual(["0", "0", "0"]);
       });
 
+      it("takes a refund back while a credit is allocated to it, whichever comes first", async () => {
+        for (const reversalFirst of [true, false]) {
+          const id = await party();
+          const paid = await pay(id, "1000", cheque());
+          const credits = [{ type: "PAYMENT", id: paid.id, amount: "400" }];
+          const refunded = data(await m.send(`${kind}-refunds`, payBack(id, credits)), 201);
+          data(await m.reverse(paid.id), 200);
+          // One credit covers a part already, and is about to cover the rest.
+          const advance = await pay(id, "500");
+          const source = { type: "PAYMENT", id: advance.id };
+          const part = (amount: string) => [{ type: "PAYMENT", id: refunded.id, amount }];
+          data(await allocate(source, part("150"), kind), 201);
+          const requests = [
+            () => m.reverse(refunded.id, p.admin, "Money came back", returned),
+            () => allocate(source, part("250"), kind),
+          ];
+          const lock: [string, string[]] = ["SELECT 1 FROM payments WHERE id = $1 FOR UPDATE", [advance.id]];
+          const responses = await heldUp(p.database.owner, lock, reversalFirst ? requests : requests.toReversed());
+          expect(responses.map(({ status, body }) => body.code ?? status)).toEqual(
+            reversalFirst ? [200, "ALLOCATION_NOT_AVAILABLE"] : [201, 200],
+          );
+          expect((await standing(id)).amounts).toEqual(["-500", "0", "500"]);
+          expect(await payment(advance.id)).toMatchObject({ allocatedAmount: "0", unallocatedAmount: "500" });
+          expect(await payment(refunded.id)).toMatchObject({ status: "REVERSED", allocatedAmount: "0" });
+        }
+      });
+
       it("settles the debt only once at the same moment", async () => {
         const id = await party();
         const paid = await pay(id, "1000", cheque());

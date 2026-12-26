@@ -1,0 +1,213 @@
+enum FinancialAccountKind {
+  CASH
+  BANK
+}
+
+/// The names of payment and adjustment types are the same as in their own enums.
+enum AccountEntryType {
+  OPENING_BALANCE
+  CUSTOMER_RECEIPT
+  SUPPLIER_PAYMENT
+  CUSTOMER_REFUND
+  SUPPLIER_REFUND
+  EXPENSE
+  TRANSFER
+  OWNER_CONTRIBUTION
+  OWNER_WITHDRAWAL
+  COUNT_DIFFERENCE
+  OTHER
+  REVERSAL
+}
+
+/// Money that is neither a payment, an expense nor a transfer. Never income or expense of the business.
+enum AccountAdjustmentType {
+  OPENING_BALANCE
+  OWNER_CONTRIBUTION
+  OWNER_WITHDRAWAL
+  COUNT_DIFFERENCE
+  OTHER
+}
+
+enum MoneyDirection {
+  IN
+  OUT
+}
+
+/// Where the business keeps money: a cash drawer or a bank account. Its balance is never stored. It is the sum of the
+/// entries dated on or after its posted opening balance.
+model FinancialAccount {
+  id                 String               @id @default(uuid(7)) @db.Uuid
+  tenantId           String               @map("tenant_id") @db.Uuid
+  tenant             Business             @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  name               String               @db.VarChar(100)
+  kind               FinancialAccountKind
+  bankName           String?              @map("bank_name") @db.VarChar(100)
+  /// Never the whole number.
+  accountNumberLast4 String?              @map("account_number_last4") @db.Char(4)
+  notes              String?              @db.Text
+  status             RecordStatus         @default(ACTIVE)
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById        String?              @map("created_by_id") @db.Uuid
+  createdBy          BusinessMembership?  @relation("FinancialAccountCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById        String?              @map("updated_by_id") @db.Uuid
+  updatedBy          BusinessMembership?  @relation("FinancialAccountUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Relations from other models
+  defaultFor    PaymentMethodAccount[]
+  entries       AccountEntry[]
+  transfersFrom AccountTransfer[]      @relation("AccountTransferFrom")
+  transfersTo   AccountTransfer[]      @relation("AccountTransferTo")
+  adjustments   AccountAdjustment[]
+  payments      Payment[]
+  expenses      Expense[]
+
+  // The migration makes the name unique, ignoring case and surrounding spaces.
+  @@unique([tenantId, id])
+  @@map("financial_accounts")
+}
+
+/// The account that a payment method uses unless the user names another one.
+model PaymentMethodAccount {
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  tenantId           String              @map("tenant_id") @db.Uuid
+  tenant             Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  paymentMethodId    String              @map("payment_method_id") @db.Uuid
+  paymentMethod      PaymentMethod       @relation(fields: [tenantId, paymentMethodId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  financialAccountId String              @map("financial_account_id") @db.Uuid
+  financialAccount   FinancialAccount    @relation(fields: [tenantId, financialAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById        String?             @map("created_by_id") @db.Uuid
+  createdBy          BusinessMembership? @relation("PaymentMethodAccountCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById        String?             @map("updated_by_id") @db.Uuid
+  updatedBy          BusinessMembership? @relation("PaymentMethodAccountUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, paymentMethodId])
+  @@index([tenantId, financialAccountId])
+  @@map("payment_method_accounts")
+}
+
+/// Append-only. What one document did to one account. Balance = money in - money out.
+/// Exactly one source column is set, matching the entry type.
+model AccountEntry {
+  id                  String             @id @default(uuid(7)) @db.Uuid
+  tenantId            String             @map("tenant_id") @db.Uuid
+  tenant              Business           @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Orders entries that share a date.
+  postingSeq          BigInt             @default(autoincrement()) @map("posting_seq")
+  financialAccountId  String             @map("financial_account_id") @db.Uuid
+  financialAccount    FinancialAccount   @relation(fields: [tenantId, financialAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  entryDate           DateTime           @map("entry_date") @db.Date
+  entryType           AccountEntryType   @map("entry_type")
+  moneyIn             Decimal            @default(0) @map("money_in") @db.Decimal(18, 2)
+  moneyOut            Decimal            @default(0) @map("money_out") @db.Decimal(18, 2)
+  /// A copy, as the document never changes.
+  documentNumber      String             @map("document_number") @db.VarChar(50)
+  /// A copy too.
+  referenceNumber     String?            @map("reference_number") @db.VarChar(100)
+  /// Whether the reference names one UPI or bank transaction, so that a second document with it is suspicious.
+  uniqueReference     Boolean            @default(false) @map("unique_reference")
+  paymentId           String?            @map("payment_id") @db.Uuid
+  payment             Payment?           @relation(fields: [tenantId, paymentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  expenseId           String?            @map("expense_id") @db.Uuid
+  expense             Expense?           @relation(fields: [tenantId, expenseId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  accountTransferId   String?            @map("account_transfer_id") @db.Uuid
+  accountTransfer     AccountTransfer?   @relation(fields: [tenantId, accountTransferId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  accountAdjustmentId String?            @map("account_adjustment_id") @db.Uuid
+  accountAdjustment   AccountAdjustment? @relation(fields: [tenantId, accountAdjustmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  reversesEntryId     String?            @map("reverses_entry_id") @db.Uuid
+  reversesEntry       AccountEntry?      @relation("AccountEntryReversal", fields: [tenantId, financialAccountId, reversesEntryId], references: [tenantId, financialAccountId, id], onDelete: Restrict, onUpdate: Restrict)
+  /// What the user answered when a document from before the opening balance was reversed. Null if it was not asked.
+  moneyMoved          Boolean?           @map("money_moved")
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById         String             @map("created_by_id") @db.Uuid
+  createdBy           BusinessMembership @relation("AccountEntryCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Relations from other models
+  reversedByEntry AccountEntry? @relation("AccountEntryReversal")
+
+  @@unique([tenantId, financialAccountId, id])
+  @@unique([tenantId, paymentId])
+  @@unique([tenantId, expenseId])
+  @@unique([tenantId, accountTransferId, financialAccountId])
+  @@unique([tenantId, accountAdjustmentId])
+  @@unique([tenantId, financialAccountId, reversesEntryId])
+  @@index([tenantId, financialAccountId, entryDate, postingSeq])
+  @@map("account_entries")
+}
+
+/// Money moved between two accounts of the business, cash deposits and withdrawals included.
+model AccountTransfer {
+  id              String              @id @default(uuid(7)) @db.Uuid
+  tenantId        String              @map("tenant_id") @db.Uuid
+  tenant          Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  transferNumber  String              @map("transfer_number") @db.VarChar(50)
+  financialYearId String              @map("financial_year_id") @db.Uuid
+  financialYear   FinancialYear       @relation(fields: [tenantId, financialYearId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  transferDate    DateTime            @map("transfer_date") @db.Date
+  fromAccountId   String              @map("from_account_id") @db.Uuid
+  fromAccount     FinancialAccount    @relation("AccountTransferFrom", fields: [tenantId, fromAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  toAccountId     String              @map("to_account_id") @db.Uuid
+  toAccount       FinancialAccount    @relation("AccountTransferTo", fields: [tenantId, toAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  amount          Decimal             @db.Decimal(18, 2)
+  referenceNumber String?             @map("reference_number") @db.VarChar(100)
+  notes           String?             @db.Text
+  status          PostingStatus       @default(POSTED)
+  reversedAt      DateTime?           @map("reversed_at") @db.Timestamptz(3)
+  reversedById    String?             @map("reversed_by_id") @db.Uuid
+  reversedBy      BusinessMembership? @relation("AccountTransferReversedBy", fields: [tenantId, reversedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  reversalReason  String?             @map("reversal_reason") @db.Text
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById     String              @map("created_by_id") @db.Uuid
+  createdBy       BusinessMembership  @relation("AccountTransferCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // Relations from other models
+  entries AccountEntry[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, transferNumber])
+  @@index([tenantId, financialYearId])
+  @@index([tenantId, transferDate])
+  @@index([tenantId, fromAccountId, transferDate])
+  @@index([tenantId, toAccountId, transferDate])
+  @@map("account_transfers")
+}
+
+/// The opening balance of an account, or other money in or out. One POSTED opening balance per account.
+model AccountAdjustment {
+  id                 String                @id @default(uuid(7)) @db.Uuid
+  tenantId           String                @map("tenant_id") @db.Uuid
+  tenant             Business              @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  adjustmentNumber   String                @map("adjustment_number") @db.VarChar(50)
+  financialYearId    String                @map("financial_year_id") @db.Uuid
+  financialYear      FinancialYear         @relation(fields: [tenantId, financialYearId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  /// An opening balance is the balance at the start of this day.
+  adjustmentDate     DateTime              @map("adjustment_date") @db.Date
+  financialAccountId String                @map("financial_account_id") @db.Uuid
+  financialAccount   FinancialAccount      @relation(fields: [tenantId, financialAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  adjustmentType     AccountAdjustmentType @map("adjustment_type")
+  direction          MoneyDirection
+  amount             Decimal               @db.Decimal(18, 2)
+  notes              String?               @db.Text
+  status             PostingStatus         @default(POSTED)
+  reversedAt         DateTime?             @map("reversed_at") @db.Timestamptz(3)
+  reversedById       String?               @map("reversed_by_id") @db.Uuid
+  reversedBy         BusinessMembership?   @relation("AccountAdjustmentReversedBy", fields: [tenantId, reversedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  reversalReason     String?               @map("reversal_reason") @db.Text
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById        String                @map("created_by_id") @db.Uuid
+  createdBy          BusinessMembership    @relation("AccountAdjustmentCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // Relations from other models
+  entry AccountEntry?
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, adjustmentNumber])
+  @@index([tenantId, financialYearId])
+  @@index([tenantId, adjustmentDate])
+  @@index([tenantId, financialAccountId, adjustmentDate])
+  @@map("account_adjustments")
+}

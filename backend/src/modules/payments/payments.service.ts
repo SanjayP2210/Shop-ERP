@@ -5,9 +5,10 @@ import { invalid } from "../../common/errors.ts";
 import { type TenantClient, TenantDatabase, type TenantScope } from "../../database/tenant-database.ts";
 import { containsText } from "../../database/text-filter.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
-import type { PaymentType } from "../../generated/prisma/enums.ts";
+import type { MoneyDirection, PaymentType } from "../../generated/prisma/enums.ts";
 import { PartyLedgerService, assertMayViewAmounts, mayViewAmounts } from "../accounting/index.ts";
 import { AuditService } from "../audit/index.ts";
+import { AccountPostingsService, isUniqueReference } from "../cash-bank/index.ts";
 import type { Party, PartyKind } from "../parties/index.ts";
 import {
   DocumentDatesService,
@@ -15,6 +16,7 @@ import {
   IdempotencyService,
   type LockedPaymentMethod,
   PaymentMethodsService,
+  assertChequeDetails,
 } from "../settings/index.ts";
 import { TenantsService } from "../tenants/index.ts";
 import {
@@ -37,7 +39,7 @@ import {
   viewAllocation,
 } from "./allocations.service.ts";
 import type { ListPaymentsDto } from "./dto/payment.dto.ts";
-import { PAYMENT_TYPES, assertChequeDetails } from "./payment-rules.ts";
+import { PAYMENT_TYPES } from "./payment-rules.ts";
 
 const PAYMENT = {
   id: true,
@@ -49,6 +51,7 @@ const PAYMENT = {
   amount: true,
   allocatedAmount: true,
   paymentMethod: { select: { id: true, name: true, kind: true } },
+  financialAccount: { select: { id: true, name: true, kind: true } },
   referenceNumber: true,
   chequeDate: true,
   notes: true,
@@ -82,10 +85,12 @@ export type PaymentDetails = Payment & { allocations: Allocation[] };
 interface Money {
   paymentDate: BusinessDate;
   paymentMethodId: string;
+  financialAccountId?: string;
   referenceNumber?: string | null;
   chequeDate?: BusinessDate | null;
   notes?: string | null;
   confirmDuplicate?: boolean;
+  confirmNegativeBalance?: boolean;
 }
 
 type Targets = (Part & { type: TargetType })[];
@@ -105,8 +110,13 @@ const DESCRIPTIONS = {
   SUPPLIER_REFUND: "Refund",
 } as const satisfies Record<PaymentType, string>;
 
-/** Their references name one transfer. One user may call it UPI and another one a bank transfer. */
-const TRANSFERS = ["UPI", "BANK_TRANSFER"] as const;
+/** What a payment does to the cash or bank account. */
+const DIRECTIONS = {
+  CUSTOMER_RECEIPT: "IN",
+  SUPPLIER_PAYMENT: "OUT",
+  CUSTOMER_REFUND: "OUT",
+  SUPPLIER_REFUND: "IN",
+} as const satisfies Record<PaymentType, MoneyDirection>;
 
 /** Money in and out. It counts at once, is never edited, and is corrected by reversing it (BR-26). */
 @Injectable()
@@ -119,17 +129,18 @@ export class PaymentsService {
     private readonly methods: PaymentMethodsService,
     private readonly idempotency: IdempotencyService,
     private readonly ledger: PartyLedgerService,
+    private readonly accounts: AccountPostingsService,
     private readonly allocations: AllocationsService,
     private readonly audit: AuditService,
   ) {}
 
   async list(query: ListPaymentsDto): Promise<{ rows: Payment[]; total: number }> {
-    const { search, paymentType, status, customerId, supplierId, paymentMethodId } = query;
+    const { search, paymentType, status, customerId, supplierId, paymentMethodId, financialAccountId } = query;
     const { dateFrom, dateTo, sortOrder, page, pageSize } = query;
     return this.database.run(async (tx, { tenantId }) => {
       const matches = search ? containsText(search) : undefined;
       const where: Prisma.PaymentWhereInput = {
-        ...{ tenantId, paymentType, status, customerId, supplierId, paymentMethodId },
+        ...{ tenantId, paymentType, status, customerId, supplierId, paymentMethodId, financialAccountId },
         paymentDate: { gte: dateFrom && toDate(dateFrom), lte: dateTo && toDate(dateTo) },
         ...(matches && {
           OR: [
@@ -239,8 +250,13 @@ export class PaymentsService {
    *
    * @param moneyReturned Needed for a refund: its money came back, or was never paid out. Otherwise the reversal
    * would hide that the customer or supplier still has it.
+   * @param moneyMoved Needed for a payment from before the opening balance of its account (CB-24).
    */
-  async reverse(id: string, reason: string, moneyReturned = false): Promise<PaymentDetails> {
+  async reverse(
+    id: string,
+    reason: string,
+    { moneyReturned = false, moneyMoved }: { moneyReturned?: boolean; moneyMoved?: boolean } = {},
+  ): Promise<PaymentDetails> {
     return this.database.post(async (tx, scope) => {
       const { tenantId, userId } = scope;
       const { timezone } = await this.tenants.documentSettings(tx, { lock: true });
@@ -280,14 +296,16 @@ export class PaymentsService {
         await this.allocations.lockTargets(tx, tenantId, party.kind, targets);
       }
 
-      const date = today(timezone);
+      const reversedAt = new Date();
+      const date = today(timezone, reversedAt);
       await this.dates.yearForPosting(tx, tenantId, timezone, "date", date);
       const description = `Reversed ${DESCRIPTIONS[paymentType].toLowerCase()} ${paymentNumber}`;
       await this.ledger.reverse(tx, scope, { party, source: { paymentId: id }, date, description });
+      const asked = await this.accounts.reverse(tx, scope, { paymentId: id }, date, moneyMoved);
       await this.allocations.release(tx, scope, active, reason);
       await tx.payment.update({
         where: { id, tenantId },
-        data: { status: "REVERSED", reversedAt: new Date(), reversedById: userId, reversalReason: reason },
+        data: { status: "REVERSED", reversedAt, reversedById: userId, reversalReason: reason },
         select: { id: true },
       });
       await this.audit.record(tx, {
@@ -295,7 +313,7 @@ export class PaymentsService {
         entityType: "payment",
         entityId: id,
         before: { status: "POSTED", allocations: active.map(auditValues) },
-        after: { status: "REVERSED", reason, date, ...(isRefund && { moneyReturned }) },
+        after: { status: "REVERSED", reason, date, ...(isRefund && { moneyReturned }), ...(asked && { moneyMoved }) },
       });
       return this.find(tx, tenantId, id);
     });
@@ -316,7 +334,10 @@ export class PaymentsService {
     });
   }
 
-  /** Saves a payment, its ledger entry and its allocations. What it settles or pays out is already locked. */
+  /**
+   * Saves a payment, its entries in the ledger and in the account, and its allocations. What it settles or pays out is
+   * already locked.
+   */
   private async save(
     tx: TenantClient,
     scope: TenantScope,
@@ -326,11 +347,13 @@ export class PaymentsService {
     {
       paymentDate,
       paymentMethodId,
+      financialAccountId,
       referenceNumber = null,
       chequeDate = null,
       notes = null,
       timezone,
       confirmDuplicate,
+      confirmNegativeBalance,
     }: Money & { timezone: string },
     settles: { parts: Part[]; check: () => void; allocations: (paymentId: string) => NewAllocation[] },
   ): Promise<string> {
@@ -361,12 +384,25 @@ export class PaymentsService {
       throw new ConflictException({ code: "POSSIBLE_DUPLICATE", message });
     }
 
+    const direction = DIRECTIONS[paymentType];
+    const account = await this.accounts.choose(tx, tenantId, method, financialAccountId, direction);
+    const negative =
+      direction === "OUT" &&
+      (await this.accounts.assertCashLeft(
+        tx,
+        tenantId,
+        account,
+        { date: paymentDate, amount },
+        confirmNegativeBalance,
+      ));
+
     const paymentNumber = await this.numbers.next(tx, tenantId, paymentType, year);
     const { id } = await tx.payment.create({
       data: {
         ...values,
         tenantId,
         paymentNumber,
+        financialAccountId: account.id,
         financialYearId: year.id,
         chequeDate: chequeDate === null ? null : toDate(chequeDate),
         notes,
@@ -379,6 +415,12 @@ export class PaymentsService {
       ...{ party, paymentId: id, paymentType, amount, description },
       date: paymentDate,
     });
+    await this.accounts.post(tx, scope, {
+      ...{ direction, amount, referenceNumber, accountId: account.id, date: paymentDate, type: paymentType },
+      documentNumber: paymentNumber,
+      uniqueReference: isUniqueReference(method.kind),
+      source: { paymentId: id },
+    });
     await this.allocations.write(tx, scope, settles.allocations(id));
     await this.audit.record(tx, {
       action: ACTIONS[paymentType],
@@ -386,15 +428,16 @@ export class PaymentsService {
       entityId: id,
       after: {
         ...{ paymentNumber, partyKind: party.kind, partyId: party.id, amount: amount.toFixed(), paymentDate },
-        ...{ paymentMethodId, referenceNumber, chequeDate, notes },
+        ...{ paymentMethodId, financialAccountId: account.id, referenceNumber, chequeDate, notes },
         allocations: settles.parts.map((part) => ({ type: part.type, id: part.id, amount: part.amount })),
         ...(similar && { confirmedDuplicateOf: similar }),
+        ...(negative && { confirmedNegativeBalance: true }),
       },
     });
     return id;
   }
 
-  /** The number of a payment that may be the same one: equal in everything, or with the same UPI or bank reference. */
+  /** The number of a payment that may be the same one, or of any document with the same UPI or bank reference. */
   private async similar(
     tx: TenantClient,
     tenantId: string,
@@ -408,21 +451,14 @@ export class PaymentsService {
     const reference = referenceNumber
       ? ({ equals: referenceNumber.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" } as const)
       : null;
-    const isUnique = referenceNumber && TRANSFERS.some((transfer) => transfer === kind);
-    if (isUnique) {
-      // A payment of any party and type may have the same reference, so the lock on this party is not enough.
-      const name = `${tenantId}/${referenceNumber.toLowerCase()}`;
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${name}, 0))`;
+    if (referenceNumber && isUniqueReference(kind)) {
+      const found = await this.accounts.findReference(tx, tenantId, referenceNumber);
+      if (found) return found;
     }
     const found = await tx.payment.findFirst({
       where: {
-        ...{ tenantId, status: "POSTED" },
-        OR: [
-          { ...(rest as Prisma.PaymentWhereInput), paymentType, referenceNumber: reference },
-          ...(isUnique
-            ? [{ referenceNumber: reference, paymentMethod: { is: { kind: { in: [...TRANSFERS] } } } }]
-            : []),
-        ],
+        ...(rest as Prisma.PaymentWhereInput),
+        ...{ tenantId, status: "POSTED", paymentType, referenceNumber: reference },
       },
       select: { paymentNumber: true },
       orderBy: { id: "desc" },

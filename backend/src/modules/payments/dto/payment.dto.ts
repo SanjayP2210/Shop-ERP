@@ -66,6 +66,11 @@ abstract class MoneyDto {
   @IsId()
   paymentMethodId!: string;
 
+  /** Where the money was received or paid. The default account of the method if left out. */
+  @IsOmittable()
+  @IsId()
+  financialAccountId?: string;
+
   /** Transaction ID of UPI or the bank, or the number of the cheque. */
   @IsOptional()
   @IsLine(100)
@@ -117,6 +122,11 @@ export class CreateSupplierPaymentDto extends MoneyDto {
   @ValidateNested({ each: true })
   @Type(() => SupplierTargetDto)
   allocations?: SupplierTargetDto[];
+
+  /** The user has seen that the cash account would be below zero. */
+  @IsOmittable()
+  @IsBoolean()
+  confirmNegativeBalance?: boolean;
 }
 
 /** Pays out credits of the customer. Its amount is their sum. */
@@ -131,6 +141,11 @@ export class CreateCustomerRefundDto extends MoneyDto {
   @ValidateNested({ each: true })
   @Type(() => CustomerCreditDto)
   credits!: CustomerCreditDto[];
+
+  /** The user has seen that the cash account would be below zero. */
+  @IsOmittable()
+  @IsBoolean()
+  confirmNegativeBalance?: boolean;
 }
 
 /** Money that a supplier pays back. */
@@ -155,6 +170,11 @@ export class ReversePaymentDto {
   @IsOmittable()
   @IsBoolean()
   confirmMoneyReturned?: boolean;
+
+  /** For a payment from before the opening balance of its account, and needed there: whether money moves now. */
+  @IsOmittable()
+  @IsBoolean()
+  moneyMoved?: boolean;
 }
 
 /** The newest come first unless asked otherwise. */
@@ -183,6 +203,10 @@ export class ListPaymentsDto extends PageQueryDto {
   @IsOptional()
   @IsUUID()
   paymentMethodId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  financialAccountId?: string;
 
   /** Dates of the payment, both included. */
   @IsOptional()
