@@ -33,7 +33,7 @@ Task IDs use `<phase>.<sequence>`. Task statuses are `NOT STARTED`, `IN PROGRESS
 | 7 | Purchase and inventory management | `feature/task-7-purchase-inventory-management` | DONE | 5, 6 | [Purchase bills and returns](architecture/purchase-management.md), and [stock ledger, batches, adjustments, stock status and valuation](architecture/inventory-management.md), with a [migration](architecture/inventory-management.md#migration) and one new permission. Backend only. Merged (PR #13). Open: [choices to confirm](architecture/purchase-management.md#to-confirm), and no cancellation of confirmed documents. |
 | 8 | Sales and dispatch management | `feature/task-8-sales-dispatch-management` | DONE | 7 | [Sales invoices, dispatches, sales returns and credit notes](modules/sales-dispatch-management.md), with two [migrations](modules/sales-dispatch-management.md#migration) and three new permissions. Backend only. Its decisions, AD-39 to AD-54, are approved. Merged (PR #14). Open: [known limitations](modules/sales-dispatch-management.md#known-limitations) and [what an accountant must confirm](modules/sales-dispatch-management.md#to-confirm). |
 | 9 | Accounting and financial management | `feature/task-9-accounting-financial-management` | DONE | 6, 7, 8 | [Receipts, supplier payments, refunds, allocation, reversal, opening balances, ledgers and outstanding amounts](accounting-financial-management.md), with two [migrations](accounting-financial-management.md#migration) and no new permissions. Backend only. Its decisions, AD-55 to AD-67, are approved. Merged (PR #15, `00f1b5b`). **Not deployed.** See [Task 9](#task-9-accounting-and-financial-management). Open: [invoices from before the deployment](accounting-financial-management.md#invoices-and-bills-from-before-the-deployment), [what is not included](accounting-financial-management.md#not-included) and [what an accountant must confirm](accounting-financial-management.md#to-confirm-with-an-accountant). |
-| 10 | Cash, bank and expense management | `docs/task-10-scope` (planning) | NOT STARTED | 9 | [Scope proposal](task-10-cash-bank-expense-scope.md) written. Confirmed: expenses store [GST details](task-10-cash-bank-expense-scope.md#cb-11-gst-on-expenses) and a separate bill date, without tax calculation, filing or input tax credit. [TDS](task-10-cash-bank-expense-scope.md#cb-30-tds-on-expenses) is excluded. The decisions for [stages 1 and 2](task-10-cash-bank-expense-scope.md#17-implementation-phases) (accounts and payments) are approved. Tasks 9 and 10 must be [deployed together](task-10-cash-bank-expense-scope.md#cb-26-deploying-tasks-9-and-10). Otherwise not approved: the remaining [decisions](task-10-cash-bank-expense-scope.md#14-open-decisions) are open. No code. |
+| 10 | Cash, bank and expense management | `feature/task-10-cash-bank-expense-management` | IN REVIEW | 9 | [Cash and bank accounts, opening balances, transfers, adjustments and expenses](modules/cash-bank-expense-management.md), with one [migration](modules/cash-bank-expense-management.md#migration) and eight new permissions. Backend only. Its decisions are [approved](task-10-cash-bank-expense-scope.md#14-decisions). **Not deployed**, and must be deployed together with Task 9. See [Task 10](#task-10-cash-bank-and-expense-management). |
 
 ## Task 9: accounting and financial management
 
@@ -45,7 +45,7 @@ Task IDs use `<phase>.<sequence>`. Task statuses are `NOT STARTED`, `IN PROGRESS
 | Decisions | AD-55 to AD-67 in [Architecture decisions](ARCHITECTURE_DECISIONS.md), approved by the project maintainer. Not confirmed by the business owner or an accountant |
 | Final review | Approved with low findings: none critical, high or medium |
 | Tests | On `2f01ddd`, after which only documentation changed: unit 653, database 138 and E2E 868 passed. Typecheck, lint, format, build, Prisma validation and migration drift passed. Run locally, as the repository has no CI |
-| Limitations | [Known limitations](accounting-financial-management.md#known-limitations) and [what is not included](accounting-financial-management.md#not-included), such as cash and bank accounts and expenses. Phase 5 stays in progress for them |
+| Limitations | [Known limitations](accounting-financial-management.md#known-limitations) and [what is not included](accounting-financial-management.md#not-included). Cash and bank accounts and expenses followed in Task 10 |
 
 ### Before it is deployed
 
@@ -59,13 +59,31 @@ After the deployment, **existing invoices and bills may appear unpaid until thei
 
 ### Follow-up
 
-None of these is done:
+Open unless marked done:
 
 | Item | When |
 | --- | --- |
 | Test how long the migrations take and what they lock on a representative large or busy database. By reading, `payment_integrity` blocks writes to its tables while it runs | Before the deployment |
-| Add a regression test for reversing a refund while a credit is allocated to it. The case works, but no test notices if one of the credit locks in `PaymentsService.reverse` is removed | Later task |
+| Add a regression test for reversing a refund while a credit is allocated to it | **Done** in Task 10. It shows that both orders end in the right amounts. It cannot show that a lock is missing, because a deadlock is repeated |
 | Consider tightening `assert_settled`, so that direct SQL cannot release the credit of a refund that a reversed payment once covered ([AD-62](accounting-financial-management.md#ad-62-checks-at-commit)). The API already refuses it | Later task |
 | Review the legal [limits on cash](accounting-financial-management.md#to-confirm-with-an-accountant) | With an accountant |
 | Review the [GST treatment of advances](accounting-financial-management.md#to-confirm-with-an-accountant) | With an accountant |
 | Confirm the [mandatory fields of receipts](accounting-financial-management.md#to-confirm-with-an-accountant) and refund vouchers | With an accountant |
+
+## Task 10: cash, bank and expense management
+
+| | |
+| --- | --- |
+| State | In review. Not merged and **not deployed** |
+| Implemented | Cash and bank accounts, default accounts of payment methods, balances and statements, opening balances, adjustments, transfers, expense categories, and paid expenses with GST details. Every payment names its account. Backend only |
+| Decisions | AD-68 to AD-78 in [Architecture decisions](ARCHITECTURE_DECISIONS.md) are approved |
+| Tests | Unit 705, database 147 and E2E 911 passed. Typecheck, lint, format, build, Prisma validation and migration drift passed. Run locally on PostgreSQL 18, as the repository has no CI |
+| Deferred | Bank reconciliation, attachments and TDS. See [what is not included](modules/cash-bank-expense-management.md#not-included) |
+| Limitations | [Known limitations](modules/cash-bank-expense-management.md#known-limitations) |
+
+### Before Tasks 9 and 10 are deployed
+
+1. Do everything that is listed for [Task 9](#before-it-is-deployed).
+2. Follow the [steps before the deployment](modules/cash-bank-expense-management.md#before-the-deployment): a tested restore, the read-only checks, and a review of how long the migrations take and what they lock.
+3. Enter the [opening balances](modules/cash-bank-expense-management.md#deployment) before anyone records a payment or expense.
+4. Ask an accountant the [open questions](task-10-cash-bank-expense-scope.md#for-the-accountant).

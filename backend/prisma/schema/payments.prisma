@@ -14,41 +14,45 @@ enum BalanceSide {
 /// Money in or out. Never deleted: a wrong payment is REVERSED and entered again.
 /// amount - allocatedAmount is the advance still available.
 model Payment {
-  id              String              @id @default(uuid(7)) @db.Uuid
-  tenantId        String              @map("tenant_id") @db.Uuid
-  tenant          Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  paymentNumber   String              @map("payment_number") @db.VarChar(50)
-  financialYearId String              @map("financial_year_id") @db.Uuid
-  financialYear   FinancialYear       @relation(fields: [tenantId, financialYearId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
-  paymentType     PaymentType         @map("payment_type")
-  paymentDate     DateTime            @map("payment_date") @db.Date
-  customerId      String?             @map("customer_id") @db.Uuid
-  customer        Customer?           @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
-  supplierId      String?             @map("supplier_id") @db.Uuid
-  supplier        Supplier?           @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
-  amount          Decimal             @db.Decimal(18, 2)
-  allocatedAmount Decimal             @default(0) @map("allocated_amount") @db.Decimal(18, 2)
-  paymentMethodId String              @map("payment_method_id") @db.Uuid
-  paymentMethod   PaymentMethod       @relation(fields: [tenantId, paymentMethodId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  tenantId           String              @map("tenant_id") @db.Uuid
+  tenant             Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  paymentNumber      String              @map("payment_number") @db.VarChar(50)
+  financialYearId    String              @map("financial_year_id") @db.Uuid
+  financialYear      FinancialYear       @relation(fields: [tenantId, financialYearId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  paymentType        PaymentType         @map("payment_type")
+  paymentDate        DateTime            @map("payment_date") @db.Date
+  customerId         String?             @map("customer_id") @db.Uuid
+  customer           Customer?           @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  supplierId         String?             @map("supplier_id") @db.Uuid
+  supplier           Supplier?           @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  amount             Decimal             @db.Decimal(18, 2)
+  allocatedAmount    Decimal             @default(0) @map("allocated_amount") @db.Decimal(18, 2)
+  paymentMethodId    String              @map("payment_method_id") @db.Uuid
+  paymentMethod      PaymentMethod       @relation(fields: [tenantId, paymentMethodId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  /// Where the money was received or paid. The method says how.
+  financialAccountId String              @map("financial_account_id") @db.Uuid
+  financialAccount   FinancialAccount    @relation(fields: [tenantId, financialAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   /// UPI or bank transaction ID, or cheque number.
-  referenceNumber String?             @map("reference_number") @db.VarChar(100)
-  chequeDate      DateTime?           @map("cheque_date") @db.Date
-  notes           String?             @db.Text
-  status          PostingStatus       @default(POSTED)
-  reversedAt      DateTime?           @map("reversed_at") @db.Timestamptz(3)
-  reversedById    String?             @map("reversed_by_id") @db.Uuid
-  reversedBy      BusinessMembership? @relation("PaymentReversedBy", fields: [tenantId, reversedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
-  reversalReason  String?             @map("reversal_reason") @db.Text
-  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
-  createdById     String              @map("created_by_id") @db.Uuid
-  createdBy       BusinessMembership  @relation("PaymentCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
-  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  referenceNumber    String?             @map("reference_number") @db.VarChar(100)
+  chequeDate         DateTime?           @map("cheque_date") @db.Date
+  notes              String?             @db.Text
+  status             PostingStatus       @default(POSTED)
+  reversedAt         DateTime?           @map("reversed_at") @db.Timestamptz(3)
+  reversedById       String?             @map("reversed_by_id") @db.Uuid
+  reversedBy         BusinessMembership? @relation("PaymentReversedBy", fields: [tenantId, reversedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  reversalReason     String?             @map("reversal_reason") @db.Text
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById        String              @map("created_by_id") @db.Uuid
+  createdBy          BusinessMembership  @relation("PaymentCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   // Relations from other models
   allocations         PaymentAllocation[]  @relation("AllocationSourcePayment")
   refundedFrom        PaymentAllocation[]  @relation("AllocationTargetRefund")
   customerLedgerEntry CustomerLedgerEntry?
   supplierLedgerEntry SupplierLedgerEntry?
+  accountEntry        AccountEntry?
 
   @@unique([tenantId, id])
   @@unique([tenantId, customerId, id])
@@ -56,6 +60,7 @@ model Payment {
   @@unique([tenantId, paymentType, paymentNumber])
   @@index([tenantId, financialYearId])
   @@index([tenantId, paymentMethodId])
+  @@index([tenantId, financialAccountId, paymentDate])
   @@index([tenantId, paymentDate])
   @@index([tenantId, customerId, paymentDate])
   @@index([tenantId, supplierId, paymentDate])

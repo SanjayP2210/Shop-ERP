@@ -1,3 +1,4 @@
+export { assertChequeDetails } from "./cheque-details.ts";
 export { type DocumentDates, DocumentDatesService } from "./document-dates.service.ts";
 export { DocumentNumbersService } from "./document-numbers.service.ts";
 export { IdempotencyKey, IdempotencyService, RequiredIdempotencyKey } from "./idempotency.service.ts";

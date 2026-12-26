@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { AccountingModule } from "../accounting/index.ts";
 import { AuditModule } from "../audit/index.ts";
+import { CashBankModule } from "../cash-bank/index.ts";
 import { PurchasesModule } from "../purchases/index.ts";
 import { SalesModule } from "../sales/index.ts";
 import { SettingsModule } from "../settings/index.ts";
@@ -13,7 +14,7 @@ import { PaymentsController } from "./payments.controller.ts";
 import { PaymentsService } from "./payments.service.ts";
 
 @Module({
-  imports: [AccountingModule, AuditModule, PurchasesModule, SalesModule, SettingsModule, TenantsModule],
+  imports: [AccountingModule, AuditModule, CashBankModule, PurchasesModule, SalesModule, SettingsModule, TenantsModule],
   controllers: [PaymentsController, AllocationsController, OutstandingController],
   providers: [PaymentsService, AllocationsService, OutstandingService],
 })

@@ -10,7 +10,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 | ID | Question | Needed by |
 | --- | --- | --- |
-| OQ-01 | Expenses, cash and bank accounts | Method decided, accounts and expenses Phase 5 |
+| OQ-01 | Expenses, cash and bank accounts | Decided |
 | OQ-02 | Dispatch | Decided |
 | OQ-03 | Staff permissions | Decided |
 | OQ-04 | Transaction approval | Decided |
@@ -45,7 +45,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-01 Expenses, cash and bank accounts
 
-- **Decided in part:** every payment records its method, and there are no accounts yet (AD-55). Approved by the project maintainer on 2026-12-25 (Task 9). Accounts and expenses are still open.
+- **Decided:** every payment and expense records its method and its [cash or bank account](../modules/cash-bank-expense-management.md) (AD-68 to AD-76). Approved by the business/project owner on 2026-12-26 (Task 10). Net profit is a report of Phase 6.
 - **Why it matters:** net profit needs expenses, and knowing where money is held needs accounts. The architecture has modules for both; the Task 0.3 brief describes neither.
 - **Recommended default:** record the method on every payment; defer expenses, account balances and net profit to Phase 5.
 
@@ -178,6 +178,7 @@ When an item is decided, record it here with the date and approver, update the a
 ### OQ-21 Cheque handling
 
 - **Decided:** the recommended default, and a post-dated cheque is not recorded before its date (AD-58). Approved by the project maintainer on 2026-12-25 (Task 9).
+- **Decided:** a cheque changes the [bank account](../modules/cash-bank-expense-management.md) when it is recorded, without tracking of clearance. Approved by the business/project owner on 2026-12-26 (Task 10).
 - **Decided:** if the advance was already refunded, the refund stays, and the customer owes it at once ([AD-67](../accounting-financial-management.md#ad-67-reversing-a-payment-that-was-refunded-in-part)). Approved by the project maintainer on 2026-12-26 (Task 9).
 - **Why it matters:** a cheque may bounce after the invoice appears paid.
 - **Recommended default:** record on receipt with cheque number and date; reverse if it bounces. No deposit or clearance tracking.

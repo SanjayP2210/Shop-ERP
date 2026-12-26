@@ -147,10 +147,13 @@ describe("schema rules", () => {
       SELECT table_name, string_agg(privilege_type, ',' ORDER BY privilege_type) AS privileges
       FROM information_schema.role_table_grants WHERE grantee = 'shop_erp_app' GROUP BY 1`);
     const granted = new Map(rows.map((r) => [r.table_name, r.privileges]));
-    for (const table of ["stock_movements", "customer_ledger_entries", "supplier_ledger_entries", "audit_logs"]) {
+    for (const table of ["stock_movements", "customer_ledger_entries", "supplier_ledger_entries", "account_entries", "audit_logs"]) {
       assert.equal(granted.get(table), "INSERT,SELECT", table);
     }
-    for (const table of ["payments", "payment_allocations", "opening_balances", "inventory", "dispatches"]) {
+    for (const table of [
+      "payments", "payment_allocations", "opening_balances", "inventory", "dispatches", "financial_accounts",
+      "payment_method_accounts", "account_transfers", "account_adjustments", "expense_categories", "expenses",
+    ]) {
       assert.equal(granted.get(table), "INSERT,SELECT,UPDATE", table);
     }
     assert.equal(granted.get("dispatch_items"), "INSERT,SELECT");

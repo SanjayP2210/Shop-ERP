@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { conflict } from "../../common/errors.ts";
 import { type TenantClient, TenantDatabase } from "../../database/tenant-database.ts";
 import { violatedIndex } from "../../database/unique-violation.ts";
-import type { Prisma } from "../../generated/prisma/client.ts";
+import { Prisma } from "../../generated/prisma/client.ts";
 import type { PaymentMethodKind, RecordStatus } from "../../generated/prisma/enums.ts";
 import { AuditService, changedValues } from "../audit/index.ts";
 import type { CreatePaymentMethodDto } from "./dto/payment-method.dto.ts";
@@ -65,8 +65,8 @@ export class PaymentMethodsService {
   }
 
   /**
-   * Only until a payment uses the method. Payments show its name, so another one would change what was recorded about
-   * all of them. A new method takes its place.
+   * Only until a payment or expense uses the method. They show its name, so another one would change what was recorded
+   * about all of them. A new method takes its place.
    */
   async rename(id: string, name: string): Promise<PaymentMethod> {
     return this.change(id, "update", { name });
@@ -77,11 +77,21 @@ export class PaymentMethodsService {
     return this.change(id, status === "ACTIVE" ? "activate" : "deactivate", { status });
   }
 
-  /** An active method, which stays as it is until the transaction ends. */
-  async findActive(tx: TenantClient, tenantId: string, id: string): Promise<LockedPaymentMethod | undefined> {
+  /**
+   * An active method, which stays as it is until the transaction ends.
+   *
+   * @param exclusive For a change of what belongs to the method: one at a time.
+   */
+  async findActive(
+    tx: TenantClient,
+    tenantId: string,
+    id: string,
+    { exclusive = false } = {},
+  ): Promise<LockedPaymentMethod | undefined> {
     const [method] = await tx.$queryRaw<LockedPaymentMethod[]>`
       SELECT id, name, kind::text FROM payment_methods
-      WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid AND status = 'ACTIVE' FOR SHARE`;
+      WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid AND status = 'ACTIVE'
+      ${exclusive ? Prisma.sql`FOR NO KEY UPDATE` : Prisma.sql`FOR SHARE`}`;
     return method;
   }
 
@@ -101,7 +111,8 @@ export class PaymentMethodsService {
       const { before, after } = changedValues<{ name: string; status: RecordStatus }>({ name, status }, requested);
       if (Object.keys(after).length === 0) return current;
       if (after.name !== undefined && (await isUsed(tx, tenantId, id))) {
-        const message = "Payments use this method, so its name is part of them. Deactivate it and add another one";
+        const message =
+          "Payments or expenses use this method, so its name is part of them. Deactivate it and add another one";
         throw conflict("PAYMENT_METHOD_USED", "name", message);
       }
       const method = await refuseSameName(
@@ -120,11 +131,12 @@ export class PaymentMethodsService {
 }
 
 /**
- * Whether any payment uses a locked method. A payment locks its method as well, so none can be added meanwhile. This
- * reads a table of `payments`, which depends on this module and cannot be asked (AD-64).
+ * Whether any payment or expense uses a locked method. Both lock their method as well, so none can be added meanwhile.
+ * This reads tables of `payments` and `expenses`, which depend on this module and cannot be asked (AD-64).
  */
 async function isUsed(tx: TenantClient, tenantId: string, id: string): Promise<boolean> {
-  return (await tx.payment.findFirst({ where: { tenantId, paymentMethodId: id }, select: { id: true } })) !== null;
+  const query = { where: { tenantId, paymentMethodId: id }, select: { id: true } };
+  return (await tx.payment.findFirst(query)) !== null || (await tx.expense.findFirst(query)) !== null;
 }
 
 async function refuseSameName<T>(write: Promise<T>): Promise<T> {

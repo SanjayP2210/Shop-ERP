@@ -68,6 +68,7 @@ A web application in which a confirmed business document (purchase, sale, return
 | Customers | Knowing who buys and what they owe |
 | Sales and sales returns | Invoicing, and reducing stock and recording receivables |
 | Payments | Recording money in and out and settling invoices |
+| Cash and bank accounts, expenses | Knowing where the money is, and what is spent besides goods |
 | Customer and supplier ledgers | An explainable balance for every party |
 | Reports and dashboard | Acting on the recorded data |
 
@@ -75,7 +76,7 @@ A web application in which a confirmed business document (purchase, sale, return
 
 One business, one stock location, INR, used by the owner and staff in a web browser, covering the areas above. Delivery order follows the [roadmap](../PROJECT_STATUS.md#roadmap).
 
-Cash and bank accounts and expenses appear in the [backend module map](../architecture/backend-architecture.md#module-boundaries), but the Task 0.3 brief does not specify them. Their first-release scope is Pending ([OQ-01](open-questions.md#oq-01-expenses-cash-and-bank-accounts)). Dispatch was decided in Task 8 ([OQ-02](open-questions.md#oq-02-dispatch)).
+Cash and bank accounts and expenses were decided in Task 10 ([OQ-01](open-questions.md#oq-01-expenses-cash-and-bank-accounts)), and dispatch in Task 8 ([OQ-02](open-questions.md#oq-02-dispatch)). Payments happen outside the system, and users record them by hand.
 
 ### Future SaaS vision
 
@@ -129,9 +130,12 @@ These are the defaults of a new business. The permission code of each capability
 | **Purchases and returns:** create, edit, delete drafts, confirm | Yes | Yes | No |
 | **Correct:** cancel or reverse confirmed records | Yes | Yes | No |
 | Post stock adjustments and opening values | Yes | Yes | No |
-| Confirm a sale, purchase, return or adjustment, or record a dispatch, payment or opening balance, dated more than 7 days back ([OQ-09](open-questions.md#oq-09-financial-year-and-backdating)) | Yes | No | No |
+| Confirm a sale, purchase, return or adjustment, or record a dispatch, payment, expense, transfer, account adjustment or opening balance, dated more than 7 days back ([OQ-09](open-questions.md#oq-09-financial-year-and-backdating)) | Yes | No | No |
 | **Payments:** record customer receipts | Yes | Yes | Yes |
 | Record supplier payments and refunds, reverse or reallocate payments | Yes | Yes | No |
+| Choose from the names of the cash and bank accounts when recording a payment (AD-75) | Yes | Yes | Yes |
+| **Cash and bank:** see balances and statements, manage accounts, record and reverse transfers and adjustments | Yes | Yes | No |
+| **Expenses:** view, record, reverse, manage categories | Yes | Yes | No |
 | **Reports:** sales, stock quantities, customer outstanding | Yes | Yes | Yes |
 | Reports: purchase, supplier outstanding, payment, stock value, profit | Yes | Yes | No |
 

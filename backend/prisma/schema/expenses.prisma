@@ -1,0 +1,79 @@
+/// What the business spends money on besides goods. Each business has its own.
+model ExpenseCategory {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  tenantId    String              @map("tenant_id") @db.Uuid
+  tenant      Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  name        String              @db.VarChar(100)
+  status      RecordStatus        @default(ACTIVE)
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById String?             @map("created_by_id") @db.Uuid
+  createdBy   BusinessMembership? @relation("ExpenseCategoryCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById String?             @map("updated_by_id") @db.Uuid
+  updatedBy   BusinessMembership? @relation("ExpenseCategoryUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Relations from other models
+  expenses Expense[]
+
+  // The migration makes the name unique, ignoring case and surrounding spaces.
+  @@unique([tenantId, id])
+  @@map("expense_categories")
+}
+
+/// An expense that is paid. Never edited or deleted: a wrong one is REVERSED and entered again.
+model Expense {
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  tenantId           String              @map("tenant_id") @db.Uuid
+  tenant             Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  expenseNumber      String              @map("expense_number") @db.VarChar(50)
+  financialYearId    String              @map("financial_year_id") @db.Uuid
+  financialYear      FinancialYear       @relation(fields: [tenantId, financialYearId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  /// The day of payment. Only this date changes the account.
+  expenseDate        DateTime            @map("expense_date") @db.Date
+  /// The date on the bill.
+  billDate           DateTime?           @map("bill_date") @db.Date
+  categoryId         String              @map("category_id") @db.Uuid
+  category           ExpenseCategory     @relation(fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  /// What was paid, GST included.
+  amount             Decimal             @db.Decimal(18, 2)
+  paymentMethodId    String              @map("payment_method_id") @db.Uuid
+  paymentMethod      PaymentMethod       @relation(fields: [tenantId, paymentMethodId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  financialAccountId String              @map("financial_account_id") @db.Uuid
+  financialAccount   FinancialAccount    @relation(fields: [tenantId, financialAccountId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  payeeName          String?             @map("payee_name") @db.VarChar(200)
+  payeeGstin         String?             @map("payee_gstin") @db.VarChar(15)
+  billNumber         String?             @map("bill_number") @db.VarChar(50)
+  /// These five as on the bill: all set, or none without GST. They are never calculated.
+  taxableAmount      Decimal?            @map("taxable_amount") @db.Decimal(18, 2)
+  cgstAmount         Decimal?            @map("cgst_amount") @db.Decimal(18, 2)
+  sgstAmount         Decimal?            @map("sgst_amount") @db.Decimal(18, 2)
+  igstAmount         Decimal?            @map("igst_amount") @db.Decimal(18, 2)
+  roundOff           Decimal?            @map("round_off") @db.Decimal(18, 2)
+  /// UPI or bank transaction ID, or cheque number.
+  referenceNumber    String?             @map("reference_number") @db.VarChar(100)
+  chequeDate         DateTime?           @map("cheque_date") @db.Date
+  description        String?             @db.VarChar(500)
+  notes              String?             @db.Text
+  status             PostingStatus       @default(POSTED)
+  reversedAt         DateTime?           @map("reversed_at") @db.Timestamptz(3)
+  reversedById       String?             @map("reversed_by_id") @db.Uuid
+  reversedBy         BusinessMembership? @relation("ExpenseReversedBy", fields: [tenantId, reversedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  reversalReason     String?             @map("reversal_reason") @db.Text
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById        String              @map("created_by_id") @db.Uuid
+  createdBy          BusinessMembership  @relation("ExpenseCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // Relations from other models
+  accountEntry AccountEntry?
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, expenseNumber])
+  @@index([tenantId, financialYearId])
+  @@index([tenantId, expenseDate])
+  @@index([tenantId, billDate])
+  @@index([tenantId, categoryId, expenseDate])
+  @@index([tenantId, paymentMethodId])
+  @@index([tenantId, financialAccountId, expenseDate])
+  @@map("expenses")
+}

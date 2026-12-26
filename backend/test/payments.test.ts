@@ -7,7 +7,7 @@ import { type Row, type Session, TestDatabase, assertRejected, databaseUrl, with
 import {
   DAY, type Shop, TOTAL, addToTotals, confirmPurchase, confirmSalesReturn, confirmedPurchaseReturn, confirmedSale,
   createShop, draftPurchase, draftSale, draftSalesReturn, insertAllocation, insertCustomer, insertPayment,
-  insertUnpostedPayment, insertUntotalledAllocation, next,
+  insertUnpostedPayment, insertUntotalledAllocation, next, postToAccount, reverseInAccount,
 } from "./support/fixtures.ts";
 
 describe("payments and ledgers", () => {
@@ -107,13 +107,20 @@ describe("payments and ledgers", () => {
     await assertRejected(run((s) => s.update("payments", id, reversed())), /payments_reversal_check/);
     // Neither without releasing the allocation, nor without the opposite ledger entry.
     const reverse = (s: Session) => s.update("payments", id, { ...reversed(), allocated_amount: "0" });
-    await assertRejected(run(async (s) => { await reverse(s); await reverseEntry(s, "payment_id", id); }), /does not match its allocations/);
+    await assertRejected(run(async (s) => { await reverse(s); await reverseEntry(s, "payment_id", id); await reverseInAccount(s, "payment_id", id); }), /does not match its allocations/);
     const release = async (s: Session) => {
       await s.update("payment_allocations", allocation.id, { released_at: new Date(), released_by_id: shop.userId, release_reason: "x" });
       await addToTotals(s, { source_payment_id, target_sale_id: allocation.target_sale_id }, "-100.00");
     };
-    await assertRejected(run(async (s) => { await release(s); await reverse(s); }), /does not match its ledger/);
-    await run(async (s) => { await release(s); await reverse(s); await reverseEntry(s, "payment_id", id); });
+    await assertRejected(run(async (s) => { await release(s); await reverse(s); await reverseInAccount(s, "payment_id", id); }), /does not match its ledger/);
+    await assertRejected(
+      run(async (s) => { await release(s); await reverse(s); await reverseEntry(s, "payment_id", id); }), /does not match its account/);
+    await run(async (s) => {
+      await release(s);
+      await reverse(s);
+      await reverseEntry(s, "payment_id", id);
+      await reverseInAccount(s, "payment_id", id);
+    });
     await assertRejected(run((s) => s.update("payments", id, { status: "POSTED" })), /cannot be edited/);
   });
 
@@ -189,9 +196,11 @@ describe("payments and ledgers", () => {
   });
 
   it("keeps no payment that is not in the ledger with its amount", async () => {
-    await assertRejected(run((s) => insertUnpostedPayment(s, shop)), /does not match its ledger/);
+    await assertRejected(
+      run(async (s) => postToAccount(s, shop, await insertUnpostedPayment(s, shop))), /does not match its ledger/);
     await assertRejected(run(async (s) => {
       const payment_id = await insertUnpostedPayment(s, shop);
+      await postToAccount(s, shop, payment_id);
       await entry(s, { entry_type: "RECEIPT", payment_id, credit: "699.99" });
     }), /does not match its ledger/);
   });
@@ -273,6 +282,7 @@ describe("payments and ledgers", () => {
     const reverse = async (s: Session, id: string, kind: string) => {
       await s.update("payments", id, reversed());
       await reverseEntry(s, "payment_id", id, kind.toLowerCase());
+      await reverseInAccount(s, "payment_id", id);
     };
     for (const [kind, party] of [["CUSTOMER", {}], ["SUPPLIER", { customer_id: null, supplier_id: shop.supplierId }]] as const) {
       const payment_type = kind === "CUSTOMER" ? "CUSTOMER_RECEIPT" : "SUPPLIER_PAYMENT";
@@ -326,7 +336,13 @@ describe("payments and ledgers", () => {
           const created = await tx.payment.create({ data: {
             tenantId: shop.tenantId, paymentNumber: next("PRC"), financialYearId: shop.yearId, amount,
             paymentType: "CUSTOMER_RECEIPT", paymentDate: new Date(DAY), customerId: shop.customerId,
-            paymentMethodId: shop.cashId, createdById: shop.userId, referenceNumber: "precision",
+            paymentMethodId: shop.cashId, financialAccountId: shop.cashAccountId, createdById: shop.userId,
+            referenceNumber: "precision",
+          } });
+          await tx.accountEntry.create({ data: {
+            tenantId: shop.tenantId, financialAccountId: shop.cashAccountId, entryDate: new Date(DAY),
+            entryType: "CUSTOMER_RECEIPT", moneyIn: amount, documentNumber: created.paymentNumber,
+            paymentId: created.id, createdById: shop.userId,
           } });
           await tx.customerLedgerEntry.create({ data: {
             tenantId: shop.tenantId, customerId: shop.customerId, entryDate: new Date(DAY), entryType: "RECEIPT",
@@ -371,6 +387,7 @@ describe("migration that checks payments", () => {
     await db.pool.query(`GRANT CREATE ON SCHEMA public TO ${owner}`);
     // As it was before.
     await db.pool.query(`
+      DROP FUNCTION check_posted_to_account() CASCADE;
       DROP FUNCTION check_settlement() CASCADE;
       DROP FUNCTION check_posted_to_ledger() CASCADE;
       DROP FUNCTION assert_settled(uuid, uuid, uuid, uuid, uuid, uuid);

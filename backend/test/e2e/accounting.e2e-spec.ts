@@ -371,11 +371,13 @@ describe("ledgers, opening balances and payment methods", () => {
 
     it("keeps what payments say about their method", async () => {
       const add = async (name: string) => data(await p.admin.post(METHODS, { name, kind: "OTHER" }), 201).id as string;
+      // A method of the kind OTHER has no default account (CB-03).
+      const financialAccountId = m.accounts.Cash;
       const rename = (id: string, name: string) => p.admin.patch(`${METHODS}/${id}`, { name });
       const customerId = await m.customer();
       const paymentMethodId = await add("Walet");
       data(await rename(paymentMethodId, "Wallet"), 200);
-      const receipt = await m.received(customerId, "5", { paymentMethodId });
+      const receipt = await m.received(customerId, "5", { paymentMethodId, financialAccountId });
       await p.refused(() => rename(paymentMethodId, "Cash counter"), 409, "PAYMENT_METHOD_USED", "name");
       // Also after its reversal, which stays as history. It can still be replaced.
       data(await m.reverse(receipt.id), 200);
@@ -389,15 +391,17 @@ describe("ledgers, opening balances and payment methods", () => {
       const supplierId = await m.newSupplier();
       const later = await add("Terminal");
       const [advance, payout] = [
-        await m.received(customerId, "7", { paymentMethodId: later }),
-        await m.paid(supplierId, "7", { paymentMethodId: later }),
+        await m.received(customerId, "7", { paymentMethodId: later, financialAccountId }),
+        await m.paid(supplierId, "7", { paymentMethodId: later, financialAccountId }),
       ];
       const credits = [{ type: "PAYMENT", id: advance.id, amount: "7" }];
-      const back = { customerId, credits, paymentDate: TODAY, paymentMethodId: later };
+      const back = { customerId, credits, paymentDate: TODAY, paymentMethodId: later, financialAccountId };
       const refund = data(await m.send("customer-refunds", back), 201);
       data(await p.admin.post(`${METHODS}/${later}/deactivate`), 200);
       const replacement = await add(name);
-      expect((await m.received(customerId, "8", { paymentMethodId: replacement })).paymentMethod.name).toBe(name);
+      expect(
+        (await m.received(customerId, "8", { paymentMethodId: replacement, financialAccountId })).paymentMethod.name,
+      ).toBe(name);
       for (const { id } of [advance, payout, refund]) {
         const shown = data(await p.admin.get(`/api/v1/payments/${id}`), 200);
         expect(shown.paymentMethod).toEqual({ id: later, name: "Terminal", kind: "OTHER" });
@@ -407,7 +411,7 @@ describe("ledgers, opening balances and payment methods", () => {
       const other = await add("Voucher");
       const lock: [string, string[]] = ["SELECT 1 FROM payment_methods WHERE id = $1 FOR UPDATE", [other]];
       const responses = await heldUp(p.database.owner, lock, [
-        () => m.send("customer-receipts", m.receipt(customerId, "6", { paymentMethodId: other })),
+        () => m.send("customer-receipts", m.receipt(customerId, "6", { paymentMethodId: other, financialAccountId })),
         () => rename(other, "Cash counter"),
       ]);
       expect(responses.map(({ status, body }) => [status, body.code])).toEqual([

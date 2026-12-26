@@ -101,6 +101,10 @@ export class Browser {
     return this.http.get(path).set("Authorization", `Bearer ${this.accessToken}`);
   }
 
+  put(path: string, body: object = {}): request.Test {
+    return this.http.put(path).set("Authorization", `Bearer ${this.accessToken}`).send(body);
+  }
+
   patch(path: string, body: object = {}): request.Test {
     return this.http.patch(path).set("Authorization", `Bearer ${this.accessToken}`).send(body);
   }

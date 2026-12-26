@@ -1,5 +1,7 @@
 # Accounting and Financial Management
 
+> Task 10 added the [cash or bank account](modules/cash-bank-expense-management.md) of every payment. This page describes the rest.
+
 What Task 9 implemented: receipts from customers, payments to suppliers, refunds, their allocation and reversal, opening balances, ledgers and outstanding amounts. Backend only.
 
 The rules were approved by the project maintainer on 2026-12-25 (AD-55 to AD-61 in [Architecture decisions](ARCHITECTURE_DECISIONS.md)). [AD-62 to AD-67](#technical-decisions) were decided in the review of PR #15 and approved with it on 2026-12-26. None of them is confirmed by the business owner or an accountant yet.
@@ -159,7 +161,7 @@ Idempotency-Key: 5f0c0c1e-8d0b-4a53-9d0e-6f3c8a1f2b77
 - `POST /payments/:id/reverse` takes a `reason`, and for a refund `confirmMoneyReturned: true`.
 - `POST /payment-allocations` takes `partyKind`, one `source` and `targets`.
 - `GET /payment-allocations` takes `recordType` (`SALE`, `PURCHASE`, `SALES_RETURN`, `PURCHASE_RETURN`, `PAYMENT` or `OPENING_BALANCE`) and `recordId`, both mandatory, and returns pages, oldest first.
-- `GET /payments` filters by `search`, `paymentType`, `status`, `customerId`, `supplierId`, `paymentMethodId`, `dateFrom` and `dateTo`.
+- `GET /payments` filters by `search`, `paymentType`, `status`, `customerId`, `supplierId`, `paymentMethodId`, `financialAccountId`, `dateFrom` and `dateTo`.
 - A statement takes `dateFrom` and `dateTo`. It returns the opening balance, totals and closing balance of the period, and a page of entries, each with the balance after it.
 - `GET /outstanding/customers/:id` returns the unpaid documents, oldest first with their age in days, and all unused credits. This is what a user chooses from when allocating.
 
@@ -178,7 +180,8 @@ Idempotency-Key: 5f0c0c1e-8d0b-4a53-9d0e-6f3c8a1f2b77
 | `PAYMENT_NOT_POSTED` | 409 | Already reversed |
 | `REFUND_ALLOCATION`, `ALLOCATION_RELEASED` | 409 | It cannot be released |
 | `OPENING_BALANCE_EXISTS`, `OPENING_BALANCE_ALLOCATED`, `OPENING_BALANCE_NOT_POSTED` | 409 | See [Opening balances](#opening-balances) |
-| `PAYMENT_METHOD_USED` | 409 | Payments use the method, so it keeps its name |
+| `PAYMENT_METHOD_USED` | 409 | Payments or expenses use the method, so it keeps its name |
+| `ACCOUNT_REQUIRED`, `NEGATIVE_CASH_BALANCE`, `MONEY_MOVED_REQUIRED` and others | 400, 409 | See [Cash, bank and expenses](modules/cash-bank-expense-management.md#api) |
 
 ## Security
 
@@ -195,7 +198,8 @@ Each operation is one transaction, repeated after a deadlock. It locks in this o
 2. credits: payments, returns, opening balances
 3. what is settled: refunds, opening balances, then invoices or bills. A refund locks the invoices and bills of its returns here (shared)
 4. financial year, then the customer or supplier, the payment method, and the UPI or bank reference
-5. the number series, last
+5. the cash or bank account
+6. the number series, last
 
 One case can lock in another order: a refund is reversed while a credit is allocated to it at the same moment. PostgreSQL then ends one of them as a deadlock, and it is repeated.
 
@@ -260,6 +264,8 @@ npm run db:seed          # gives businesses without payment methods Cash, UPI, B
 npm run build            # then start the new version
 ```
 
+**With Task 10** the deployment is one step for both tasks, and the previous version cannot be started again afterwards. Follow [its order](modules/cash-bank-expense-management.md#deployment) instead of the one above and the roll back below.
+
 **Roll back** by starting the previous version. The checks can stay, but that version does not know payments: it could try to cancel an invoice that a credit settled, which the database then refuses. Do not remove payments that were entered. Prisma has no down migrations.
 
 **After it**, follow the next section before anyone uses the outstanding lists.
@@ -290,10 +296,9 @@ There is no import. These steps need none for the invoices of a short time. If t
 ## Known limitations
 
 - A cash sale is two requests, confirming and then the receipt. In between, the invoice is unpaid.
-- No cash or bank accounts, so there is no balance of the drawer or a bank, and no expenses.
 - The system does not know that a cheque bounced until its receipt is reversed. Until then its advance can still be used, so reverse the receipt as soon as the bank reports it.
 - An opening advance that was refunded is reversed only after the refund.
-- Charges of the bank for a bounced cheque are not recorded.
+- Charges of the bank for a bounced cheque are not part of its reversal. Record them as an [expense](modules/cash-bank-expense-management.md#expenses).
 - If a payment is saved while a statement or an outstanding list is read, its totals and rows can differ until the page is loaded again. What is saved is not affected.
 - A ledger is a statement by date. An entry with an earlier date changes the balances shown after it.
 - The credits in `GET /outstanding/customers/:id` are not paged.
@@ -306,7 +311,7 @@ There is no import. These steps need none for the invoices of a short time. If t
 
 | Capability | Why |
 | --- | --- |
-| Cash and bank accounts, transfers, cash in and out, expenses | Next task. A drawer balance would be wrong while expenses and withdrawals are not recorded |
+| Cash and bank accounts, transfers, cash in and out, expenses | Implemented in [Task 10](modules/cash-bank-expense-management.md) |
 | Sale or purchase with payment in one request | With the sales screen ([AG-01](requirements/open-questions.md#ag-01-combined-document-and-payment)) |
 | Discount or write-off at settlement, tax deducted by the customer | Needs the business owner and an accountant |
 | Credit limits and due dates | [OQ-19](requirements/open-questions.md#oq-19-credit-terms-and-limits) is pending |
@@ -321,7 +326,7 @@ Approved by the project maintainer on 2026-12-25, after a comparison of the opti
 
 | ID | Question | Decided |
 | --- | --- | --- |
-| FD-01 | Cash and bank accounts | Only the method of each payment. Accounts come later with expenses |
+| FD-01 | Cash and bank accounts | Only the method of each payment. Accounts came with [Task 10](modules/cash-bank-expense-management.md) |
 | FD-02 | Refunds | Included |
 | FD-03 | Sale with payment in one step | Two requests for now |
 | FD-04 | Allocation | The user names the invoices, the rest is an advance |

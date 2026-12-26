@@ -242,6 +242,9 @@ describe("purchase returns", () => {
       const { bill } = await purchase();
       const payment = {
         ...{ supplierId: p.shop.supplierId, paymentDate: TODAY, amount: "800", paymentMethodId: p.shop.cashId },
+        financialAccountId: p.shop.cashAccountId,
+        // The drawer of these tests is empty.
+        confirmNegativeBalance: true,
         allocations: [{ type: "PURCHASE", id: bill.id, amount: "800" }],
       };
       data(await p.admin.post("/api/v1/supplier-payments", payment).set("Idempotency-Key", randomUUID()), 201);

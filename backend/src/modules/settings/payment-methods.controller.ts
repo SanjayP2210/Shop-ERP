@@ -15,6 +15,9 @@ export class PaymentMethodsController {
     "customer-receipts:create",
     "supplier-payments:create",
     "refunds:create",
+    "expenses:view",
+    "expenses:create",
+    "financial-accounts:manage",
   ])
   @Get()
   async list(@Query() { status }: ListPaymentMethodsDto): Promise<PaymentMethod[]> {

@@ -22,7 +22,7 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | `PaymentStatus` | `UNPAID`, `PARTIALLY_PAID`, `PAID` |
 | `SupplyType` | `INTRA_STATE`, `INTER_STATE` |
 | `FinancialYearStatus` | `OPEN`, `CLOSED` |
-| `DocumentType` | `PURCHASE`, `PURCHASE_RETURN`, `SALE`, `SALES_RETURN`, `CUSTOMER_RECEIPT`, `SUPPLIER_PAYMENT`, `CUSTOMER_REFUND`, `SUPPLIER_REFUND`, `STOCK_ADJUSTMENT`, `DISPATCH` |
+| `DocumentType` | `PURCHASE`, `PURCHASE_RETURN`, `SALE`, `SALES_RETURN`, `CUSTOMER_RECEIPT`, `SUPPLIER_PAYMENT`, `CUSTOMER_REFUND`, `SUPPLIER_REFUND`, `STOCK_ADJUSTMENT`, `DISPATCH`, `EXPENSE`, `ACCOUNT_TRANSFER`, `ACCOUNT_ADJUSTMENT` |
 | `PaymentMethodKind` | `CASH`, `UPI`, `BANK_TRANSFER`, `CHEQUE`, `OTHER` |
 | `SupplierType` | `COMPANY`, `INDIVIDUAL` |
 | `CustomerType` | `INDIVIDUAL`, `BUSINESS`, `HOSPITAL`, `CLINIC`, `DOCTOR` |
@@ -35,6 +35,10 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | `BalanceSide` | `DEBIT`, `CREDIT` |
 | `CustomerLedgerEntryType` | `OPENING_BALANCE`, `SALE`, `RECEIPT`, `SALES_RETURN`, `REFUND`, `REVERSAL` |
 | `SupplierLedgerEntryType` | `OPENING_BALANCE`, `PURCHASE`, `PAYMENT`, `PURCHASE_RETURN`, `REFUND`, `REVERSAL` |
+| `FinancialAccountKind` | `CASH`, `BANK` |
+| `AccountEntryType` | `OPENING_BALANCE`, `CUSTOMER_RECEIPT`, `SUPPLIER_PAYMENT`, `CUSTOMER_REFUND`, `SUPPLIER_REFUND`, `EXPENSE`, `TRANSFER`, `OWNER_CONTRIBUTION`, `OWNER_WITHDRAWAL`, `COUNT_DIFFERENCE`, `OTHER`, `REVERSAL` |
+| `AccountAdjustmentType` | `OPENING_BALANCE`, `OWNER_CONTRIBUTION`, `OWNER_WITHDRAWAL`, `COUNT_DIFFERENCE`, `OTHER` |
+| `MoneyDirection` | `IN`, `OUT` |
 
 ## Tenants
 
@@ -218,9 +222,9 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `status` | RecordStatus | No | Default `ACTIVE` |
 
 - **Unique:** `name`, ignoring case and surrounding spaces
-- **Fixed:** `kind`, and `name` once a payment uses the method. The service enforces both
+- **Fixed:** `kind`, and `name` once a payment or expense uses the method. The service enforces both
 - **Actors:** `created_by_id`?, `updated_by_id`?
-- **Referenced by:** `payments`
+- **Referenced by:** `payments`, `expenses`, `payment_method_accounts`
 
 ### IdempotencyKey
 
@@ -795,6 +799,7 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `amount` | numeric(18,2) | No | |
 | `allocated_amount` | numeric(18,2) | No | Default `0` |
 | `payment_method_id` | uuid | No | FK `payment_methods` |
+| `financial_account_id` | uuid | No | FK `financial_accounts` |
 | `reference_number` | varchar(100) | Yes | UPI or bank transaction ID, or cheque number |
 | `cheque_date` | date | Yes | |
 | `notes` | text | Yes | |
@@ -803,9 +808,9 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `reversal_reason` | text | Yes | |
 
 - **Unique:** `payment_type, payment_number`
-- **Indexes:** `financial_year_id`; `payment_method_id`; `payment_date`; `customer_id, payment_date`; `supplier_id, payment_date`; `reference_number`
+- **Indexes:** `financial_year_id`; `payment_method_id`; `financial_account_id, payment_date`; `payment_date`; `customer_id, payment_date`; `supplier_id, payment_date`; `reference_number`
 - **Actors:** `reversed_by_id`?, `created_by_id`
-- **Referenced by:** `customer_ledger_entries`, `payment_allocations`, `supplier_ledger_entries`
+- **Referenced by:** `account_entries`, `customer_ledger_entries`, `payment_allocations`, `supplier_ledger_entries`
 
 ### PaymentAllocation
 
@@ -900,6 +905,159 @@ These tables have no RLS policy, because they are read before the tenant is know
 - **Indexes:** `supplier_id, entry_date, posting_seq`
 - **Actors:** `created_by_id`
 - **Referenced by:** `supplier_ledger_entries`
+
+## Cash and bank
+
+### FinancialAccount
+
+`financial_accounts`. Where the business keeps money: a cash drawer or a bank account. Its balance is never stored. It is the sum of the entries dated on or after its posted opening balance.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `name` | varchar(100) | No | |
+| `kind` | FinancialAccountKind | No | |
+| `bank_name` | varchar(100) | Yes | |
+| `account_number_last4` | char(4) | Yes | Never the whole number. |
+| `notes` | text | Yes | |
+| `status` | RecordStatus | No | Default `ACTIVE` |
+
+- **Unique:** `name`, ignoring case and surrounding spaces
+- **Fixed:** `kind`
+- **Actors:** `created_by_id`?, `updated_by_id`?
+
+### PaymentMethodAccount
+
+`payment_method_accounts`. The account that a payment method uses unless the user names another one.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `payment_method_id` | uuid | No | FK `payment_methods` |
+| `financial_account_id` | uuid | No | FK `financial_accounts` |
+
+- **Unique:** `payment_method_id`
+- **Indexes:** `financial_account_id`
+- **Actors:** `created_by_id`?, `updated_by_id`?
+
+### AccountEntry
+
+`account_entries`. Append-only. What one document did to one account. Balance = money in - money out. Exactly one source column is set, matching the entry type.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `posting_seq` | bigint | No | Identity. Orders entries that share a date. |
+| `financial_account_id` | uuid | No | FK `financial_accounts` |
+| `entry_date` | date | No | |
+| `entry_type` | AccountEntryType | No | |
+| `money_in` | numeric(18,2) | No | Default `0` |
+| `money_out` | numeric(18,2) | No | Default `0` |
+| `document_number` | varchar(50) | No | A copy, as the document never changes. |
+| `reference_number` | varchar(100) | Yes | A copy too. |
+| `unique_reference` | boolean | No | Default `false`. Whether the reference names one UPI or bank transaction, so that a second document with it is suspicious. |
+| `payment_id` | uuid | Yes | FK `payments` |
+| `expense_id` | uuid | Yes | FK `expenses` |
+| `account_transfer_id` | uuid | Yes | FK `account_transfers` |
+| `account_adjustment_id` | uuid | Yes | FK `account_adjustments` |
+| `reverses_entry_id` | uuid | Yes | FK `account_entries` with `financial_account_id` |
+| `money_moved` | boolean | Yes | What the user answered when a document from before the opening balance was reversed. Null if it was not asked. |
+
+- **Unique:** `financial_account_id, id`; `payment_id`; `expense_id`; `account_transfer_id, financial_account_id`; `account_adjustment_id`; `financial_account_id, reverses_entry_id`
+- **Index:** `reference_number`, ignoring case, where `unique_reference`
+- **Indexes:** `financial_account_id, entry_date, posting_seq`
+- **Actors:** `created_by_id`
+
+### AccountTransfer
+
+`account_transfers`. Money moved between two accounts of the business, cash deposits and withdrawals included.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `transfer_number` | varchar(50) | No | |
+| `financial_year_id` | uuid | No | FK `financial_years` |
+| `transfer_date` | date | No | |
+| `from_account_id` | uuid | No | FK `financial_accounts` |
+| `to_account_id` | uuid | No | FK `financial_accounts` |
+| `amount` | numeric(18,2) | No | |
+| `reference_number` | varchar(100) | Yes | |
+| `notes` | text | Yes | |
+| `status` | PostingStatus | No | Default `POSTED` |
+| `reversed_at` | timestamptz(3) | Yes | |
+| `reversal_reason` | text | Yes | |
+
+- **Unique:** `transfer_number`
+- **Indexes:** `financial_year_id`; `transfer_date`; `from_account_id, transfer_date`; `to_account_id, transfer_date`
+- **Actors:** `reversed_by_id`?, `created_by_id`
+
+### AccountAdjustment
+
+`account_adjustments`. The opening balance of an account, or other money in or out. One POSTED opening balance per account.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `adjustment_number` | varchar(50) | No | |
+| `financial_year_id` | uuid | No | FK `financial_years` |
+| `adjustment_date` | date | No | An opening balance is the balance at the start of this day. |
+| `financial_account_id` | uuid | No | FK `financial_accounts` |
+| `adjustment_type` | AccountAdjustmentType | No | |
+| `direction` | MoneyDirection | No | |
+| `amount` | numeric(18,2) | No | |
+| `notes` | text | Yes | |
+| `status` | PostingStatus | No | Default `POSTED` |
+| `reversed_at` | timestamptz(3) | Yes | |
+| `reversal_reason` | text | Yes | |
+
+- **Unique:** `adjustment_number`
+- **Unique:** one `POSTED` opening balance per account
+- **Indexes:** `financial_year_id`; `adjustment_date`; `financial_account_id, adjustment_date`
+- **Actors:** `reversed_by_id`?, `created_by_id`
+
+## Expenses
+
+### ExpenseCategory
+
+`expense_categories`. What the business spends money on besides goods. Each business has its own.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `name` | varchar(100) | No | |
+| `status` | RecordStatus | No | Default `ACTIVE` |
+
+- **Unique:** `name`, ignoring case and surrounding spaces
+- **Fixed:** `name` once an expense uses the category. The service enforces it
+- **Actors:** `created_by_id`?, `updated_by_id`?
+
+### Expense
+
+`expenses`. An expense that is paid. Never edited or deleted: a wrong one is REVERSED and entered again.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `expense_number` | varchar(50) | No | |
+| `financial_year_id` | uuid | No | FK `financial_years` |
+| `expense_date` | date | No | The day of payment. Only this date changes the account. |
+| `bill_date` | date | Yes | The date on the bill. |
+| `category_id` | uuid | No | FK `expense_categories` |
+| `amount` | numeric(18,2) | No | What was paid, GST included. |
+| `payment_method_id` | uuid | No | FK `payment_methods` |
+| `financial_account_id` | uuid | No | FK `financial_accounts` |
+| `payee_name` | varchar(200) | Yes | |
+| `payee_gstin` | varchar(15) | Yes | |
+| `bill_number` | varchar(50) | Yes | |
+| `taxable_amount` | numeric(18,2) | Yes | These five as on the bill: all set, or none without GST. They are never calculated. |
+| `cgst_amount` | numeric(18,2) | Yes | |
+| `sgst_amount` | numeric(18,2) | Yes | |
+| `igst_amount` | numeric(18,2) | Yes | |
+| `round_off` | numeric(18,2) | Yes | |
+| `reference_number` | varchar(100) | Yes | UPI or bank transaction ID, or cheque number. |
+| `cheque_date` | date | Yes | |
+| `description` | varchar(500) | Yes | |
+| `notes` | text | Yes | |
+| `status` | PostingStatus | No | Default `POSTED` |
+| `reversed_at` | timestamptz(3) | Yes | |
+| `reversal_reason` | text | Yes | |
+
+- **Unique:** `expense_number`
+- **Indexes:** `financial_year_id`; `expense_date`; `bill_date`; `category_id, expense_date`; `payment_method_id`; `financial_account_id, expense_date`
+- **Actors:** `reversed_by_id`?, `created_by_id`
 
 ## Audit
 
@@ -1031,4 +1189,19 @@ erDiagram
     Payment |o--o| SupplierLedgerEntry : "payment_id"
     PurchaseReturn |o--o| SupplierLedgerEntry : "purchase_return_id"
     SupplierLedgerEntry |o--o| SupplierLedgerEntry : "reverses_entry_id"
+```
+
+### Cash, bank and expenses
+
+```mermaid
+erDiagram
+    FinancialAccount ||--o{ AccountEntry : contains
+    FinancialAccount ||--o{ PaymentMethodAccount : "is default of"
+    PaymentMethod ||--o| PaymentMethodAccount : has
+    Payment ||--|| AccountEntry : posts
+    Expense ||--|| AccountEntry : posts
+    AccountAdjustment ||--|| AccountEntry : posts
+    AccountTransfer ||--|{ AccountEntry : "posts two"
+    AccountEntry |o--o| AccountEntry : reverses
+    ExpenseCategory ||--o{ Expense : groups
 ```

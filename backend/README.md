@@ -103,7 +103,7 @@ curl -X POST http://localhost:3000/api/v1/auth/login -H "Content-Type: applicati
 | `npm run test:db`                                                     | Database schema tests                                                             |
 | `npm run db:generate`                                                 | Generate the Prisma Client                                                        |
 | `npm run db:migrate:dev`, `npm run db:migrate:deploy`                 | Create a migration, apply migrations                                              |
-| `npm run db:seed`                                                     | Create missing permissions, default roles and payment methods. Safe to repeat     |
+| `npm run db:seed`                                                     | Create what a business starts with, such as roles and accounts. Safe to repeat    |
 | `npm run business:reactivate -- <code> "<reason>"`                    | [Reactivate a business](../docs/architecture/business-management.md#reactivation) |
 | `npm run db:validate`, `npm run db:format`, `npm run db:format:check` | Check or format the Prisma schema                                                 |
 | `npm run db:drift`                                                    | Compare migrations with the schema. Needs an empty `SHADOW_DATABASE_URL`          |

@@ -17,6 +17,9 @@ const SERIES = {
   SUPPLIER_PAYMENT: "PAY",
   CUSTOMER_REFUND: "CRF",
   SUPPLIER_REFUND: "SRF",
+  EXPENSE: "EXP",
+  ACCOUNT_TRANSFER: "TRF",
+  ACCOUNT_ADJUSTMENT: "CBA",
 } as const satisfies Record<DocumentType, string>;
 
 /** Numbers such as `PUR/26-27/00001` (OQ-08), counted per business, type of document and financial year. */

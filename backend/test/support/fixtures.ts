@@ -15,6 +15,8 @@ export interface Shop {
   supplierId: string;
   customerId: string;
   cashId: string;
+  /** The cash account that payments of the fixtures use. */
+  cashAccountId: string;
 }
 
 let counter = 0;
@@ -45,6 +47,7 @@ export async function createShop(db: TestDatabase): Promise<Shop> {
       }),
       customerId: await insertCustomer(s, tenantId, "C-1"),
       cashId: await s.insert("payment_methods", { ...t, name: "Cash", kind: "CASH" }),
+      cashAccountId: await s.insert("financial_accounts", { ...t, name: "Drawer", kind: "CASH" }),
     };
   });
 }
@@ -167,16 +170,34 @@ const ENTRY_TYPES: Record<string, [type: string, side: "debit" | "credit"]> = {
   SUPPLIER_PAYMENT: ["PAYMENT", "debit"], SUPPLIER_REFUND: ["REFUND", "credit"],
 };
 
-/** Without its ledger entry, which the database misses at commit. */
+/** Without its entries in the account and the ledger, which the database misses at commit. */
 export const insertUnpostedPayment = (s: Session, shop: Shop, values: Row = {}) =>
   s.insert("payments", {
     tenant_id: shop.tenantId, payment_number: next("PAY"), financial_year_id: shop.yearId,
     payment_type: "CUSTOMER_RECEIPT", payment_date: DAY, customer_id: shop.customerId, amount: "700.00",
-    payment_method_id: shop.cashId, created_by_id: shop.userId, updated_at: now(), ...values,
+    payment_method_id: shop.cashId, financial_account_id: shop.cashAccountId, created_by_id: shop.userId, updated_at: now(), ...values,
   });
+
+/** The entry of a payment in its cash account. */
+export async function postToAccount(s: Session, shop: Shop, payment_id: string): Promise<void> {
+  await s.query(`INSERT INTO account_entries (id, tenant_id, financial_account_id, entry_date, entry_type, money_in,
+      money_out, document_number, payment_id, created_by_id)
+    SELECT gen_random_uuid(), tenant_id, financial_account_id, payment_date, payment_type::text::"AccountEntryType",
+      CASE WHEN payment_type IN ('CUSTOMER_RECEIPT', 'SUPPLIER_REFUND') THEN amount ELSE 0 END,
+      CASE WHEN payment_type IN ('CUSTOMER_RECEIPT', 'SUPPLIER_REFUND') THEN 0 ELSE amount END,
+      payment_number, id, $2 FROM payments WHERE id = $1`, [payment_id, shop.userId]);
+}
+
+/** The opposite of the account entries of a document, dated today. */
+export const reverseInAccount = (s: Session, source: string, id: string, values = "(now() AT TIME ZONE 'Asia/Kolkata')::date, NULL::boolean") =>
+  s.query(`INSERT INTO account_entries (id, tenant_id, financial_account_id, entry_type, money_in, money_out,
+      document_number, reverses_entry_id, created_by_id, entry_date, money_moved)
+    SELECT gen_random_uuid(), tenant_id, financial_account_id, 'REVERSAL', money_out, money_in, document_number, id,
+      created_by_id, ${values} FROM account_entries WHERE ${source} = $1`, [id]);
 
 export async function insertPayment(s: Session, shop: Shop, values: Row = {}): Promise<string> {
   const id = await insertUnpostedPayment(s, shop, values);
+  await postToAccount(s, shop, id);
   const { payment_type = "CUSTOMER_RECEIPT", customer_id = shop.customerId, supplier_id, amount = "700.00" } = values;
   const [entry_type, side] = ENTRY_TYPES[payment_type as string]!;
   const party = supplier_id ? { supplier_id } : { customer_id };

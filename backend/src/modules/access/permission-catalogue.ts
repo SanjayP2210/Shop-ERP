@@ -89,6 +89,15 @@ export const PERMISSIONS = {
   "customer-ledgers:view": "View customer ledgers",
   "supplier-ledgers:view": "View supplier ledgers",
 
+  "financial-accounts:view": "View cash and bank accounts with balances and statements, transfers and adjustments",
+  "financial-accounts:manage": "Create, edit and deactivate cash and bank accounts, and set default accounts",
+  "account-transactions:create": "Record transfers, opening balances and other money in cash and bank accounts",
+  "account-transactions:reverse": "Reverse transfers and adjustments of cash and bank accounts",
+  "expenses:view": "View expenses",
+  "expenses:create": "Record expenses",
+  "expenses:reverse": "Reverse expenses",
+  "expense-categories:manage": "Create, rename and deactivate expense categories",
+
   "reports:view-operational": "View sales, stock quantity and customer outstanding reports",
   "reports:view-financial": "View purchase, supplier outstanding, payment, stock value and profit reports",
 } as const satisfies Record<`${string}:${string}`, string>;
