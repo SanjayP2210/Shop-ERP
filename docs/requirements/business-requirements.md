@@ -170,7 +170,8 @@ Not part of the first release. Adding any of these needs explicit approval.
 | Manufacturing | |
 | E-commerce | |
 | Mobile applications | The web application is used in a browser |
-| Third-party integrations | Includes payment gateways, messaging and bank feeds |
+| Payment processing | Confirmed by the business owner on 2026-12-26: payments happen outside Shop ERP and are [recorded by hand](module-requirements.md#payment-management). No payment gateway, payment links, online checkout, automatic collection, payment webhooks, bank or UPI synchronization, or automatic bank reconciliation |
+| Other third-party integrations | Includes messaging |
 | Automated GST filing, e-invoicing, e-way bills | If legally required for the business, scope must be revisited ([OQ-27](open-questions.md#oq-27-regulatory-requirements)) |
 | Purchase orders, quotations, delivery challans | Pending ([OQ-24](open-questions.md#oq-24-orders-quotations-and-challans)) |
 | Multiple currencies, price lists, loyalty schemes, serial-number tracking | |

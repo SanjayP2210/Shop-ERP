@@ -15,6 +15,24 @@
 
 Show how much money the business has, where it is, and why it changed: in the cash drawer and in each bank account. Record what the business spends besides goods. Net profit needs expenses ([OQ-01](requirements/open-questions.md#oq-01-expenses-cash-and-bank-accounts)); knowing where money is needs accounts.
 
+### Payments happen outside Shop ERP
+
+**Confirmed business requirement**, business owner, 2026-12-26. Shop ERP records and manages financial transactions. It is not a payment processing platform.
+
+- Every payment happens outside Shop ERP: customers pay by cash, UPI, bank transfer or cheque, and the business pays its suppliers, rent, electricity and other expenses.
+- After the transaction has happened, a user records it by hand: a customer receipt, a supplier payment, a refund or an expense.
+- The **payment method** describes how the money was received or paid outside the system. UPI and bank transfer stay available as methods.
+- The **financial account** describes where the money was received or paid: which cash or bank account.
+- Account balances, statements and the transaction history come from these recorded transactions, with their audit history. Shop ERP never asks a bank or a payment provider.
+
+**Explicitly excluded.** None of these may be built in Task 10:
+
+- Payment gateways: Razorpay, PhonePe, Paytm or any other.
+- Payment links, online checkout and automatic payment collection.
+- Webhooks that confirm payments.
+- Automatic synchronization of bank or UPI transactions.
+- Automatic bank reconciliation.
+
 ## 2. Existing functionality
 
 | Exists | Use in Task 10 |
@@ -47,6 +65,7 @@ These decisions bind Task 10. **Apart from the last six rows, its feature scope 
 | No future dates. Only the owner enters a date more than 7 days back | AD-35, OQ-09 |
 | Purchases, returns and adjustments have no approval step | OQ-04. It does not mention expenses |
 | No double entry, chart of accounts or journals. Bank reconciliation is out of the first release | [Out of scope](requirements/business-requirements.md#out-of-scope), [Not included](accounting-financial-management.md#not-included) |
+| Payments happen outside Shop ERP, and users record them by hand afterwards. No payment gateway, automatic collection, or automatic bank or UPI connection | Confirmed business requirement, 2026-12-26 ([section 1](#payments-happen-outside-shop-erp)) |
 | Net profit = gross profit − stock write-offs − operating expenses + other income | [Profit definitions](requirements/module-requirements.md#profit-definitions) |
 | Expenses store GST details for manual entry in external GST software. No GST filing or portal connection, no input tax credit | Confirmed business requirement, 2026-12-26 ([CB-11](#cb-11-gst-on-expenses)) |
 | An expense has a bill date, which is the date on the bill, and an expense date, which is the day of payment and the date in the account. One never stands in for the other | Confirmed business requirement, 2026-12-26 ([CB-09](#cb-09-expenses-without-immediate-payment)) |
@@ -74,6 +93,7 @@ Where a decision of [section 14](#14-open-decisions) covers a feature, deferring
 | Feature | Why |
 | --- | --- |
 | Bank reconciliation, statement import, cheque clearance | Out of the first release; OQ-21 has no clearance tracking |
+| Payment gateways, payment links, online checkout, automatic collection, payment webhooks, automatic bank or UPI synchronization, automatic bank reconciliation | Not deferred but explicitly excluded by the confirmed requirement ([section 1](#payments-happen-outside-shop-erp)) |
 | Unpaid and partly paid expenses, expenses on credit from a supplier | [CB-09](#cb-09-expenses-without-immediate-payment), [CB-10](#cb-10-partly-paid-expenses) |
 | Attachments | No file storage exists, and hosting is not decided |
 | GST filing and portal connection, input tax credit | Explicitly excluded by the confirmed requirement ([CB-11](#explicitly-excluded-from-task-10)) |
@@ -597,6 +617,7 @@ OPEN – ACCOUNTANT REVIEW REQUIRED. Nothing is assumed:
 | | |
 | --- | --- |
 | Question | Should bank reconciliation be included? |
+| Confirmed | Automatic reconciliation is excluded ([section 1](#payments-happen-outside-shop-erp)), and with it the automatic matching of option C. Whether entries can be marked by hand (option B) is still open |
 | Options | A: no. B: mark entries as seen on the bank statement. C: import and match statements |
 | Recommended | A |
 | Reason | [Out of the first release](accounting-financial-management.md#not-included). A statement per account with references allows a comparison by hand |
