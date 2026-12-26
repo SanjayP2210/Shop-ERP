@@ -2,6 +2,7 @@ export { StockAdjustmentDetailsPage } from "./adjustment-details-page";
 export { EditStockAdjustmentPage, NewStockAdjustmentPage } from "./adjustment-form-page";
 export { StockAdjustmentsPage } from "./adjustments-page";
 export { useProductStock } from "./api";
+export { BatchSelect } from "./batch-select";
 export { BatchesPage } from "./batches-page";
 export { LowStockPage } from "./low-stock-page";
 export { StockMovementsPage } from "./movements-page";

@@ -54,7 +54,7 @@ On Windows, if every test file fails with "failed to find the current suite", th
 src/
 ├── app/          # Routes, providers, error pages
 ├── layouts/      # Sidebar, header, global search
-├── features/     # auth, catalog, customers, dashboard, inventory, parties, purchases, suppliers
+├── features/     # auth, catalog, customers, dashboard, inventory, ledger, parties, purchases, sales, suppliers
 ├── components/
 │   ├── ui/       # shadcn/ui, added with its CLI
 │   └── shared/   # Tables, forms, dialogs and states that all modules use
@@ -72,14 +72,15 @@ test/
 - Lists keep page, search, sorting and filters in the URL.
 - Amounts and quantities are decimal strings from the API to the screen. Sums use decimal.js.
 
-| Screens                     | Endpoints under `/api/v1`                                                                                                                                                                          |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sign-in, business selection | `auth/login`, `auth/refresh`, `auth/logout`, `auth/me`, `auth/select-business`                                                                                                                     |
-| Products                    | `products`                                                                                                                                                                                         |
-| Categories, brands, units   | `product-categories`, `brands`, `units`                                                                                                                                                            |
-| Suppliers, customers        | `suppliers`, `customers`                                                                                                                                                                           |
-| Purchases, inventory        | See [Purchase and inventory screens](../docs/modules/purchase-inventory-screens.md#api-integration)                                                                                                |
-| Dashboard                   | The lists above, `sales`, `purchase-bills`, `payments`, `outstanding/customers`, `outstanding/suppliers`, `inventory/stock-status`, `inventory/low-stock`, `inventory/expiry`, `business/settings` |
+| Screens                            | Endpoints under `/api/v1`                                                                                                                                                                          |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign-in, business selection        | `auth/login`, `auth/refresh`, `auth/logout`, `auth/me`, `auth/select-business`                                                                                                                     |
+| Products                           | `products`                                                                                                                                                                                         |
+| Categories, brands, units          | `product-categories`, `brands`, `units`                                                                                                                                                            |
+| Suppliers, customers               | `suppliers`, `customers`                                                                                                                                                                           |
+| Purchases, inventory               | See [Purchase and inventory screens](../docs/modules/purchase-inventory-screens.md#api-integration)                                                                                                |
+| Sales, dispatches, returns, ledger | See [Sales and dispatch screens](../docs/modules/sales-dispatch-screens.md#api-integration)                                                                                                        |
+| Dashboard                          | The lists above, `sales`, `purchase-bills`, `payments`, `outstanding/customers`, `outstanding/suppliers`, `inventory/stock-status`, `inventory/low-stock`, `inventory/expiry`, `business/settings` |
 
 ## Sign-in and permissions
 
@@ -96,7 +97,7 @@ There is none. Every figure comes from the API, and a figure that cannot be load
 
 ## What the API does not offer
 
-For purchases and inventory, see [their limitations](../docs/modules/purchase-inventory-screens.md#known-limitations).
+For purchases and inventory, see [their limitations](../docs/modules/purchase-inventory-screens.md#known-limitations). For sales, dispatches and returns, see [theirs](../docs/modules/sales-dispatch-screens.md#known-limitations).
 
 | Missing                                                          | What the application does                                                                                                                                                                                         |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

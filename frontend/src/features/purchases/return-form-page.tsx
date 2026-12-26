@@ -1,5 +1,6 @@
 import { type Control, type UseFormReturn, useWatch } from "react-hook-form";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
+import { Row } from "@/components/shared/amounts";
 import {
   DateField,
   DecimalField,
@@ -14,12 +15,11 @@ import { EmptyState, ErrorState, LoadingSkeleton } from "@/components/shared/sta
 import { useUnsavedChanges } from "@/components/shared/use-unsaved-changes";
 import { Button } from "@/components/ui/button";
 import { useProductStock } from "@/features/inventory";
-import { ApiError } from "@/lib/api-client";
 import { useToday } from "@/lib/business";
+import { withFormFields } from "@/lib/form-errors";
 import { addDecimals, formatAmount, formatDate, formatQuantity } from "@/lib/format";
 import { useCan } from "@/lib/permissions";
 import { useRecordForm } from "@/lib/use-record-form";
-import { Row } from "./amounts";
 import { type BillDetails, type BillItem, type ReturnDetails, bills, returns } from "./api";
 import { BillSelect } from "./bill-select";
 import { creditOf, isMore, returnable } from "./calculation";
@@ -105,16 +105,6 @@ function CreditTotal({ control, bill }: { control: FormControl; bill: BillDetail
   );
 }
 
-/** Errors name the lines that were sent. The form has a line for everything on the bill. */
-function withFormLines(error: unknown, lines: readonly number[]): unknown {
-  if (!(error instanceof ApiError)) return error;
-  const fieldErrors = error.fieldErrors.map((problem) => ({
-    ...problem,
-    field: problem.field.replace(/^items\.(\d+)\.\w+/, (_, index) => `items.${lines[Number(index)]}.quantity`),
-  }));
-  return new ApiError(error.status, error.code, error.message, { fieldErrors, requestId: error.requestId });
-}
-
 function PurchaseReturnForm({ bill, saved, today }: { bill: BillDetails; saved?: ReturnDetails; today: string }) {
   const create = returns.useCreate();
   const update = returns.useUpdate();
@@ -124,7 +114,11 @@ function PurchaseReturnForm({ bill, saved, today }: { bill: BillDetails; saved?:
     try {
       return await saving;
     } catch (error) {
-      throw withFormLines(error, sentLines(form.getValues("items")));
+      const sent = sentLines(form.getValues("items"));
+      throw withFormFields(
+        error,
+        sent.map((line) => `items.${line}.quantity`),
+      );
     }
   };
   const { form, submit, isPending, error } = useRecordForm<ReturnForm, ReturnInput, ReturnDetails>({

@@ -23,6 +23,11 @@ const STATUSES: Record<string, { label: string; style: string }> = {
   EXPIRED: { label: "Expired", style: BAD },
   AVAILABLE: { label: "Valid", style: GOOD },
   DEPLETED: { label: "No stock left", style: NEUTRAL },
+  PENDING: { label: "Not dispatched", style: NEUTRAL },
+  PARTIALLY_DISPATCHED: { label: "Partly dispatched", style: WARNING },
+  FULLY_DISPATCHED: { label: "Dispatched", style: GOOD },
+  SELLABLE: { label: "Sellable", style: GOOD },
+  DAMAGED: { label: "Damaged", style: BAD },
 };
 
 /** A status of the API in words, with a colour that only repeats what the words say. */

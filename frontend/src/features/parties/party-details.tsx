@@ -17,6 +17,7 @@ export function PartyDetails({
   type,
   parent,
   actions,
+  links,
   children,
 }: {
   party: PartyRecord;
@@ -24,6 +25,8 @@ export function PartyDetails({
   type: string;
   parent: Crumb;
   actions: ReturnType<typeof usePartyActions>;
+  /** To what belongs to the party. */
+  links?: ReactNode;
   /** More cards. */
   children: ReactNode;
 }) {
@@ -36,6 +39,7 @@ export function PartyDetails({
         badge={<StatusBadge status={party.status} />}
         actions={
           <>
+            {links}
             {actions.canToggle && (
               <Button variant="outline" disabled={actions.isPending} onClick={() => actions.toggle(party)}>
                 <Power /> {party.status === "ACTIVE" ? "Deactivate" : "Activate"}

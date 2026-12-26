@@ -94,9 +94,9 @@ const NAVIGATION: readonly NavigationSection[] = [
   {
     label: "Sales",
     items: [
-      { label: "Sales Bills", icon: ReceiptText, require: ["sales:view"] },
-      { label: "Sales Returns", icon: Undo2, require: ["sales-returns:view"] },
-      { label: "Dispatches", icon: PackageCheck, require: ["dispatches:view"] },
+      { label: "Sales Bills", icon: ReceiptText, to: "/sales-bills", require: ["sales:view"] },
+      { label: "Sales Returns", icon: Undo2, to: "/sales-returns", require: ["sales-returns:view"] },
+      { label: "Dispatches", icon: PackageCheck, to: "/dispatches", require: ["dispatches:view"] },
     ],
   },
   {
@@ -112,7 +112,7 @@ const NAVIGATION: readonly NavigationSection[] = [
         icon: CreditCard,
         require: { any: ["payments:view", "supplier-payments:create"] },
       },
-      { label: "Customer Ledger", icon: BookOpen, require: ["customer-ledgers:view"] },
+      { label: "Customer Ledger", icon: BookOpen, to: "/customer-ledger", require: ["customer-ledgers:view"] },
       { label: "Supplier Ledger", icon: BookOpen, require: ["supplier-ledgers:view"] },
     ],
   },

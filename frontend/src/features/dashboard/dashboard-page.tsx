@@ -57,7 +57,15 @@ function todaysTotal(noun: string) {
 }
 
 function TodaysSalesCard() {
-  return <StatCard label="Today's sales" icon={ShoppingCart} query={useTodaysSales()} show={todaysTotal("invoice")} />;
+  return (
+    <StatCard
+      label="Today's sales"
+      icon={ShoppingCart}
+      to="/sales-bills"
+      query={useTodaysSales()}
+      show={todaysTotal("invoice")}
+    />
+  );
 }
 
 function TodaysPurchasesCard() {
@@ -162,8 +170,16 @@ function RecentSales() {
           id: "customer",
           header: "Customer",
           isFlexible: true,
-          cell: ({ customerName, invoiceNumber, status }) => (
-            <Subject name={customerName} detail={invoiceNumber ?? NO_NUMBER} status={status} />
+          cell: ({ id, customerName, invoiceNumber, status }) => (
+            <Subject
+              name={
+                <Link to={`/sales-bills/${id}`} className="hover:underline">
+                  {customerName}
+                </Link>
+              }
+              detail={invoiceNumber ?? NO_NUMBER}
+              status={status}
+            />
           ),
         },
         { id: "date", header: "Date", hideBelow: "2xl", cell: ({ invoiceDate }) => formatDate(invoiceDate) },

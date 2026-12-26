@@ -6,9 +6,10 @@ import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useIsTooOld } from "@/lib/business";
-import { describeError } from "@/lib/form-errors";
+import type { ConfirmRequest } from "@/lib/documents";
+import { describeError, isUncertain } from "@/lib/form-errors";
 import { notifyError, notifySaved } from "@/lib/notify";
-import { type PermissionCode, useCan } from "@/lib/permissions";
+import { type PermissionCode, type Requirement, useAllowed, useCan } from "@/lib/permissions";
 import type { Saved } from "@/lib/resource";
 import { ConfirmDialog } from "./confirm-dialog";
 import { FormError } from "./form-fields";
@@ -16,6 +17,7 @@ import { FormError } from "./form-fields";
 interface Document {
   id: string;
   status: string;
+  updatedAt: string;
 }
 
 /**
@@ -29,11 +31,15 @@ export function useDraftActions<Details extends Document>({
   documents,
   refetch,
   may,
+  editNeeds = [],
   listPath,
   explanation,
   advice,
   summary,
   consequence,
+  checkVersion = false,
+  isLoaded = true,
+  blocked,
 }: {
   /** For example "purchase bill". */
   noun: string;
@@ -41,11 +47,13 @@ export function useDraftActions<Details extends Document>({
   /** Of the document. An old one needs a permission to be confirmed. */
   date: string | undefined;
   documents: {
-    useConfirm: () => UseMutationResult<Saved<Details>, Error, string>;
+    useConfirm: () => UseMutationResult<Saved<Details>, Error, ConfirmRequest>;
     useDelete: () => UseMutationResult<unknown, Error, string>;
   };
   refetch: () => Promise<{ data?: Details; error: Error | null }>;
   may: { edit: PermissionCode; remove: PermissionCode; confirm: PermissionCode };
+  /** What the edit page needs besides `may.edit`. */
+  editNeeds?: Requirement;
   listPath: string;
   /** What a draft means. */
   explanation: string;
@@ -54,9 +62,19 @@ export function useDraftActions<Details extends Document>({
   /** The document in a few words, to compare it before confirming. */
   summary: (document: Details) => ReactNode;
   /** What confirming does. */
-  consequence: string;
+  consequence: ReactNode;
+  /**
+   * Confirms only the version that the user has seen. If the draft has changed since the page first showed it, the
+   * user is told to check it and press Confirm again.
+   */
+  checkVersion?: boolean;
+  /** False while the document may be an old copy from the cache, which the user must not be taken to have seen. */
+  isLoaded?: boolean;
+  /** Why this user cannot confirm this draft. */
+  blocked?: string;
 }) {
   const can = useCan();
+  const canOpenEditor = useAllowed(editNeeds);
   const navigate = useNavigate();
   const isTooOld = useIsTooOld(date ?? "9999-12-31");
   const confirm = documents.useConfirm();
@@ -64,9 +82,15 @@ export function useDraftActions<Details extends Document>({
   const [dialog, setDialog] = useState<"confirm" | "delete">();
   const [isChecking, setIsChecking] = useState(false);
   const [error, setError] = useState<string>();
+  const [seen, setSeen] = useState<ConfirmRequest>();
+  // During render, so that no click can come between the first showing of a version and its being noted.
+  if (checkVersion && isLoaded && document && seen?.id !== document.id) {
+    setSeen({ id: document.id, updatedAt: document.updatedAt });
+  }
 
   if (document?.status !== "DRAFT") return { buttons: null, notice: null, dialogs: null };
   const { id } = document;
+  const version = checkVersion && seen?.id === id ? seen.updatedAt : document.updatedAt;
 
   /** Somebody else may have changed the draft since the page was opened, so the latest one is shown first. */
   const review = async () => {
@@ -74,9 +98,16 @@ export function useDraftActions<Details extends Document>({
     const latest = await refetch();
     setIsChecking(false);
     setError(undefined);
-    if (latest.error) notifyError(latest.error);
-    else if (latest.data?.status === "DRAFT") setDialog("confirm");
-    else toast.info(`This ${noun} is no longer a draft`);
+    if (latest.error) return notifyError(latest.error);
+    if (latest.data?.status !== "DRAFT") return toast.info(`This ${noun} is no longer a draft`);
+    if (checkVersion && latest.data.updatedAt !== version) {
+      // The latest version is on the page now.
+      setSeen({ id, updatedAt: latest.data.updatedAt });
+      return setError(
+        `This ${noun} was changed after you opened it. Check what is shown now, then press Confirm again.`,
+      );
+    }
+    setDialog("confirm");
   };
 
   return {
@@ -87,7 +118,7 @@ export function useDraftActions<Details extends Document>({
             <Trash2 /> Delete draft
           </Button>
         )}
-        {can(may.edit) && (
+        {can(may.edit) && canOpenEditor && (
           <Button variant="outline" asChild>
             <Link to={`${listPath}/${id}/edit`}>
               <Pencil /> Edit
@@ -95,7 +126,12 @@ export function useDraftActions<Details extends Document>({
           </Button>
         )}
         {can(may.confirm) && (
-          <Button disabled={isTooOld || isChecking || confirm.isPending} onClick={() => void review()}>
+          <Button
+            disabled={
+              isTooOld || Boolean(blocked) || isChecking || confirm.isPending || (checkVersion && seen?.id !== id)
+            }
+            onClick={() => void review()}
+          >
             {isChecking ? <Loader2 className="animate-spin" aria-hidden /> : <CircleCheck />} Confirm
           </Button>
         )}
@@ -108,6 +144,7 @@ export function useDraftActions<Details extends Document>({
             <p>
               {explanation} {can(may.confirm) && advice}
             </p>
+            {blocked && can(may.confirm) && <p className="text-warning">{blocked}</p>}
             {isTooOld && can(may.confirm) && (
               <p className="text-warning">
                 It is dated more than 7 days ago. Your role may not confirm it. Ask the owner, or correct the date.
@@ -128,11 +165,20 @@ export function useDraftActions<Details extends Document>({
           isPending={confirm.isPending}
           onCancel={() => setDialog(undefined)}
           onConfirm={() =>
-            confirm.mutate(id, {
-              onSuccess: notifySaved,
-              onError: (problem) => setError(describeError(problem)),
-              onSettled: () => setDialog(undefined),
-            })
+            confirm.mutate(
+              { id, updatedAt: version },
+              {
+                onSuccess: notifySaved,
+                onError: (problem) =>
+                  setError(
+                    describeError(problem) +
+                      (isUncertain(problem)
+                        ? `. It may have been confirmed all the same: check the status shown here before trying again.`
+                        : ""),
+                  ),
+                onSettled: () => setDialog(undefined),
+              },
+            )
           }
         >
           <span className="mb-2 block font-medium text-foreground">{summary(document)}</span>

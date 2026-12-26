@@ -1,6 +1,7 @@
-import { MapPin } from "lucide-react";
-import { useParams } from "react-router";
+import { BookOpen, MapPin, ReceiptText } from "lucide-react";
+import { Link, useParams } from "react-router";
 import { DetailsCard } from "@/components/shared/details";
+import { PermissionGuard } from "@/components/shared/permission-guard";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -68,6 +69,24 @@ export function CustomerDetailsPage() {
       type={CUSTOMER_TYPES.find(({ value }) => value === customer.customerType)?.label ?? customer.customerType}
       parent={CUSTOMERS_CRUMB}
       actions={actions}
+      links={
+        <>
+          <PermissionGuard require={["sales:view"]}>
+            <Button variant="outline" asChild>
+              <Link to={`/sales-bills?customerId=${customer.id}`}>
+                <ReceiptText /> Sales bills
+              </Link>
+            </Button>
+          </PermissionGuard>
+          <PermissionGuard require={["customer-ledgers:view"]}>
+            <Button variant="outline" asChild>
+              <Link to={`/customer-ledger?customerId=${customer.id}`}>
+                <BookOpen /> Ledger
+              </Link>
+            </Button>
+          </PermissionGuard>
+        </>
+      }
     >
       <DetailsCard title="Shipping addresses">
         <ShippingAddresses customer={customer} canEdit={actions.canEdit} />

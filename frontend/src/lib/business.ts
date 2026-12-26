@@ -5,20 +5,30 @@ import { useCan } from "./permissions";
 import { getPage } from "./resource";
 import { api, useSession } from "./session";
 
+const settingsSchema = z.object({ timezone: z.string(), salesPricesIncludeTax: z.boolean().optional() });
+
+/** What documents take from the settings, for users who may see them. */
+function useDocumentSettings() {
+  const canView = useCan()("settings:view");
+  const { data, isPending } = useQuery({
+    queryKey: ["/business/settings", "documents"],
+    queryFn: async ({ signal }) => (await api.get("/business/settings", settingsSchema, { signal })).data,
+    enabled: canView,
+  });
+  return { settings: data, isLoading: canView && isPending };
+}
+
 /**
  * Today in the time zone of the business, or in that of the device for users who may not see the settings.
  * Undefined while that is loading.
  */
 export function useToday(): string | undefined {
-  const canViewSettings = useCan()("settings:view");
-  const { data, isPending } = useQuery({
-    queryKey: ["/business/settings", "timezone"],
-    queryFn: async ({ signal }) =>
-      (await api.get("/business/settings", z.object({ timezone: z.string() }), { signal })).data.timezone,
-    enabled: canViewSettings,
-  });
-  return canViewSettings && isPending ? undefined : today(data);
+  const { settings, isLoading } = useDocumentSettings();
+  return isLoading ? undefined : today(settings?.timezone);
 }
+
+/** Whether the prices of new sales include GST. Undefined for users who may not see the settings. */
+export const usePricesIncludeTax = (): boolean | undefined => useDocumentSettings().settings?.salesPricesIncludeTax;
 
 /** The state of the business, which decides between CGST with SGST and IGST. Undefined if it is not known. */
 export function useBusinessState(): string | undefined {
