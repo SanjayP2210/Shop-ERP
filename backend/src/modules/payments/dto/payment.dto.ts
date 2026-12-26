@@ -150,6 +150,11 @@ export class CreateSupplierRefundDto extends MoneyDto {
 export class ReversePaymentDto {
   @IsLine(500)
   reason!: string;
+
+  /** For a refund, and needed there: its money came back, or was never paid out. */
+  @IsOmittable()
+  @IsBoolean()
+  confirmMoneyReturned?: boolean;
 }
 
 /** The newest come first unless asked otherwise. */

@@ -78,26 +78,19 @@ export function assertAvailable(
 }
 
 /**
- * Checks that a refund leaves enough of each return for the invoice or bill that was returned. The credit first lowers
- * what is owed for that (AD-48), which can be unpaid again after a bounced cheque or a released allocation.
+ * Checks that nothing is owed for the invoice or bill of each return that a refund pays out. The credit settles that
+ * first (AD-48). It can be unpaid again after the return, for example after a bounced cheque.
  *
  * @param owed What is owed for the document of each return, by the ID of the return.
  */
-export function assertNotOwed(
-  parts: readonly Part[],
-  locked: ReadonlyMap<string, Settleable>,
-  owed: ReadonlyMap<string, Decimal>,
-): void {
+export function assertNotOwed(parts: readonly Part[], owed: ReadonlyMap<string, Decimal>): void {
   parts.forEach((part, index) => {
     const due = owed.get(part.id);
     if (!due || due.isZero()) return;
-    const left = exact(locked.get(keyOf(part))!.available).minus(due);
-    if (exact(part.amount).lessThanOrEqualTo(left)) return;
-    const refundable = left.isNegative() ? ZERO : left;
     const message =
-      `${exact(due).toFixed(2)} is still owed for what was returned, so only ${refundable.toFixed(2)} of this credit ` +
-      "can be refunded. Allocate the credit to that invoice or bill first";
-    throw conflict("CREDIT_OWED", `credits.${index}.amount`, message);
+      `${exact(due).toFixed(2)} is still owed for the invoice or bill of this credit. ` +
+      "Allocate the credit to it first. Only what is left then can be refunded";
+    throw conflict("CREDIT_OWED", `credits.${index}.id`, message);
   });
 }
 

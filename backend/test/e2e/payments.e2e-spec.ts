@@ -463,19 +463,23 @@ describe("payments", () => {
       data(await m.reverse(paid.id), 200);
       const source = { type: "SALES_RETURN", id: returned.id };
       const request = (amount: string) => refund(customerId, [{ ...source, amount }]);
-      await refused("customer-refunds", request("118"), 409, "CREDIT_OWED", "credits.0.amount");
+      await refused("customer-refunds", request("118"), 409, "CREDIT_OWED", "credits.0.id");
 
-      // 200 of 236 come in, so 36 of the credit are still needed for the invoice.
+      // 200 of 236 come in. The credit settles the other 36 first, before any of it is paid out.
       await m.received(customerId, "200", { allocations: [invoice(sale.id, "200")] });
-      await refused("customer-refunds", request("82.01"), 409, "CREDIT_OWED", "credits.0.amount");
+      await refused("customer-refunds", request("1"), 409, "CREDIT_OWED", "credits.0.id");
       data(await allocate(source, [invoice(sale.id, "36")]), 201);
-      data(await m.send("customer-refunds", request("82")), 201);
+      await refused("customer-refunds", request("82.01"), 409, "ALLOCATION_TOO_HIGH", "credits.0.amount");
+      const send = () =>
+        m.send("customer-refunds", refund(customerId, request("82").credits, { confirmDuplicate: true }));
+      const responses = await overlapping(p.database.owner, p.shop.tenantId, [send, send]);
+      expect(outcomes(responses)).toEqual(["201", "409 ALLOCATION_TOO_HIGH"]);
       expect(await m.settled("sales", sale.id)).toEqual(["200", "36", "0", "PAID"]);
       const [open] = data(await p.admin.get("/api/v1/outstanding/customers?search=" + paid.party.code), 200);
       expect(open).toBeUndefined();
     });
 
-    it("refunds only what the credit exceeds its unpaid bill by, also with other credits", async () => {
+    it("refunds no credit of an unpaid bill, also together with other credits", async () => {
       const supplierId = await m.newSupplier();
       const purchase = await p.confirmedBill({ supplierId });
       const paid = await m.paid(supplierId, "840", { allocations: [bill(purchase.id, "840")] });
@@ -489,7 +493,7 @@ describe("payments", () => {
         ...{ supplierId, credits, paymentDate: TODAY, paymentMethodId: m.cash },
       });
       // Only 840 were paid, so not both.
-      await refused("supplier-refunds", request([advance, credit]), 409, "CREDIT_OWED", "credits.1.amount");
+      await refused("supplier-refunds", request([advance, credit]), 409, "CREDIT_OWED", "credits.1.id");
       data(await allocate({ type: "PURCHASE_RETURN", id: returned.id }, [bill(purchase.id, "840")], "supplier"), 201);
       const { id } = data(await m.send("supplier-refunds", request([advance])), 201);
       expect(await audits(id)).toEqual(["supplier-refund.create"]);
@@ -552,7 +556,8 @@ describe("payments", () => {
       // The refund needs its credits: they are neither released alone nor reversed before it.
       await p.refused(() => release(refunded.allocations[0].id), 409, "REFUND_ALLOCATION");
       await p.refused(() => m.reverse(advance.id), 409, "PAYMENT_REFUNDED");
-      data(await m.reverse(refunded.id, p.admin, "Paid out by mistake"), 200);
+      await p.refused(() => m.reverse(refunded.id), 409, "REFUND_NOT_RETURNED");
+      data(await m.reverse(refunded.id, p.admin, "Never paid out", { confirmMoneyReturned: true }), 200);
       expect((await payment(advance.id)).unallocatedAmount).toBe("50.25");
       data(await m.reverse(advance.id), 200);
     });
@@ -598,6 +603,60 @@ describe("payments", () => {
       // The number stays taken.
       expect((await m.received(customerId, "250")).paymentNumber).not.toBe(paymentNumber);
     });
+
+    it.each(["customer", "supplier"] as const)(
+      "keeps what a %s still has when a payment fails after its advance was refunded",
+      async (kind) => {
+        const isCustomer = kind === "customer";
+        const id = isCustomer ? await m.customer() : await m.newSupplier();
+        const cheque = {
+          ...{ paymentMethodId: m.methods.Cheque, referenceNumber: `90${isCustomer ? 1 : 2}`, chequeDate: TODAY },
+        };
+        const paid = isCustomer ? await m.received(id, "1000", cheque) : await m.paid(id, "1000", cheque);
+        const request = {
+          ...{ [`${kind}Id`]: id, paymentDate: TODAY, paymentMethodId: m.cash },
+          credits: [{ type: "PAYMENT", id: paid.id, amount: "400" }],
+        };
+        const key = randomUUID();
+        const refunded = data(await m.send(`${kind}-refunds`, request, p.admin, key), 201);
+        const owed = async () => {
+          const ledger = data(await p.admin.get(`/api/v1/${kind}-ledgers/${id}`), 200);
+          const { balance } = data(await p.admin.get(`/api/v1/outstanding/${kind}s/${id}`), 200);
+          expect(ledger.closingBalance).toBe(balance);
+          return [balance, ledger.entries.length];
+        };
+        expect(await owed()).toEqual(["-600", 2]);
+
+        // The money is still out, so neither can be taken back, and nothing changes.
+        const before = await p.state();
+        const bounce = await m.reverse(paid.id);
+        expect([bounce.status, bounce.body.code]).toEqual([409, "PAYMENT_REFUNDED"]);
+        expect(bounce.body.message).toContain(refunded.paymentNumber);
+        await p.refused(() => m.reverse(refunded.id), 409, "REFUND_NOT_RETURNED");
+        const denied = () => m.reverse(refunded.id, p.admin, "Bounced", { confirmMoneyReturned: false });
+        await p.refused(denied, 409, "REFUND_NOT_RETURNED");
+        expect((await m.reverse(refunded.id, p.admin, "Bounced", { confirmMoneyReturned: "yes" })).status).toBe(400);
+        const returned = { confirmMoneyReturned: true };
+        expect((await m.reverse(refunded.id, p.outsider, "Bounced", returned)).status).toBe(404);
+        expect((await m.reverse(refunded.id, p.staff, "Bounced", returned)).status).toBe(403);
+        expect(await p.state()).toEqual(before);
+
+        // It came back. Everything stays as history, and a repeated refund request pays nothing out again.
+        data(await m.reverse(refunded.id, p.admin, "Money came back", returned), 200);
+        expect(await owed()).toEqual(["-1000", 3]);
+        data(await m.reverse(paid.id), 200);
+        expect(await owed()).toEqual(["0", 4]);
+        expect(data(await m.send(`${kind}-refunds`, request, p.admin, key), 201)).toMatchObject({
+          ...{ id: refunded.id, status: "REVERSED" },
+        });
+        expect(await owed()).toEqual(["0", 4]);
+        const [, audit] = await p.audits(refunded.id);
+        expect(audit).toMatchObject({
+          action: "payment.reverse",
+          after: { status: "REVERSED", reason: "Money came back", moneyReturned: true },
+        });
+      },
+    );
 
     it("needs a reason, and works when the year of the payment is closed", async () => {
       const customerId = await m.customer();

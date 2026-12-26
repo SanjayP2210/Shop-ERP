@@ -35,9 +35,11 @@ export class PaymentsController {
   @HttpCode(200)
   async reverse(
     @Param("id", ParseUUIDPipe) id: string,
-    @Body() { reason }: ReversePaymentDto,
+    @Body() { reason, confirmMoneyReturned }: ReversePaymentDto,
   ): Promise<ApiSuccess<PaymentDetails>> {
-    return new ApiSuccess(await this.payments.reverse(id, reason), { message: "Payment reversed" });
+    return new ApiSuccess(await this.payments.reverse(id, reason, confirmMoneyReturned), {
+      message: "Payment reversed",
+    });
   }
 
   @Permissions(["customer-receipts:create"])

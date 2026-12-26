@@ -235,7 +235,7 @@ describe("ledgers, opening balances and payment methods", () => {
       const credits = [{ type: "PAYMENT", id: receipt.id, amount: "60" }];
       const { id } = await refund("customer-refunds", { customerId, credits });
       await agree("customer", customerId, "-90", "0", "90");
-      data(await m.reverse(id), 200);
+      data(await m.reverse(id, p.admin, "Never paid out", { confirmMoneyReturned: true }), 200);
       await agree("customer", customerId, "-150", "0", "150");
       data(await m.reverse(receipt.id), 200);
       await agree("customer", customerId, "50", "100", "50");
@@ -264,7 +264,7 @@ describe("ledgers, opening balances and payment methods", () => {
       ];
       const { id } = await refund("supplier-refunds", { supplierId, credits });
       await agree("supplier", supplierId, "-199.99", "0", "199.99");
-      data(await m.reverse(id), 200);
+      data(await m.reverse(id, p.admin, "Never paid out", { confirmMoneyReturned: true }), 200);
       data(await m.reverse(paid.id), 200);
       await agree("supplier", supplierId, "380", "800", "420");
       await releaseFirst(allocations);
@@ -383,6 +383,25 @@ describe("ledgers, opening balances and payment methods", () => {
       data(await p.admin.post(`${METHODS}/${paymentMethodId}/deactivate`), 200);
       const { paymentMethod } = data(await p.admin.get(`/api/v1/payments/${receipt.id}`), 200);
       expect(paymentMethod).toEqual({ id: paymentMethodId, name: "Wallet", kind: "OTHER" });
+
+      // The old name stays on receipts, supplier payments and refunds, and new ones get the new method.
+      const name = "Wallet 2";
+      const supplierId = await m.newSupplier();
+      const later = await add("Terminal");
+      const [advance, payout] = [
+        await m.received(customerId, "7", { paymentMethodId: later }),
+        await m.paid(supplierId, "7", { paymentMethodId: later }),
+      ];
+      const credits = [{ type: "PAYMENT", id: advance.id, amount: "7" }];
+      const back = { customerId, credits, paymentDate: TODAY, paymentMethodId: later };
+      const refund = data(await m.send("customer-refunds", back), 201);
+      data(await p.admin.post(`${METHODS}/${later}/deactivate`), 200);
+      const replacement = await add(name);
+      expect((await m.received(customerId, "8", { paymentMethodId: replacement })).paymentMethod.name).toBe(name);
+      for (const { id } of [advance, payout, refund]) {
+        const shown = data(await p.admin.get(`/api/v1/payments/${id}`), 200);
+        expect(shown.paymentMethod).toEqual({ id: later, name: "Terminal", kind: "OTHER" });
+      }
 
       // A payment that is being saved counts too.
       const other = await add("Voucher");

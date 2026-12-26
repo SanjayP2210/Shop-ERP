@@ -213,7 +213,7 @@ export class PaymentsService {
           parts: credits,
           check: () => {
             assertAvailable("credits", party.id, credits, left);
-            assertNotOwed(credits, left, owed);
+            assertNotOwed(credits, owed);
             if ([...left.values()].some(({ date }) => fromDate(date) > money.paymentDate)) {
               const message = "The refund must not be dated before the credits that it pays out";
               throw invalid("REFUND_BEFORE_CREDIT", "paymentDate", message);
@@ -234,8 +234,11 @@ export class PaymentsService {
   /**
    * Takes a whole payment back today, for example after a bounced cheque. Its invoices are unpaid again, or
    * its credits available again. The year of the payment may be closed: only the current one changes.
+   *
+   * @param moneyReturned Needed for a refund: its money came back, or was never paid out. Otherwise the reversal
+   * would hide that the customer or supplier still has it.
    */
-  async reverse(id: string, reason: string): Promise<PaymentDetails> {
+  async reverse(id: string, reason: string, moneyReturned = false): Promise<PaymentDetails> {
     return this.database.post(async (tx, scope) => {
       const { tenantId, userId } = scope;
       const { timezone } = await this.tenants.documentSettings(tx, { lock: true });
@@ -248,14 +251,22 @@ export class PaymentsService {
       if (current.status !== "POSTED") {
         throw new ConflictException({ code: "PAYMENT_NOT_POSTED", message: "The payment is already reversed" });
       }
+      const isRefund = paymentType === PAYMENT_TYPES[party.kind].refund;
+      if (isRefund && !moneyReturned) {
+        const message =
+          "A refund is reversed only if its money came back or was never paid out. Send confirmMoneyReturned if so";
+        throw new ConflictException({ code: "REFUND_NOT_RETURNED", message });
+      }
       const active = await tx.paymentAllocation.findMany({
         where: { tenantId, releasedAt: null, OR: [{ sourcePaymentId: id }, { targetRefundId: id }] },
         select: ALLOCATION,
         orderBy: { id: "asc" },
       });
-      const isRefund = paymentType === PAYMENT_TYPES[party.kind].refund;
-      if (!isRefund && active.some(({ targetRefund }) => targetRefund)) {
-        const message = "Part of this payment was refunded. Reverse the refund first";
+      const refunds = active.flatMap(({ targetRefund }) => (targetRefund ? [targetRefund.paymentNumber] : []));
+      if (!isRefund && refunds.length > 0) {
+        const message =
+          `Part of this payment was refunded with ${refunds.join(", ")}. Get that money back and reverse the refund ` +
+          "first. Do not reverse it while the money is still out: nothing would show that it is owed";
         throw new ConflictException({ code: "PAYMENT_REFUNDED", message });
       }
       const ends = active.map(viewAllocation);
@@ -289,7 +300,7 @@ export class PaymentsService {
         entityType: "payment",
         entityId: id,
         before: { status: "POSTED", allocations: active.map(auditValues) },
-        after: { status: "REVERSED", reason, date },
+        after: { status: "REVERSED", reason, date, ...(isRefund && { moneyReturned }) },
       });
       return this.find(tx, tenantId, id);
     });

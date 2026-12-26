@@ -94,8 +94,8 @@ export class Money {
     return data(await this.send("supplier-payments", this.supplierPayment(supplierId, amount, values)), 201);
   }
 
-  reverse(id: string, browser: Browser = this.p.admin, reason = "Cheque bounced") {
-    return browser.post(`${PAYMENTS}/${id}/reverse`, { reason });
+  reverse(id: string, browser: Browser = this.p.admin, reason = "Cheque bounced", values: Row = {}) {
+    return browser.post(`${PAYMENTS}/${id}/reverse`, { reason, ...values });
   }
 
   async opening(partyKind: "customer" | "supplier", partyId: string, kind: "DUE" | "ADVANCE", amount: string) {
