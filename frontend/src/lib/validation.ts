@@ -52,6 +52,8 @@ export const optionalDate = optional(businessDate);
 export const percentage = required(
   pattern(/^(?:\d{1,2}(?:\.\d{1,4})?|100(?:\.0{1,4})?)$/, "Enter a rate from 0 to 100, with at most 4 decimals"),
 );
+/** Of a bank account. The whole number is never asked for, and the API refuses it. */
+export const lastFourDigits = optional(pattern(/^[0-9]{4}$/, "Enter the last 4 digits, and never the whole number"));
 export const hsnCode = optional(pattern(/^(?:\d{2}|\d{4}|\d{6}|\d{8})$/, "Enter 2, 4, 6 or 8 digits"));
 
 /** Codes are saved in capitals, so the user may type either. */

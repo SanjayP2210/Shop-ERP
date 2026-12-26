@@ -67,18 +67,31 @@ export const PERMISSION_CODES = [
   "customer-ledgers:view",
   "supplier-ledgers:view",
   "financial-accounts:view",
+  "financial-accounts:manage",
+  "account-transactions:create",
+  "account-transactions:reverse",
   "expenses:view",
+  "expenses:create",
+  "expenses:reverse",
+  "expense-categories:manage",
   "reports:view-operational",
   "reports:view-financial",
 ] as const;
 
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
 
-/** All of the listed permissions, or with `any` at least one of them. */
-export type Requirement = readonly PermissionCode[] | { any: readonly PermissionCode[] };
+type AllOf = readonly PermissionCode[];
+
+/** All of the listed permissions, or with `any` at least one of them. A list in `any` counts only as a whole. */
+export type Requirement = AllOf | { any: readonly (PermissionCode | AllOf)[] };
+
+/** For balances, statements, transfers and adjustments. They show what suppliers are paid, so the API asks for both. */
+export const VIEW_ACCOUNTS = ["financial-accounts:view", "inventory:view-cost"] as const satisfies Requirement;
 
 export function isAllowed(granted: readonly string[], requirement: Requirement): boolean {
-  if ("any" in requirement) return requirement.any.some((code) => granted.includes(code));
+  if ("any" in requirement) {
+    return requirement.any.some((option) => isAllowed(granted, typeof option === "string" ? [option] : option));
+  }
   return requirement.every((code) => granted.includes(code));
 }
 

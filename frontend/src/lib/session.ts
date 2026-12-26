@@ -180,6 +180,7 @@ export const api = {
     session.request(path, schema, options),
   post: <T>(path: string, schema: z.ZodType<T>, body?: unknown, options?: Pick<RequestOptions, "idempotencyKey">) =>
     session.request(path, schema, { ...options, method: "POST", body }),
+  put: <T>(path: string, schema: z.ZodType<T>, body: unknown) => session.request(path, schema, { method: "PUT", body }),
   patch: <T>(path: string, schema: z.ZodType<T>, body: unknown) =>
     session.request(path, schema, { method: "PATCH", body }),
   delete: (path: string) => session.request(path, z.null(), { method: "DELETE" }),

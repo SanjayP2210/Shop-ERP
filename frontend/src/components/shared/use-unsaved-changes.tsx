@@ -41,7 +41,7 @@ export function useUnsavedChanges(isDirty: boolean, isUnclear = false) {
       onCancel={() => blocker.reset?.()}
     >
       {isUnclear
-        ? "It may already be recorded. Look in the list or the ledger before you enter it again."
+        ? "It may already be recorded. Look for it before you enter it again."
         : "What you entered on this page has not been saved."}
     </ConfirmDialog>
   );

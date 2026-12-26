@@ -16,6 +16,7 @@ import {
   type LucideIcon,
   Package,
   PackageCheck,
+  PencilRuler,
   PiggyBank,
   ReceiptText,
   Ruler,
@@ -33,8 +34,9 @@ import {
   Users,
   Wallet,
   Warehouse,
+  Waypoints,
 } from "lucide-react";
-import { type Requirement, isAllowed } from "@/lib/permissions";
+import { type Requirement, VIEW_ACCOUNTS, isAllowed } from "@/lib/permissions";
 
 export interface NavigationItem {
   label: string;
@@ -49,9 +51,6 @@ export interface NavigationSection {
   label: string;
   items: readonly NavigationItem[];
 }
-
-/** The API asks for both, because the entries of an account show what was paid to suppliers. */
-const VIEW_ACCOUNTS: Requirement = ["financial-accounts:view", "inventory:view-cost"];
 
 const NAVIGATION: readonly NavigationSection[] = [
   { label: "Overview", items: [{ label: "Dashboard", icon: LayoutDashboard, to: "/" }] },
@@ -173,10 +172,33 @@ const NAVIGATION: readonly NavigationSection[] = [
   {
     label: "Cash & Bank",
     items: [
-      { label: "Financial Accounts", icon: Landmark, require: VIEW_ACCOUNTS },
-      { label: "Account Statements", icon: FileText, require: VIEW_ACCOUNTS },
-      { label: "Transfers", icon: ArrowLeftRight, require: VIEW_ACCOUNTS },
-      { label: "Expenses", icon: Wallet, require: ["expenses:view"] },
+      { label: "Financial Accounts", icon: Landmark, to: "/financial-accounts", require: VIEW_ACCOUNTS },
+      { label: "Account Statements", icon: FileText, to: "/account-statements", require: VIEW_ACCOUNTS },
+      {
+        label: "Default Accounts",
+        icon: Waypoints,
+        to: "/default-accounts",
+        require: ["financial-accounts:manage"],
+      },
+      {
+        label: "Transfers",
+        icon: ArrowLeftRight,
+        to: "/account-transfers",
+        require: { any: [VIEW_ACCOUNTS, "account-transactions:create"] },
+      },
+      {
+        label: "Adjustments",
+        icon: PencilRuler,
+        to: "/account-adjustments",
+        require: { any: [VIEW_ACCOUNTS, "account-transactions:create"] },
+      },
+      { label: "Expenses", icon: Wallet, to: "/expenses", require: { any: ["expenses:view", "expenses:create"] } },
+      {
+        label: "Expense Categories",
+        icon: Tags,
+        to: "/expense-categories",
+        require: { any: ["expenses:view", "expenses:create", "expense-categories:manage"] },
+      },
     ],
   },
   {

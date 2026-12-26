@@ -41,6 +41,13 @@ export function withFormFields(error: unknown, fields: readonly string[]): unkno
 /** Whether a change may have been saved although the request failed, because no usable answer arrived. */
 export const isUncertain = (error: unknown) => error instanceof ApiError && (error.status === 0 || error.status >= 500);
 
+/**
+ * The API has looked at the request and refused it, so nothing of it is recorded. Not so for CONCURRENT_CHANGE, which
+ * a repeat gets while the first request is still running and may yet be saved.
+ */
+export const isRefused = (error: unknown) =>
+  error instanceof ApiError && [400, 409, 422].includes(error.status) && error.code !== "CONCURRENT_CHANGE";
+
 /** Shows what the API refused next to the fields of a form, and what has no field with the form as a whole. */
 export function showServerErrors<Input extends FieldValues, Context, Output>(
   form: UseFormReturn<Input, Context, Output>,

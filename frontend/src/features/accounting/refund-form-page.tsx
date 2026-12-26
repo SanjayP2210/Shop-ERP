@@ -6,19 +6,21 @@ import { Row } from "@/components/shared/amounts";
 import { FormSection } from "@/components/shared/form-fields";
 import { FormPage } from "@/components/shared/form-page";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
+import { TooOldNotice } from "@/components/shared/too-old-notice";
 import { useUnsavedChanges } from "@/components/shared/use-unsaved-changes";
 import { Input } from "@/components/ui/input";
+import { chequeProblems, useMethodOptions } from "@/features/cash-bank";
 import { isPositive, parse, sum } from "@/lib/amounts";
 import { showServerErrors } from "@/lib/form-errors";
 import { formatAmount, formatDate, formatMoney } from "@/lib/format";
 import { useCan } from "@/lib/permissions";
 import { type Credit, useReturnedDocument, usePartyOutstanding } from "./api";
 import { MoneyFields } from "./money-fields";
-import { type MoneyValues, chequeProblems, moneyShape, moneyValues, useMoneyOptions } from "./money-options";
-import { type RecordingFormProps, RecordingPage, TooOldNotice } from "./money-form-page";
+import { type RecordingFormProps, RecordingPage } from "./money-form-page";
+import { type MoneyValues, moneyShape, moneyValues } from "./money-options";
 import { MONEY } from "./parties";
 import { RecordLink } from "./record-link";
-import { useRecording } from "./use-recording";
+import { useMoneyRecording } from "./use-money-recording";
 
 const keyOf = ({ type, id }: Credit) => `${type}/${id}`;
 
@@ -116,16 +118,16 @@ function RefundForm({
     resolver: zodResolver(refundSchema(today)),
     defaultValues: moneyValues(today),
   });
-  const { control, register, setError, setValue, formState } = form;
+  const { control, setError, formState } = form;
   const { errors } = formState;
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [methodId, accountId, paymentDate] = useWatch({
     control,
     name: ["paymentMethodId", "financialAccountId", "paymentDate"],
   });
-  const options = useMoneyOptions(methodId, accountId);
+  const options = useMethodOptions(methodId, accountId);
   const { data, error, refetch } = usePartyOutstanding(kind, partyId);
-  const recording = useRecording({
+  const recording = useMoneyRecording({
     type,
     partyId,
     onRecorded,
@@ -159,7 +161,7 @@ function RefundForm({
 
   const submit = form.handleSubmit((values) => {
     const refuse = (message: string) => setError("root.server", { message });
-    const problems = chequeProblems(values, options.method);
+    const problems = chequeProblems(values.paymentDate, values, options.method);
     for (const { field, message } of problems) setError(field, { message });
     if (problems.length > 0) return;
     if (!options.account) return setError("financialAccountId", { message: "Choose a cash or bank account" });
@@ -224,7 +226,7 @@ function RefundForm({
           title={kind === "customer" ? "Money paid back" : "Money received back"}
           description="Enter what has really been paid. This records money, it does not move any."
         >
-          <MoneyFields {...{ register, setValue, errors, options, paymentDate, today }} disabled={isLocked} />
+          <MoneyFields {...{ form, errors, options, paymentDate, today }} disabled={isLocked} />
           <TooOldNotice date={paymentDate} />
         </FormSection>
         {recording.notice}

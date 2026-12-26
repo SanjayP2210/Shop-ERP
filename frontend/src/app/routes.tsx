@@ -4,7 +4,7 @@ import { PermissionGuard } from "@/components/shared/permission-guard";
 import { ForbiddenState } from "@/components/shared/states";
 import { LoginPage, RequireSession, SelectBusinessPage } from "@/features/auth";
 import { AppLayout } from "@/layouts/app-layout";
-import type { Requirement } from "@/lib/permissions";
+import { type Requirement, VIEW_ACCOUNTS } from "@/lib/permissions";
 import { NotFoundPage, RouteErrorPage } from "./error-pages";
 
 const guarded = (require: Requirement, children: RouteObject[]): RouteObject => ({
@@ -24,6 +24,8 @@ const inventory = () => import("@/features/inventory");
 const sales = () => import("@/features/sales");
 const ledger = () => import("@/features/ledger");
 const accounting = () => import("@/features/accounting");
+const cashBank = () => import("@/features/cash-bank");
+const expenses = () => import("@/features/expenses");
 
 /** Every page of the application. A page is downloaded when it is first opened. */
 export const routes: RouteObject[] = [
@@ -451,6 +453,95 @@ export const routes: RouteObject[] = [
                       },
                     ],
                   ),
+                  guarded(VIEW_ACCOUNTS, [
+                    {
+                      path: "/financial-accounts",
+                      lazy: async () => ({ Component: (await cashBank()).FinancialAccountsPage }),
+                    },
+                    {
+                      path: "/financial-accounts/:id",
+                      lazy: async () => ({ Component: (await cashBank()).FinancialAccountDetailsPage }),
+                    },
+                    {
+                      path: "/account-statements",
+                      lazy: async () => ({ Component: (await cashBank()).AccountStatementPage }),
+                    },
+                    {
+                      path: "/account-transfers/:id",
+                      lazy: async () => ({ Component: (await cashBank()).AccountTransferDetailsPage }),
+                    },
+                    {
+                      path: "/account-adjustments/:id",
+                      lazy: async () => ({ Component: (await cashBank()).AccountAdjustmentDetailsPage }),
+                    },
+                  ]),
+                  guarded(
+                    ["financial-accounts:manage", ...VIEW_ACCOUNTS],
+                    [
+                      {
+                        path: "/financial-accounts/new",
+                        lazy: async () => ({ Component: (await cashBank()).NewFinancialAccountPage }),
+                      },
+                      {
+                        path: "/financial-accounts/:id/edit",
+                        lazy: async () => ({ Component: (await cashBank()).EditFinancialAccountPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["financial-accounts:manage"],
+                    [
+                      {
+                        path: "/default-accounts",
+                        lazy: async () => ({ Component: (await cashBank()).DefaultAccountsPage }),
+                      },
+                    ],
+                  ),
+                  guarded({ any: [VIEW_ACCOUNTS, "account-transactions:create"] }, [
+                    {
+                      path: "/account-transfers",
+                      lazy: async () => ({ Component: (await cashBank()).AccountTransfersPage }),
+                    },
+                    {
+                      path: "/account-adjustments",
+                      lazy: async () => ({ Component: (await cashBank()).AccountAdjustmentsPage }),
+                    },
+                  ]),
+                  guarded(
+                    ["account-transactions:create"],
+                    [
+                      {
+                        path: "/account-transfers/new",
+                        lazy: async () => ({ Component: (await cashBank()).NewAccountTransferPage }),
+                      },
+                      {
+                        path: "/account-adjustments/new",
+                        lazy: async () => ({ Component: (await cashBank()).NewAccountAdjustmentPage }),
+                      },
+                    ],
+                  ),
+                  guarded({ any: ["expenses:view", "expenses:create"] }, [
+                    { path: "/expenses", lazy: async () => ({ Component: (await expenses()).ExpensesPage }) },
+                  ]),
+                  guarded(
+                    ["expenses:view"],
+                    [
+                      {
+                        path: "/expenses/:id",
+                        lazy: async () => ({ Component: (await expenses()).ExpenseDetailsPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["expenses:create"],
+                    [{ path: "/expenses/new", lazy: async () => ({ Component: (await expenses()).NewExpensePage }) }],
+                  ),
+                  guarded({ any: ["expenses:view", "expenses:create", "expense-categories:manage"] }, [
+                    {
+                      path: "/expense-categories",
+                      lazy: async () => ({ Component: (await expenses()).ExpenseCategoriesPage }),
+                    },
+                  ]),
                   { path: "*", element: <NotFoundPage /> },
                 ],
               },

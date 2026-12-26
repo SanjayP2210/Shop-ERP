@@ -23,6 +23,13 @@ export interface Saved<T> {
   warnings: FieldError[];
 }
 
+/** How many records a list has on all pages, which the API sends beside them. */
+export function totalOf(meta: unknown): number {
+  const page = pageMeta.safeParse(meta);
+  if (!page.success) throw new ApiError(0, "UNEXPECTED_RESPONSE", "The server sent a list without its length.");
+  return page.data.total;
+}
+
 /** One page of any list of the API. */
 export async function getPage<Row>(
   path: string,
@@ -31,9 +38,24 @@ export async function getPage<Row>(
   signal?: AbortSignal,
 ): Promise<Page<Row>> {
   const { data, meta } = await api.get(path, z.array(row), { query, signal });
-  const page = pageMeta.safeParse(meta);
-  if (!page.success) throw new ApiError(0, "UNEXPECTED_RESPONSE", "The server sent a list without its length.");
-  return { rows: data, total: page.data.total, meta };
+  return { rows: data, total: totalOf(meta), meta };
+}
+
+/**
+ * One page of a list that the API sends as a whole, because a business has only a few of them. Such a list is also
+ * searched here.
+ *
+ * @param texts What the search looks at.
+ */
+export function pageOf<Row>(
+  rows: readonly Row[],
+  { search = "", page = 1, pageSize = 25 }: QueryValues,
+  texts: (row: Row) => readonly (string | null)[],
+): Page<Row> {
+  const wanted = String(search).toLowerCase();
+  const found = rows.filter((row) => texts(row).some((text) => text?.toLowerCase().includes(wanted)));
+  const end = Number(page) * Number(pageSize);
+  return { rows: found.slice(end - Number(pageSize), end), total: found.length };
 }
 
 /** How many records a list has. */

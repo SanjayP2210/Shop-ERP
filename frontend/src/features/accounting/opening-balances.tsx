@@ -12,12 +12,14 @@ import { Detail, DetailsCard, DetailsList } from "@/components/shared/details";
 import { DateField, DecimalField, FormField, FormSection, TextAreaField } from "@/components/shared/form-fields";
 import { FormPage } from "@/components/shared/form-page";
 import { PageHeader } from "@/components/shared/page-header";
+import { POSTING_STATUS_OPTIONS } from "@/components/shared/options";
 import { PermissionGuard } from "@/components/shared/permission-guard";
 import { ReasonDialog } from "@/components/shared/reason-dialog";
 import { ResourceList } from "@/components/shared/resource-list";
 import { FilterDropdown, SimpleSelect } from "@/components/shared/simple-select";
 import { EmptyState, ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { TooOldNotice } from "@/components/shared/too-old-notice";
 import { useUnsavedChanges } from "@/components/shared/use-unsaved-changes";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -37,8 +39,6 @@ import {
   useOpeningBalances,
   useReverseOpeningBalance,
 } from "./api";
-import { POSTING_STATUS_OPTIONS } from "./labels";
-import { TooOldNotice } from "./money-form-page";
 import { PARTIES } from "./parties";
 import { PartySelect } from "./party-select";
 
