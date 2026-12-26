@@ -231,6 +231,8 @@ Workflows: [full](workflows.md#6-sales-with-full-payment), [partial](workflows.m
 
 **Purpose:** record money in and out and show which invoices it settles.
 
+**Payments happen outside Shop ERP** (Required; confirmed by the business owner on 2026-12-26). Shop ERP records financial transactions and does not process payments. A user records each payment by hand after it has happened. The method says how the money was received or paid, and the account, if accounts are in scope, says where. Payment gateways and automatic bank or UPI connections are [out of scope](business-requirements.md#out-of-scope).
+
 | Kind | Money | Ledger |
 | --- | --- | --- |
 | Customer receipt | In | Credit customer |
