@@ -19,7 +19,7 @@ The **safety rules** are Accepted where they come from [CLAUDE.md](../../CLAUDE.
 - Acquire locks in one fixed order to avoid deadlocks:
   1. Idempotency record
   2. Business (shared), because its state and time zone decide the result
-  3. Documents, each kind sorted by ID: first what gives credit (payments, returns, opening balances), then what it settles or what is returned (opening balances, sales, purchases)
+  3. Documents, each kind sorted by ID: first what gives credit (payments, returns, opening balances), then what it settles or what is returned (refunds, opening balances, sales, purchases)
   4. Financial year (shared, so it cannot close mid-posting)
   5. Supplier or customer (shared, but a payment or opening balance excludes others of the same party), then the payment method (shared) and the UPI or bank reference
   6. Products, then their units, each sorted by ID, so that [what a movement relies on](product-management.md#for-the-inventory-module) cannot change. A posting takes `FOR NO KEY UPDATE` on products, so that movements of a product exclude each other without blocking foreign key checks. A draft of a purchase or return takes `FOR SHARE`, and one of a stock adjustment the same lock as a posting

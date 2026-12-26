@@ -178,7 +178,7 @@ When an item is decided, record it here with the date and approver, update the a
 ### OQ-21 Cheque handling
 
 - **Decided:** the recommended default, and a post-dated cheque is not recorded before its date (AD-58). Approved by the project maintainer on 2026-12-25 (Task 9).
-- **Still open:** [how to record the debt](../accounting-financial-management.md#open-debt-after-a-bounced-cheque) when a cheque bounces after its advance was refunded. Until then, AD-66 keeps the refund in the books.
+- **Decided:** if the advance was already refunded, the refund stays, and the customer owes it at once ([AD-67](../accounting-financial-management.md#ad-67-reversing-a-payment-that-was-refunded-in-part)). Approved by the project maintainer on 2026-12-26 (Task 9).
 - **Why it matters:** a cheque may bounce after the invoice appears paid.
 - **Recommended default:** record on receipt with cheque number and date; reverse if it bounces. No deposit or clearance tracking.
 
