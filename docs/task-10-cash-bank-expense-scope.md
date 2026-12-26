@@ -313,7 +313,7 @@ Approved on the same day, besides the options below:
 | Notes on adjustments | Mandatory for every adjustment. An opening balance ([CB-17](#cb-17-entering-opening-balances)) may have none |
 | Count difference | For cash and bank accounts |
 | A method of the kind `OTHER` without a default account | The user must choose the account |
-| The first migration of Task 10 | Refuses if any payment exists ([CB-26](#cb-26-deploying-tasks-9-and-10)) |
+| The migration of Task 10 | Refuses if any payment exists ([CB-26](#cb-26-deploying-tasks-9-and-10)) |
 
 ### CB-01 Several cash accounts
 
@@ -535,7 +535,7 @@ OPEN – ACCOUNTANT REVIEW REQUIRED. Nothing is assumed:
 | --- | --- |
 | Question | Can expense categories be customized? |
 | Options | A: a fixed list. B: each business has its own, with a starting list. C: each business has its own, starting empty |
-| Approved | B. Starting list: Rent, Electricity, Telephone and internet, Salaries and wages, Transport and freight, Repairs and maintenance, Packing and stationery, Bank charges, Miscellaneous. A used category is deactivated, never deleted |
+| Approved | B. Starting list: Rent, Electricity, Telephone and internet, Salaries and wages, Transport and freight, Repairs and maintenance, Packing and stationery, Bank charges, Miscellaneous. A used category is deactivated, never deleted, and keeps its name (AD-78) |
 | Reason | Categories differ between businesses, and the system must serve several |
 | Financial impact | Categories shape the later profit report |
 | Security impact | Own permission |
@@ -832,7 +832,7 @@ Test helpers that insert payments directly (`test/support/fixtures.ts`, `test/pa
 
 Deploying Tasks 9 and 10 together, the `NOT NULL` column, the refusal and the checks before deployment are approved ([CB-26](#cb-26-deploying-tasks-9-and-10)). The rest is RECOMMENDED.
 
-1. One additive migration per stage. Merged migrations are not changed. New enum values are not used in the migration that adds them.
+1. One additive migration for the whole task (**APPROVED**, AD-77; the proposal was one per stage). Merged migrations are not changed. New enum values are not used in the migration that adds them.
 2. `payments.financial_account_id` is added as `NOT NULL`. If payments exist, the migration refuses in one transaction and changes nothing. RECOMMENDED: an explicit check with a clear message, already in the first migration of Task 10. Otherwise the migration of stage 1 would stay applied when that of stage 2 refuses. A read-only query shows this in advance, as in Task 9.
 3. The seed gives each business **without any account** one cash and one bank account, and links the usual payment methods to them by kind. The owner renames them. Repeating the seed changes nothing.
 4. Adding a foreign key and a trigger to `payments` blocks writes to it for a moment. Time it together with the open [test of the Task 9 migrations](PROJECT_STATUS.md#follow-up).
@@ -887,6 +887,8 @@ AD-36 to AD-38 are technical decisions that await the review of the maintainer. 
 | Duration and locks of the migrations | Yes. `payment_integrity` creates triggers on seven tables and then checks every existing row in one transaction | Medium for a deployment, none for development | No. It blocks the **deployment** | Test together with the migrations of Task 10, before the first deployment |
 
 ## 19. Differences from the proposal
+
+Two of them are decisions of their own, **APPROVED** by the project maintainer on 2026-12-26: one migration for the whole task (AD-77), and category names that stay once they are used (AD-78).
 
 | Proposal | Implemented | Reason |
 | --- | --- | --- |

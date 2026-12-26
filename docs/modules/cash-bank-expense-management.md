@@ -2,7 +2,7 @@
 
 What Task 10 implemented: cash and bank accounts, their opening balances and statements, transfers, other money in and out, and expenses. Backend only.
 
-The rules were approved by the business/project owner on 2026-12-26 (AD-68 to AD-76 in [Architecture decisions](../ARCHITECTURE_DECISIONS.md)). The reasons and the options behind each are in the [scope of Task 10](../task-10-cash-bank-expense-scope.md). Nothing is confirmed by an accountant yet.
+The rules were approved by the business/project owner on 2026-12-26 (AD-68 to AD-76 in [Architecture decisions](../ARCHITECTURE_DECISIONS.md)). The technical decisions AD-77 and AD-78 were approved on the same day. The reasons and the options behind each are in the [scope of Task 10](../task-10-cash-bank-expense-scope.md). Nothing is confirmed by an accountant yet.
 
 **Payments happen outside Shop ERP.** Users record them by hand afterwards. There is no payment gateway, payment link, webhook, or connection to a bank or UPI.
 
@@ -75,7 +75,7 @@ This applies to payments, expenses, transfers and adjustments. The answer is aud
 - `expenseDate` is the day of payment. It decides the account entry, the financial year and the number. `billDate` is the date on the bill, and is never filled in from the other one. It is needed with a bill number.
 - An expense is never edited or deleted. Reverse it with a reason, and enter it again.
 - It never touches the ledger of a supplier. Goods for sale are a purchase bill, not an expense.
-- Each business has its own categories. The seed creates the approved starting list. A category keeps its name once an expense uses it, and is deactivated instead of deleted.
+- Each business has its own categories. The seed creates the approved starting list. A category can be renamed until an expense uses it. After that it keeps its name, and can only be deactivated (AD-78). None is deleted.
 
 ### GST details
 

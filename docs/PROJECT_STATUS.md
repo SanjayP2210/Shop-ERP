@@ -76,7 +76,7 @@ Open unless marked done:
 | --- | --- |
 | State | In review. Not merged and **not deployed** |
 | Implemented | Cash and bank accounts, default accounts of payment methods, balances and statements, opening balances, adjustments, transfers, expense categories, and paid expenses with GST details. Every payment names its account. Backend only |
-| Decisions | AD-68 to AD-76 are approved. AD-77 and AD-78 come from the implementation and await review |
+| Decisions | AD-68 to AD-78 in [Architecture decisions](ARCHITECTURE_DECISIONS.md) are approved |
 | Tests | Unit 705, database 147 and E2E 911 passed. Typecheck, lint, format, build, Prisma validation and migration drift passed. Run locally on PostgreSQL 18, as the repository has no CI |
 | Deferred | Bank reconciliation, attachments and TDS. See [what is not included](modules/cash-bank-expense-management.md#not-included) |
 | Limitations | [Known limitations](modules/cash-bank-expense-management.md#known-limitations) |
