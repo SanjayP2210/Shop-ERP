@@ -1,6 +1,6 @@
 # Task 10: Cash, Bank and Expense Management (scope proposal)
 
-**Status: PROPOSED – NOT APPROVED. Nothing here is implemented.** Written on 2026-12-26 against `main` at `a8b461e`. Three requirements for expenses are confirmed since then: GST details ([CB-11](#cb-11-gst-on-expenses)), a separate bill date ([CB-09](#cb-09-expenses-without-immediate-payment)), and an interim approach to TDS ([CB-30](#cb-30-tds-on-expenses)).
+**Status: PROPOSED – NOT APPROVED. Nothing here is implemented.** Written on 2026-12-26 against `main` at `a8b461e`. Two requirements for expenses are confirmed since then: GST details ([CB-11](#cb-11-gst-on-expenses)) and a separate bill date ([CB-09](#cb-09-expenses-without-immediate-payment)). TDS is excluded ([CB-30](#cb-30-tds-on-expenses)).
 
 | Label | Meaning |
 | --- | --- |
@@ -33,7 +33,7 @@ There are no accounts, balances, transfers, owner withdrawals, expenses or expen
 
 ## 4. Approved scope
 
-These decisions bind Task 10. **Apart from the last three rows, its feature scope is not approved.**
+These decisions bind Task 10. **Apart from the last two rows, its feature scope is not approved.**
 
 | Rule | Source |
 | --- | --- |
@@ -50,19 +50,18 @@ These decisions bind Task 10. **Apart from the last three rows, its feature scop
 | Net profit = gross profit − stock write-offs − operating expenses + other income | [Profit definitions](requirements/module-requirements.md#profit-definitions) |
 | Expenses store GST details for manual entry in external GST software. No GST filing or portal connection, no input tax credit | Confirmed business requirement, 2026-12-26 ([CB-11](#cb-11-gst-on-expenses)) |
 | An expense has a bill date, which is the date on the bill, and an expense date, which is the day of payment and the date in the account. One never stands in for the other | Confirmed business requirement, 2026-12-26 ([CB-09](#cb-09-expenses-without-immediate-payment)) |
-| The full bill is the expense. The user enters the TDS deducted, and amount paid = bill total - TDS. The later deposit of the TDS is the account adjustment `TDS_DEPOSIT`, not an expense | Confirmed business requirement, 2026-12-26 ([CB-30](#cb-30-tds-on-expenses)) |
 
 ## 5. Proposed features
 
-All RECOMMENDED, and subject to the [open decisions](#14-open-decisions), except that GST details, the bill date and the approach to TDS are confirmed:
+All RECOMMENDED, and subject to the [open decisions](#14-open-decisions), except that GST details and the bill date are confirmed:
 
 1. Any number of cash and bank accounts: create, edit, activate, deactivate.
 2. An opening balance per account.
 3. An account on every receipt, supplier payment and refund, taken from a default per payment method unless the user names one.
 4. A balance and a statement per account.
 5. Transfers between accounts, including bank deposits and withdrawals.
-6. Other money in and out: owner contributions and withdrawals, count differences, deposits of TDS (confirmed).
-7. Expense categories, and paid expenses with their reversal, a bill date, and optional GST details and TDS amount.
+6. Other money in and out: owner contributions and withdrawals, count differences.
+7. Expense categories, and paid expenses with their reversal, a bill date and optional GST details.
 
 ## 6. Deferred features
 
@@ -74,7 +73,7 @@ Where a decision of [section 14](#14-open-decisions) covers a feature, deferring
 | Unpaid and partly paid expenses, expenses on credit from a supplier | [CB-09](#cb-09-expenses-without-immediate-payment), [CB-10](#cb-10-partly-paid-expenses) |
 | Attachments | No file storage exists, and hosting is not decided |
 | GST filing and portal connection, input tax credit | Explicitly excluded by the confirmed requirement ([CB-11](#explicitly-excluded-from-task-10)) |
-| TDS calculation and rates, payable ledger, due dates and reminders, returns and filing, portal connection, automatic matching of deposits | Explicitly excluded from the first release ([CB-30](#excluded-from-the-first-release)). A future task can review them |
+| TDS in any form | Not applicable to the business today ([CB-30](#cb-30-tds-on-expenses)) |
 | Reports by category, profit and loss, balances of all accounts on a past date | Phase 6 |
 | Sale and payment in one request, write-offs, credit limits, closing a financial year | Deferred by Task 9, unchanged |
 | Recurring expenses, budgets, payroll | Not requested; payroll is out of scope |
@@ -88,8 +87,7 @@ RECOMMENDED. Every operation is one database transaction with its audit record.
 | --- | --- |
 | Customer receipt, supplier refund | Money in |
 | Supplier payment, customer refund | Money out |
-| Expense | Money out: the amount paid, on the expense date |
-| Deposit of TDS with the government | Money out, as an account adjustment and not as an expense ([CB-30](#cb-30-tds-on-expenses)) |
+| Expense | Money out: the full amount of the expense, on the expense date |
 | Transfer | Money out of one account and into the other, same date and amount |
 | Opening balance, owner contribution, surplus in a count | Money in (an overdrawn bank account opens with money out) |
 | Owner withdrawal, shortage in a count | Money out |
@@ -98,16 +96,6 @@ RECOMMENDED. Every operation is one database transaction with its audit record.
 **Bounced cheque.** The receipt put 1,000.00 into the bank account. Its reversal takes 1,000.00 out, dated today. If 400.00 of it had been refunded in cash, that refund stays (AD-67). The bank account is then unchanged overall, the cash account is 400.00 lower, and the customer owes 400.00. The charge of the bank is a separate expense.
 
 **Money that comes back another way.** If a refund was paid in cash and comes back by UPI, reversing the refund would put it into the cash account. Reverse it, then record a transfer from cash to the bank account. If the refund is owed again under AD-67, record a receipt into the bank account instead. Never do both.
-
-**Bill paid less TDS.** A bill of 10,000.00 dated 28 March is paid on 5 April, and 1,000.00 TDS is deducted.
-
-| Step | Recorded | Bank account | Expenses |
-| --- | --- | --- | --- |
-| 5 April: vendor paid | Expense: bill date 28 March, expense date 5 April, bill total 10,000.00, TDS 1,000.00, amount paid 9,000.00 | -9,000.00 | 10,000.00 |
-| Later: TDS deposited | Account adjustment `TDS_DEPOSIT`, 1,000.00 | -1,000.00 | No change |
-| Together | | -10,000.00 | 10,000.00 |
-
-Entering the deposit as an expense would count 1,000.00 twice. Not entering it would leave the bank balance 1,000.00 too high. Between the two steps the bank balance is right, but the system does not show that 1,000.00 of it is owed ([CB-30](#known-limitations)).
 
 **Wrong account.** Reverse the payment or expense and enter it again (AD-56). A transfer would record a movement that never happened.
 
@@ -125,7 +113,7 @@ RECOMMENDED. Seven new tables and one new column. Every table has `id`, `tenant_
 | `account_transfers` | `transfer_number`, `financial_year_id`, `transfer_date`, `from_account_id`, `to_account_id`, `amount`, `reference_number`, `notes`, status and reversal fields | Reversed only |
 | `account_adjustments` | `adjustment_number`, `financial_year_id`, `adjustment_date`, `financial_account_id`, `adjustment_type`, `direction`, `amount`, `notes`, status and reversal fields | Reversed only |
 | `expense_categories` | `name`, `status` | Edited, deactivated |
-| `expenses` | `expense_number`, `financial_year_id`, `expense_date`, `bill_date`, `category_id`, `bill_total`, `tds_amount`, `amount_paid`, `payment_method_id`, `financial_account_id`, `payee_name`, `payee_gstin`, `bill_number`, `taxable_amount`, `cgst_amount`, `sgst_amount`, `igst_amount`, `round_off`, `reference_number`, `cheque_date`, `description`, `notes`, status and reversal fields | Reversed only |
+| `expenses` | `expense_number`, `financial_year_id`, `expense_date`, `bill_date`, `category_id`, `amount`, `payment_method_id`, `financial_account_id`, `payee_name`, `payee_gstin`, `bill_number`, `taxable_amount`, `cgst_amount`, `sgst_amount`, `igst_amount`, `round_off`, `reference_number`, `cheque_date`, `description`, `notes`, status and reversal fields | Reversed only |
 | `payments` (existing) | New column `financial_account_id` | The existing guard trigger already refuses changes to it |
 
 **Why `account_entries` does not duplicate payments.** The payment stays the only record of the receipt. Its entry says what that did to one account, as its ledger entry says what it did to one customer. A customer balance and a bank balance are different facts, and each entry names its payment.
@@ -139,7 +127,6 @@ RECOMMENDED. Seven new tables and one new column. Every table has `id`, `tenant_
 | `OWNER_WITHDRAWAL` | Out | RECOMMENDED ([CB-23](#cb-23-other-money-in-and-out)) |
 | `COUNT_DIFFERENCE` | In or out | RECOMMENDED ([CB-23](#cb-23-other-money-in-and-out)) |
 | `OTHER` | In or out, with notes | RECOMMENDED ([CB-23](#cb-23-other-money-in-and-out)) |
-| `TDS_DEPOSIT` | Out only | **APPROVED** ([CB-30](#cb-30-tds-on-expenses)) |
 
 **Alternative: no entry table.** Balances would be calculated from payments, expenses, transfers and adjustments together. That stores less, but every balance and statement needs a union of four tables, reversals have no row of their own, and nothing can check that each document counted once.
 
@@ -152,10 +139,10 @@ RECOMMENDED. Seven new tables and one new column. Every table has `id`, `tenant_
 | Tenant ownership | `tenant_id` everywhere; composite foreign keys `(tenant_id, …)`; unique `(tenant_id, id)` |
 | Row-Level Security | Enabled and forced, with the policy `tenant_isolation` of the other tables. It must be added for each new table |
 | Grants to `shop_erp_app` | `account_entries`: `SELECT`, `INSERT`, and `USAGE` on its sequence. `payment_method_accounts`: also `UPDATE`, `DELETE`. The others: `SELECT`, `INSERT`, `UPDATE`. No `DELETE` on any financial record |
-| Checks | Amounts `NUMERIC(18,2)` above zero, except the GST details of an expense, which follow [their own rules](#validation-of-gst-details), and `tds_amount`, which may be zero; `amount_paid = bill_total - tds_amount`; a `TDS_DEPOSIT` is money out; exactly one of `money_in` and `money_out`; exactly one source, matching the type; different accounts in a transfer; reversal fields complete exactly when reversed; bank fields only on a `BANK` account |
+| Checks | Amounts `NUMERIC(18,2)` above zero, except the GST details of an expense, which follow [their own rules](#validation-of-gst-details); exactly one of `money_in` and `money_out`; exactly one source, matching the type; different accounts in a transfer; reversal fields complete exactly when reversed; bank fields only on a `BANK` account |
 | Unique | Account and category names, ignoring case and surrounding spaces; numbers per business; one entry per payment, expense and adjustment; one per transfer **and** account; one reversal per entry; one posted opening balance per account |
 | Immutability | `allow_changes_only_to(…)` on transfers, adjustments and expenses, as on payments |
-| At commit | A deferred trigger checks that each payment, expense, transfer and adjustment has its entry, with the same account and amount (for an expense, `amount_paid`), and that a reversed one has the opposite entry. It is new and separate from `payments_ledger` |
+| At commit | A deferred trigger checks that each payment, expense, transfer and adjustment has its entry, with the same account and amount, and that a reversed one has the opposite entry. It is new and separate from `payments_ledger` |
 | Indexes | `(tenant_id, financial_account_id, entry_date, posting_seq)`; `(tenant_id, reference_number)` on entries; `(tenant_id, expense_date)`, `(tenant_id, bill_date)` and `(tenant_id, category_id, expense_date)` on expenses; every foreign key |
 
 New `DocumentType` values and number series: `EXPENSE` (`EXP`), `ACCOUNT_TRANSFER` (`TRF`), `ACCOUNT_ADJUSTMENT` (`CBA`).
@@ -185,16 +172,14 @@ RECOMMENDED. All under `/api/v1`. Amounts are decimal strings. No endpoint accep
 
 ### Fields of an expense
 
-RECOMMENDED names and rules. The bill date, the GST details, the TDS amount and the formula of `amountPaid` are confirmed.
+RECOMMENDED names and rules. The bill date and the GST details themselves are confirmed.
 
 | Field of `POST /expenses` | Required | Rule |
 | --- | --- | --- |
 | `expenseDate` | Yes | The day of payment. AD-35 applies: not in the future, and more than 7 days back only by the owner |
-| `billDate` | With a bill number, GST details or TDS | The date on the bill. Not in the future. May be before or after `expenseDate`, because some bills come after the payment. The limit of 7 days does not apply |
-| `billTotal` | Yes | The whole bill, including GST and before TDS. Without a bill, the whole expense |
-| `tdsAmount` | No | `0` if left out. Zero or more, and less than `billTotal` |
-| `amountPaid` | Yes | Exactly `billTotal` - `tdsAmount`, otherwise refused |
-| `payeeName` | With TDS | Text ([CB-29](#cb-29-payee-of-an-expense)) |
+| `billDate` | With a bill number or GST details | The date on the bill. Not in the future. May be before or after `expenseDate`, because some bills come after the payment. The limit of 7 days does not apply |
+| `amount` | Yes | The total of the expense, including GST. It is the amount paid, and leaves the account in full |
+| `payeeName` | No | Text ([CB-29](#cb-29-payee-of-an-expense)) |
 | `billNumber`, `payeeGstin`, `taxableAmount`, `cgstAmount`, `sgstAmount`, `igstAmount`, `roundOff` | With GST details; otherwise `billNumber` and `payeeGstin` are optional and the amounts are left out | [Validation of GST details](#validation-of-gst-details) |
 | `categoryId`, `paymentMethodId` | Yes | Active, and of this business |
 | `financialAccountId` | If the method has no default | As for payments |
@@ -202,22 +187,7 @@ RECOMMENDED names and rules. The bill date, the GST details, the TDS amount and 
 
 - If `billDate` is missing, it stays empty. It is never filled with `expenseDate`, and responses show both.
 - `GET /expenses` filters by `expenseDateFrom` and `expenseDateTo`, and by `billDateFrom` and `billDateTo`. Both ranges can be combined. A filter on the bill date leaves out expenses without one. The list can be sorted by either date.
-- `meta` holds separate totals of `billTotal`, `tdsAmount` and `amountPaid` for the posted expenses found. The TDS total is what was entered, **not** what is still owed.
-
-### Fields of a TDS deposit
-
-A deposit uses `POST /account-adjustments` with `adjustmentType` `TDS_DEPOSIT`. The type is confirmed, the names and rules are RECOMMENDED.
-
-| Field | Required | Rule |
-| --- | --- | --- |
-| `financialAccountId` | Yes | The account that the money leaves. Active, and of this business |
-| `adjustmentDate` | Yes | The day of the deposit. AD-35 applies |
-| `amount` | Yes | Decimal string above zero |
-| `notes` | No | For example the challan number |
-
-- `direction` may be left out. Money in is refused.
-- No expense is named, and none is changed. The amount is not compared with the TDS entered on expenses.
-- A mistake is reversed with `POST /account-adjustments/:id/reverse`. The money returns to the account, and no expense changes.
+- `meta` holds the total `amount` of the posted expenses found.
 
 ### Changes to the endpoints of Task 9
 
@@ -265,12 +235,12 @@ RECOMMENDED, except where they repeat approved rules.
 3. A reversal uses the account of the original, even if that account is inactive now. A bounced cheque must always be recordable.
 4. Allocating or releasing never touches an account, as it never touches a ledger.
 5. The financial account belongs to the same business as its source, enforced by foreign keys.
-6. Transfers, contributions, withdrawals and deposits of TDS are neither income nor expense. They stay out of profit.
+6. Transfers, contributions and withdrawals are neither income nor expense. They stay out of profit.
 7. An expense never touches a supplier ledger. A purchase bill is never entered as an expense.
 8. Exact decimals only. The GST details of an expense add up exactly to its total ([CB-11](#validation-of-gst-details)), or the expense is refused.
-9. For every expense, `amount_paid` = `bill_total` - `tds_amount`, exactly. Only `amount_paid` leaves the account, on `expense_date`. The whole `bill_total` is the expense, never just the amount paid.
+9. The full `amount` of an expense leaves its account, on `expense_date`. The amount of the expense and the amount paid are the same.
 10. The expense date decides the account entry, the financial year and the expense number. The bill date decides none of them.
-11. Reversing an expense returns `amount_paid` to the account and reverses the expense with its TDS as a whole. A `TDS_DEPOSIT` is a record of its own: it is not reversed with the expense, and never changes the total of expenses.
+11. Reversing an expense returns its full `amount` to the account.
 12. **Locking** follows the [existing order](architecture/transaction-architecture.md#isolation-and-locking), which already reserves step 8 for accounts: after the payment method and reference, before the document number. Accounts are sorted by ID. Money into an account takes `FOR SHARE`; money out of a cash account takes `FOR NO KEY UPDATE`, so that two payouts cannot both spend the last cash; deactivation takes `FOR UPDATE`.
 
 ## 13. Dependencies
@@ -290,12 +260,11 @@ RECOMMENDED, except where they repeat approved rules.
 | One transfer is entered as a supplier payment **and** as an expense | The reference check covers all account entries ([CB-28](#cb-28-similar-transactions)) |
 | The bank balance includes cheques that have not cleared | Follows from AD-58. Shown in the documentation as a limitation |
 | Balances reveal supplier payments | Balances need `inventory:view-cost` too |
-| A TDS deposit is entered as an expense, or not at all | An own type of adjustment, and documentation ([CB-30](#cb-30-tds-on-expenses)). The system cannot detect either mistake |
 | An amount paid by card or UPI arrives less a fee | Record the full receipt, and the fee as an expense |
 
 ## 14. Open decisions
 
-Every decision below is **OPEN – BUSINESS DECISION REQUIRED** unless its status says otherwise. CB-01 to CB-20 answer the questions of the brief in its order. CB-21 to CB-29 were found during the inspection. CB-30 was added later and is decided.
+Every decision below is **OPEN – BUSINESS DECISION REQUIRED** unless its status says otherwise. CB-01 to CB-20 answer the questions of the brief in its order. CB-21 to CB-29 were found during the inspection. CB-30 was added later, and excludes TDS.
 
 **The ones that change the design most:** CB-09, CB-17, CB-21, CB-23, CB-24 and CB-26.
 
@@ -422,7 +391,7 @@ Every decision below is **OPEN – BUSINESS DECISION REQUIRED** unless its statu
 | Changes the cash or bank account | No | Yes, on this date |
 | Used for | Manual entry in the external software, finding the bill | Account statement, financial year, expense number |
 
-A bill that is not paid yet is not in the system, even though its date can be recorded later. With TDS, "paid" means that the vendor received the bill total less TDS ([CB-30](#cb-30-tds-on-expenses)).
+A bill that is not paid yet is not in the system, even though its date can be recorded later.
 
 ### CB-10 Partly paid expenses
 
@@ -432,7 +401,7 @@ A bill that is not paid yet is not in the system, even though its date can be re
 | Options | A: no; each payment is an expense of its own. B: yes |
 | Recommended | A |
 | Reason | Follows from CB-09 |
-| Financial impact | The unpaid rest is not visible in the system. TDS is not an unpaid rest: it is entered as such. How a bill with GST or TDS is split over several payments is open ([CB-11](#tax-treatment-that-depends-on-the-accountant)) |
+| Financial impact | The unpaid rest is not visible in the system. How a bill with GST is split over several payments is open ([CB-11](#tax-treatment-that-depends-on-the-accountant)) |
 | Security impact | None |
 | Database impact | As CB-09 |
 | Status | OPEN – BUSINESS DECISION REQUIRED |
@@ -445,8 +414,8 @@ A bill that is not paid yet is not in the system, even though its date can be re
 | Options | A: the total only, with an optional bill number. B: also GSTIN of the seller, taxable amount and CGST, SGST or IGST, for information. C: B with input tax credit |
 | Confirmed | **B.** GST details are stored so that they can be entered by hand in the external GST software. No filing and no input tax credit |
 | Recommended | The [validation rules](#validation-of-gst-details) below |
-| Reason | The business enters an expense in Shop ERP first, then copies it into its separate GST/TDS software or portal |
-| Financial impact | The bill total, including GST and less any TDS ([CB-30](#cb-30-tds-on-expenses)), leaves the account. Total and GST are both stored, so a later profit report can use either |
+| Reason | The business enters an expense in Shop ERP first, then copies it into its separate GST software or portal |
+| Financial impact | The total, including GST, leaves the account. Total and GST are both stored, so a later profit report can use either |
 | Security impact | None. The details need `expenses:view`, like the rest of the expense |
 | Database impact | Nullable columns on `expenses`, and checks |
 | Status | Storing GST details: **APPROVED** (confirmed business requirement, 2026-12-26). Validation rules: OPEN – BUSINESS DECISION REQUIRED. Tax treatment: OPEN – ACCOUNTANT REVIEW REQUIRED |
@@ -460,7 +429,7 @@ For each expense that has GST, Shop ERP stores what the bill shows. An expense w
 | GSTIN of the supplier or payee | `payee_gstin` |
 | Taxable amount | `taxable_amount` |
 | CGST, SGST and IGST amounts | `cgst_amount`, `sgst_amount`, `igst_amount` |
-| Total expense amount | `bill_total` |
+| Total expense amount | `amount` |
 | Bill or invoice number | `bill_number` |
 | Bill date | `bill_date` ([CB-09](#cb-09-expenses-without-immediate-payment)) |
 
@@ -469,7 +438,7 @@ CGST, SGST and IGST must not be combined incorrectly, and the amounts must add u
 #### Explicitly excluded from Task 10
 
 - GST filing, and any connection to the GST portal or the external software.
-- Calculating TDS, determining its rate or filing it. Only an amount entered by the user is stored ([CB-30](#cb-30-tds-on-expenses)).
+- TDS in any form ([CB-30](#cb-30-tds-on-expenses)).
 - Tracking or claiming input tax credit. No field says whether tax is recoverable.
 
 #### Validation of GST details
@@ -478,7 +447,7 @@ RECOMMENDED. Both the service and database checks enforce these rules.
 
 1. **Complete or absent.** `taxable_amount`, `cgst_amount`, `sgst_amount` and `igst_amount` are all given or all empty. If given, the taxable amount and the sum of the taxes are above zero, and a tax that does not apply is `0`. The database counts the filled columns, because a check that meets an empty value passes.
 2. **One kind of GST.** Either IGST is above zero and CGST and SGST are zero, or CGST and SGST are both above zero and equal, and IGST is zero. Anything else is refused.
-3. **Exact total.** `bill_total` = `taxable_amount` + `cgst_amount` + `sgst_amount` + `igst_amount` + `round_off`. The user enters the total and the system compares it. It never corrects an amount. TDS is not part of this sum: it lowers the amount paid, not the bill.
+3. **Exact total.** `amount` = `taxable_amount` + `cgst_amount` + `sgst_amount` + `igst_amount` + `round_off`. The user enters the total and the system compares it. It never corrects an amount.
 4. **Round-off.** `round_off` is an addition to the confirmed fields, because bills are often rounded to the rupee. It is from -1.00 to 1.00, as on [purchases](architecture/purchase-management.md#calculation), `0` if left out, and allowed only with GST details.
 5. **Exact decimals.** Amounts arrive as decimal strings with at most 2 decimals, are added as decimals and stored as `NUMERIC(18,2)`. There is no tolerance beyond the visible round-off.
 6. **GSTIN, bill number and bill date** are required with GST details, because the external software needs them and a posted expense cannot be edited (CB-16). Without GST details, the [fields of an expense](#fields-of-an-expense) say when they are required.
@@ -513,7 +482,7 @@ OPEN – ACCOUNTANT REVIEW REQUIRED. Nothing is assumed:
 | --- | --- |
 | Do the confirmed fields suffice for the external software, or are others needed, such as GST rate, HSN/SAC code, place of supply, cess or a separate UTGST amount? | Only the confirmed fields are planned. A bill with cess does not add up, and is refused with GST details |
 | How are expenses under reverse charge recorded, where the bill does not charge the tax? | GST details hold only tax that the bill charges |
-| How are the GST and TDS of a bill paid in parts recorded? Under CB-10 A, each payment is an expense of its own | Not covered. GST details and TDS describe a bill that is settled at once: the vendor gets the bill total less TDS |
+| How is the GST of a bill paid in parts recorded? Under CB-10 A, each payment is an expense of its own | Not covered. GST details describe a bill that is paid in full |
 | Does the GST count as a cost in the profit? | Not decided. Task 10 has no profit report |
 
 ### CB-12 Expense categories
@@ -665,7 +634,7 @@ OPEN – ACCOUNTANT REVIEW REQUIRED. Nothing is assumed:
 | --- | --- |
 | Question | How is money recorded that is neither a payment nor an expense? |
 | Options | A: not at all. B: a document with a type: owner contribution, owner withdrawal, count difference, other (needs notes) |
-| Recommended | B, and the business confirms the list of types. `TDS_DEPOSIT` is already confirmed by [CB-30](#cb-30-tds-on-expenses), which decides none of the other types |
+| Recommended | B, and the business confirms the list of types. |
 | Reason | The balance of a drawer is wrong as soon as the owner takes cash from it. Entered as expenses, withdrawals would lower the profit |
 | Financial impact | Keeps private money out of profit. Its treatment in the books is for the accountant |
 | Security impact | Owner and admin only |
@@ -754,72 +723,13 @@ OPEN – ACCOUNTANT REVIEW REQUIRED. Nothing is assumed:
 
 | | |
 | --- | --- |
-| Question | How is an expense recorded when TDS is deducted from the payment to the vendor? |
-| Options | A: store the TDS amount only. B: A, and the later deposit with the government is an account adjustment `TDS_DEPOSIT`. C: B with a TDS payable ledger |
-| Confirmed | **B, as the interim approach of the first release** |
-| Reason | Under A, the deposit has no correct place: as an expense it counts twice, and left out it makes the bank balance wrong. C is left to a future task |
-| Financial impact | Account balances and expenses are right if deposits are entered. **What is owed to the government is not shown** |
-| Security impact | None. A deposit needs `account-transactions:create`, like every adjustment |
-| Database impact | `tds_amount` and `amount_paid` on `expenses`; adjustment type `TDS_DEPOSIT`. C can be added later, because the TDS of each expense is stored |
-| Status | **APPROVED** as the interim approach (confirmed business requirement, 2026-12-26). The accountant's [questions](#questions-for-a-later-review) stay open and do not block it |
-
-#### Confirmed interim approach
-
-1. The full bill total is recorded as the expense.
-2. The user enters the TDS deducted by hand.
-3. The net amount actually paid to the supplier is recorded.
-4. The system checks that amount paid = bill total - TDS deducted.
-5. When the TDS is deposited with the government, it is recorded as a separate account adjustment, `TDS_DEPOSIT`, which is not an expense.
-6. The deposit never increases expenses and never counts the bill twice.
-
-For a bill of 10,000.00 with 1,000.00 TDS, the supplier gets 9,000.00 and the government later 1,000.00. The expense stays 10,000.00. [Section 7](#7-business-workflows) shows the entries.
-
-#### Excluded from the first release
-
-Confirmed. Detailed TDS management and its accounting treatment can be reviewed in a future task:
-
-- Calculating TDS or determining its rate
-- A TDS payable ledger
-- Tracking due dates, and reminders
-- TDS returns or filing
-- A connection to a government portal
-- Automatic matching of deposits with expenses
-
-#### Relationship of the amounts
-
-`amount_paid` = `bill_total` - `tds_amount`
-
-| Example | Bill total | TDS | Amount paid | Result |
-| --- | --- | --- | --- | --- |
-| TDS deducted | 10000.00 | 1000.00 | 9000.00 | Accepted. The account falls by 9000.00 |
-| No TDS | 10000.00 | 0 | 10000.00 | Accepted. The account falls by 10000.00 |
-| With GST (10000.00 + 900.00 + 900.00) | 11800.00 | 1000.00 | 10800.00 | Accepted. The TDS amount is an example, not a rule |
-| TDS forgotten | 10000.00 | 0 | 9000.00 | Refused: the amounts do not add up |
-| Whole bill as TDS | 10000.00 | 10000.00 | 0 | Refused: nothing was paid |
-
-The user enters the amounts and the system compares them. It cannot tell whether the TDS amount itself is right.
-
-#### Known limitations
-
-The approach is safe for cash and bank balances. It is **not** a record of the TDS liability:
-
-- Shop ERP does not show how much TDS is owed or when. The business follows this outside Shop ERP.
-- A deposit is not linked to expenses. The system does not notice a missing, wrong or repeated deposit.
-- TDS entered less deposits is not a reliable liability, for example if TDS from before the opening balance is deposited.
-- If an expense with TDS is reversed after the deposit, the deposit stays.
-- TDS on purchase bills, and TDS that customers deduct from their payments, are not covered. Task 9 stays as it is.
-
-#### Questions for a later review
-
-OPEN – ACCOUNTANT REVIEW REQUIRED. None blocks the interim approach, and nothing is assumed:
-
-| Question | Until it is answered |
-| --- | --- |
-| Is a TDS payable needed in Shop ERP, and how is TDS treated in the books? | The interim approach applies. It records money and bills, and claims no accounting treatment |
-| Is TDS due by the bill date or by the payment date, and what if they are in different periods? | Both dates are stored. The system draws no conclusion |
-| Which other details does the TDS software need, such as PAN, section or challan number? | Not planned. A challan number fits in the notes of the deposit |
-| How are interest and late fees on a deposit recorded? | Not decided. `TDS_DEPOSIT` is for the TDS withheld only |
-| What happens to a deposit whose expense is reversed? | The deposit stays until a user reverses it |
+| Question | Does Task 10 support tax deducted at source (TDS) on expenses? |
+| Decision | **No.** TDS is not applicable to the current business workflow, and is excluded from Task 10 |
+| Reason | The business does not deduct or track TDS today. Confirmed by the business owner |
+| Effect | An expense has one amount, which is paid in full from the selected cash or bank account. There is no field, calculation, account adjustment, report or filing for TDS |
+| Superseded | An interim approach to TDS was recorded here earlier on 2026-12-26. It is withdrawn, and is no longer part of the proposed first release |
+| Later | If the business needs TDS, it gets a scope of its own |
+| Status | **DEFERRED** (excluded by the business owner, 2026-12-26) |
 
 ### For the accountant
 
@@ -831,7 +741,6 @@ All **OPEN – ACCOUNTANT REVIEW REQUIRED**. The first three were recorded in [T
 | GST on advances | No. Task 10 only says where the money is |
 | Mandatory fields of receipts and refund vouchers | Only if they include the account, or if expense vouchers have such fields. Nothing is printed yet |
 | GST on expenses: further details (GST rate, HSN/SAC, place of supply, cess, UTGST), reverse charge, bills paid in parts, GST in the profit | Yes, [CB-11](#tax-treatment-that-depends-on-the-accountant). Storing the confirmed details does not depend on it |
-| Tax to be deducted from some expenses (TDS) | Does not block the confirmed interim approach. For a [later review](#questions-for-a-later-review) |
 | Whether expenses may count on the day of payment, not on the bill date | Yes, CB-09. Both dates are stored |
 | Owner contributions and withdrawals, and equipment bought for long use | Yes, CB-12 and CB-23: whether such purchases may be entered as expenses |
 
@@ -845,10 +754,8 @@ Targeted tests during each stage, and the full suite once before the pull reques
 | Database | Every check, unique rule, guard and commit trigger refuses bad rows; the application role cannot change or delete entries; Row-Level Security and foreign keys on all seven tables |
 | API, accounts | Balance = sum of counted entries after every workflow, for each account; the total of all accounts is unchanged by a transfer |
 | API, payments | All four types with and without a named account; reversal; a bounced cheque with and without a refund (AD-67); allocation changes no account. **The existing tests of Task 9 pass without weaker expectations** |
-| API, expenses | With and without GST details; each [validation rule](#validation-of-gst-details) refused by the API and by the database |
-| API, bill date | Required with a bill number, GST details or TDS, and otherwise empty in the response; before and after the expense date; refused in the future; only the expense date sets the entry date, financial year and number, also for a March bill paid in April; both filters, alone and together |
-| API, TDS | Every example of [CB-30](#relationship-of-the-amounts), through the API and directly in the database; the account changes by the amount paid; totals in `meta` stay apart; reversal returns the amount paid; amounts such as 0.10 and 0.20 stay exact |
-| API, TDS deposit | The whole example: the account falls by 9000.00 and later by 1000.00, and expenses stay 10000.00; money in and zero refused; the same key twice records one deposit; reversing the deposit changes no expense, and reversing the expense leaves the deposit; staff and other businesses refused |
+| API, expenses | With and without GST details; each [validation rule](#validation-of-gst-details) refused by the API and by the database; the account changes by the full amount; reversal returns it; amounts such as 0.10 and 0.20 stay exact |
+| API, bill date | Required with a bill number or GST details, and otherwise empty in the response; before and after the expense date; refused in the future; only the expense date sets the entry date, financial year and number, also for a March bill paid in April; both filters, alone and together |
 | API, opening balance | Old receipts do not count; both answers of CB-24; reversing and entering it again with another date |
 | At the same moment | Two payouts of the last cash; opposite transfers between two accounts; a payment while its account is deactivated; the same key twice; two reversals |
 | Access | Staff: names only. Without `inventory:view-cost`: no balances. Another business: answered as if nothing existed |
@@ -878,7 +785,7 @@ The brief suggested a separate stage for permissions, audit and integrity. They 
 | **1. Accounts** | New `cash-bank`; `settings` (numbers), `access` (catalogue), `prisma/seed.ts` | `financial_accounts`, `payment_method_accounts`, `account_entries`, `account_adjustments` | Accounts, options, defaults, adjustments, statement | Balance, opening balance, access, isolation | CB-01 to 05, 17, 18, 21, 23, 25, 27 | An account can be opened, adjusted and read, and its balance equals its entries |
 | **2. Payments** | `payments` (service, DTO, controller), `cash-bank`; test helpers | `payments.financial_account_id`, commit trigger | `financialAccountId` on four endpoints; filter | All payment types, reversal, AD-67, old receipts | Stage 1; CB-03, 22, 24, 26 | Every payment changes one account once, and all tests of Task 9 pass |
 | **3. Transfers** | `cash-bank` | `account_transfers` | Transfers | Both sides, reversal, simultaneous transfers | Stage 1; CB-06 to 08 | A transfer never changes the total |
-| **4. Expenses** | New `expenses`; `cash-bank` (TDS deposit); `payments` (reference check) | `expense_categories`, `expenses`; adjustment type `TDS_DEPOSIT` | Categories, expenses with both dates and TDS | Exactly one deduction, GST details, bill date, TDS, duplicates, reversal | Stages 1 and 2; CB-09 to 16, 20, 28, 29, with the open questions of CB-11. CB-30 is decided | An expense changes its account once, by the amount paid, and no party ledger. A TDS deposit changes no expense |
+| **4. Expenses** | New `expenses`; `payments` (reference check) | `expense_categories`, `expenses` | Categories, expenses with both dates | Exactly one deduction, GST details, bill date, duplicates, reversal | Stages 1 and 2; CB-09 to 16, 20, 28, 29, with the open questions of CB-11 | An expense changes its account once, by its full amount, and no party ledger |
 | **5. Final review and PR** | Documentation: module guide, decisions, requirements, status, lock order, module map | Drift check | None | Full suite once; security review | Stages 1 to 4 | All checks pass, and the pull request awaits approval |
 
 Stage 3 can come before or after stage 2. All stages go into one branch, `feature/task-10-cash-bank-expense-management`, and one pull request, so that `main` never has accounts that miss the payments.
