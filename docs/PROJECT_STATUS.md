@@ -10,7 +10,7 @@
 | 3 | Purchase and Inventory | IN PROGRESS |
 | 4 | Sales and Dispatch | IN PROGRESS |
 | 5 | Accounting and Finance | IN PROGRESS |
-| 6 | Reports and Dashboard | NOT STARTED |
+| 6 | Reports and Dashboard | IN PROGRESS |
 | 7 | Testing and Production Deployment | NOT STARTED |
 
 ## Task tracking
@@ -34,6 +34,7 @@ Task IDs use `<phase>.<sequence>`. Task statuses are `NOT STARTED`, `IN PROGRESS
 | 8 | Sales and dispatch management | `feature/task-8-sales-dispatch-management` | DONE | 7 | [Sales invoices, dispatches, sales returns and credit notes](modules/sales-dispatch-management.md), with two [migrations](modules/sales-dispatch-management.md#migration) and three new permissions. Backend only. Its decisions, AD-39 to AD-54, are approved. Merged (PR #14). Open: [known limitations](modules/sales-dispatch-management.md#known-limitations) and [what an accountant must confirm](modules/sales-dispatch-management.md#to-confirm). |
 | 9 | Accounting and financial management | `feature/task-9-accounting-financial-management` | DONE | 6, 7, 8 | [Receipts, supplier payments, refunds, allocation, reversal, opening balances, ledgers and outstanding amounts](accounting-financial-management.md), with two [migrations](accounting-financial-management.md#migration) and no new permissions. Backend only. Its decisions, AD-55 to AD-67, are approved. Merged (PR #15, `00f1b5b`). **Not deployed.** See [Task 9](#task-9-accounting-and-financial-management). Open: [invoices from before the deployment](accounting-financial-management.md#invoices-and-bills-from-before-the-deployment), [what is not included](accounting-financial-management.md#not-included) and [what an accountant must confirm](accounting-financial-management.md#to-confirm-with-an-accountant). |
 | 10 | Cash, bank and expense management | `feature/task-10-cash-bank-expense-management` | DONE | 9 | [Cash and bank accounts, opening balances, transfers, adjustments and expenses](modules/cash-bank-expense-management.md), with one [migration](modules/cash-bank-expense-management.md#migration) and eight new permissions. Backend only. Its decisions, AD-68 to AD-78, are approved. **Merged** (PR #21, `5e2d294`). Implementation complete, but **not deployed**: it must be deployed together with Task 9. See [Task 10](#task-10-cash-bank-and-expense-management). |
+| F1 | Frontend foundation, dashboard and master data | `feature/frontend-foundation` | IN REVIEW | 3, 5, 6, 7, 8, 9, 10 | [React application](../frontend/README.md): sign-in, business selection, permission-based navigation, dashboard, products, categories, brands, units, suppliers and customers, on the existing API. No backend change and no demo data. Other modules are marked as coming soon. Open: [missing endpoints](../frontend/README.md#what-the-api-does-not-offer) and [tooling to confirm](architecture/frontend-architecture.md#tooling-to-confirm). |
 
 ## Task 9: accounting and financial management
 

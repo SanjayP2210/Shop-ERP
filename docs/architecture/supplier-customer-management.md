@@ -127,4 +127,4 @@ Creation records all values. Later records hold only what changed, and the whole
 - The first two digits of the GSTIN are not compared with `stateCode`, [as for the business](business-management.md#not-implemented). Its check digit is not verified either.
 - `9876543210` and `+919876543210` are found by the same search, but the warning about duplicates treats them as different.
 - Credit limits and terms ([OQ-19](../requirements/open-questions.md#oq-19-credit-terms-and-limits)), walk-in customers ([OQ-22](../requirements/open-questions.md#oq-22-walk-in-customers)), licence numbers ([OQ-27](../requirements/open-questions.md#oq-27-regulatory-requirements)) and importing existing parties ([OQ-26](../requirements/open-questions.md#oq-26-existing-data-and-opening-balances)) are open questions.
-- There are no screens yet.
+- The [frontend](../../frontend/README.md) has the screens for both.

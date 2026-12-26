@@ -7,7 +7,7 @@ What Tasks 3 and 3.1 implemented. The threat model and the parts not built yet a
 | Who is it? | `auth` | Passwords, sessions, tokens, `JwtAuthGuard` |
 | What may they do? | `access` | Memberships, roles, permissions, `RolesGuard`, `PermissionsGuard` |
 
-The profile and members of a business are in [Business management](business-management.md). There is no way to create users or businesses through the API yet, and no user interface. The [backend README](../../backend/README.md#first-user) shows how to create a user for local development.
+The profile and members of a business are in [Business management](business-management.md). There is no way to create users or businesses through the API yet. The [frontend](../../frontend/README.md#sign-in-and-permissions) has the screens for sign-in and for choosing a business. The [backend README](../../backend/README.md#first-user) shows how to create a user for local development.
 
 ## Tokens and sessions
 

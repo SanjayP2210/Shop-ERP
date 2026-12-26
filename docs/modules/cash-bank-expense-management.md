@@ -224,7 +224,7 @@ Then, **before anyone records a payment or expense**:
 | IFSC of a bank account | Was in the proposal, but nothing uses it and nobody approved it |
 | Profit and loss, reports by category, balances of a past date for all accounts | Phase 6 |
 | Payment gateways and every automatic connection | Excluded by the business owner |
-| Frontend | No frontend exists yet |
+| Frontend | No screens yet |
 
 ## To confirm with an accountant
 

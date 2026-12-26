@@ -42,6 +42,9 @@ NestJS application (modules)
 │   ├── prisma/          # Database schema, migrations and seed
 │   ├── src/             # NestJS application
 │   └── test/            # Database and end-to-end tests
+├── frontend/
+│   ├── src/             # React application
+│   └── test/            # Tests
 └── docs/
     ├── architecture/
     ├── decisions/
@@ -54,7 +57,7 @@ NestJS application (modules)
 ## Development prerequisites
 
 - Git
-- Node.js 22.12 or later, with npm
+- Node.js 22.13 or later, with npm
 - PostgreSQL 15 or later (Docker is convenient locally)
 
 Redis is not used yet.
@@ -65,7 +68,7 @@ Redis is not used yet.
 git clone https://github.com/SanjayP2210/Shop-ERP.git
 ```
 
-Then follow the [backend README](backend/README.md), which covers the database, configuration, commands and tests. There is no frontend yet.
+Then follow the [backend README](backend/README.md), which covers the database, configuration, commands and tests, and then the [frontend README](frontend/README.md).
 
 ## Documentation
 
@@ -81,6 +84,7 @@ Then follow the [backend README](backend/README.md), which covers the database, 
 - [Supplier and customer management](docs/architecture/supplier-customer-management.md)
 - [Purchase management](docs/architecture/purchase-management.md)
 - [Inventory management](docs/architecture/inventory-management.md)
+- [Frontend architecture](docs/architecture/frontend-architecture.md)
 - [Backend environment](docs/architecture/backend-environment.md)
 - [Database design](docs/architecture/database-design.md)
 - [Accounting and financial management](docs/accounting-financial-management.md), with the steps for its deployment
@@ -88,4 +92,4 @@ Then follow the [backend README](backend/README.md), which covers the database, 
 
 ## Development status
 
-The database schema, the backend foundation, authentication and authorization are in place. The API offers sign-in, health checks, business and member management, product management, supplier and customer management, purchases and purchase returns, inventory, sales, dispatches, sales returns, receipts, supplier payments, refunds, opening balances, ledgers and outstanding amounts. Reports and the user interface do not exist yet. See [project status](docs/PROJECT_STATUS.md).
+The database schema, the backend foundation, authentication and authorization are in place. The API offers sign-in, health checks, business and member management, product management, supplier and customer management, purchases and purchase returns, inventory, sales, dispatches, sales returns, receipts, supplier payments, refunds, opening balances, ledgers and outstanding amounts. The [frontend](frontend/README.md) has the dashboard, products and their categories, brands and units, suppliers and customers. Reports and the other screens do not exist yet. See [project status](docs/PROJECT_STATUS.md).

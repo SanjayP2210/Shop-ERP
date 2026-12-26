@@ -1,0 +1,91 @@
+import { Decimal } from "decimal.js";
+import * as z from "zod";
+
+// The rules of the API (backend/src/common/decorators/validation.decorators.ts), to help while typing.
+// The API checks everything again. Fields are text, and an empty optional one becomes null.
+
+const pattern = (regex: RegExp, message: string) => z.string().trim().regex(regex, message);
+const required = (schema: z.ZodType<string, string>) => z.string().trim().min(1, "This field is required").pipe(schema);
+const optional = (schema: z.ZodType<string, string>) =>
+  z
+    .string()
+    .trim()
+    .transform((value) => value || null)
+    .pipe(schema.nullable());
+
+const line = (max: number) =>
+  pattern(new RegExp(`^[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}]{1,${max}}$`, "u"), `Use one line of at most ${max} characters`);
+const text = (max: number) =>
+  pattern(new RegExp(`^(?:[^\\p{Cc}\\p{Cs}]|[\\t\\r\\n]){1,${max}}$`, "u"), `Use at most ${max} characters`);
+const decimal = (precision: number, scale: number) =>
+  pattern(
+    new RegExp(`^\\d{1,${precision - scale}}(?:\\.\\d{1,${scale}})?$`),
+    `Enter a number of 0 or more, with at most ${scale} decimals and without commas`,
+  );
+
+export const requiredLine = (max: number) => required(line(max));
+export const optionalLine = (max: number) => optional(line(max));
+export const requiredText = (max: number) => required(text(max));
+export const optionalText = (max: number) => optional(text(max));
+export const requiredDecimal = (precision: number, scale: number) => required(decimal(precision, scale));
+export const optionalDecimal = (precision: number, scale: number) => optional(decimal(precision, scale));
+
+export const percentage = required(
+  pattern(/^(?:\d{1,2}(?:\.\d{1,4})?|100(?:\.0{1,4})?)$/, "Enter a rate from 0 to 100, with at most 4 decimals"),
+);
+export const hsnCode = optional(pattern(/^(?:\d{2}|\d{4}|\d{6}|\d{8})$/, "Enter 2, 4, 6 or 8 digits"));
+
+/** Codes are saved in capitals, so the user may type either. */
+const capitals = (schema: z.ZodType<string, string>) =>
+  z
+    .string()
+    .transform((value) => value.toUpperCase())
+    .pipe(schema);
+
+export const gstin = capitalsOptional(
+  pattern(/^[0-9]{2}[0-9A-Z]{13}$/, "Enter 15 characters: 2 digits, then 13 digits or letters"),
+);
+export const postalCode = capitalsOptional(
+  pattern(/^[0-9A-Z][0-9A-Z -]{1,8}[0-9A-Z]$/, "Enter 3 to 10 digits, letters, spaces or hyphens"),
+);
+export const country = capitalsOptional(pattern(/^[A-Z]{2}$/, "Enter a two-letter code, for example IN"));
+
+const code = pattern(
+  /^[0-9A-Z][0-9A-Z./_-]{0,49}$/,
+  "Use at most 50 letters, digits or . / _ -, starting with a letter or digit",
+);
+export const requiredCode = capitals(required(code));
+export const optionalCode = capitalsOptional(code);
+
+export const stateCode = required(pattern(/^[0-9]{2}$/, "Choose a state"));
+export const email = optional(z.email("Enter a valid email address").max(254));
+
+/** The API stores phone numbers without separators. */
+export const phone = z
+  .string()
+  .transform((value) => value.replace(/[\s()-]/g, "") || null)
+  .pipe(pattern(/^\+?[0-9]{6,15}$/, "Enter a phone number of 6 to 15 digits").nullable());
+
+function capitalsOptional(schema: z.ZodType<string, string>) {
+  return z
+    .string()
+    .transform((value) => value.toUpperCase())
+    .pipe(optional(schema));
+}
+
+export const isLess = (left: string, right: string) => new Decimal(left).lessThan(right);
+
+/**
+ * The fields that a user changed, as they are saved. Only these are sent, so that a form does not overwrite what
+ * somebody else saved meanwhile, and does not send fields that the user may not change.
+ */
+export function changedFields<Output extends object>(
+  initial: object,
+  current: object,
+  output: Output,
+): Partial<Output> {
+  const before = initial as Record<string, unknown>;
+  const now = current as Record<string, unknown>;
+  const isChanged = (key: string) => JSON.stringify(before[key]) !== JSON.stringify(now[key]);
+  return Object.fromEntries(Object.entries(output).filter(([key]) => isChanged(key))) as Partial<Output>;
+}
