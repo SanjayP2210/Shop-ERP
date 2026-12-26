@@ -690,6 +690,7 @@ describe("sales, dispatches and sales returns", () => {
       const invoice = await confirmed([{ productId, quantity: "2" }]);
       const receipt = {
         ...{ customerId: p.shop.customerId, paymentDate: TODAY, amount: "200", paymentMethodId: p.shop.cashId },
+        financialAccountId: p.shop.cashAccountId,
         allocations: [{ type: "SALE", id: invoice.id, amount: "200" }],
       };
       data(await p.admin.post("/api/v1/customer-receipts", receipt).set("Idempotency-Key", randomUUID()), 201);
