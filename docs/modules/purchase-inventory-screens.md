@@ -57,9 +57,15 @@ What the API refuses stays on the page, with the line that it is about. If the t
 
 - **Available** is what can be sold: the stock without expired batches.
 - The figures of the overview are the lengths of lists, which the API counts. No products are loaded for them. There is no total quantity, because the units differ.
-- The API knows no period for near expiry. The screens ask for 90 days, and the batch list offers others.
 - Low stock shows what is missing to the minimum stock level. It is not a suggestion of how much to order.
 - Stock movements are read-only and link to the document that caused them, if the user may open it.
+
+### Near expiry
+
+A batch is near expiry from **90 days** before its expiry date up to that date. After it, the batch has expired. This fixed period is the approved first rule ([AD-80](../ARCHITECTURE_DECISIONS.md#confirmed-technical-decisions)). The dashboard, the stock overview, the stock list, the batches of a product and the batch list use it.
+
+- The API has no setting for the period, so every request sends it. It is `EXPIRY_DAYS` in `features/inventory/api.ts` and in `features/dashboard/api.ts`: change both together.
+- The batch list can also look 30, 60, 180 or 365 days ahead. That changes only this view, not the rule.
 
 ## Stock adjustments
 
