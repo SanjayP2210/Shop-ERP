@@ -116,9 +116,17 @@ export function FormError({ message }: { message?: string }) {
   );
 }
 
-export function SubmitButton({ isPending, children }: { isPending: boolean; children: ReactNode }) {
+export function SubmitButton({
+  isPending,
+  disabled = false,
+  children,
+}: {
+  isPending: boolean;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <Button type="submit" disabled={isPending}>
+    <Button type="submit" disabled={isPending || disabled}>
       {isPending && <Loader2 className="animate-spin" aria-hidden />}
       {children}
     </Button>

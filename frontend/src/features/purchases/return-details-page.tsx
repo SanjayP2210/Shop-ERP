@@ -8,6 +8,7 @@ import { PermissionGuard } from "@/components/shared/permission-guard";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { useDraftActions } from "@/components/shared/use-draft-actions";
+import { AllocationsCard } from "@/features/accounting";
 import { NO_VALUE, formatAmount, formatDate, formatQuantity } from "@/lib/format";
 import { useCan } from "@/lib/permissions";
 import { type ReturnItem, returns } from "./api";
@@ -128,11 +129,26 @@ export function PurchaseReturnDetailsPage() {
                 <Row label="Set off against this bill" value={formatAmount(data.appliedAmount)} />
               </dl>
             )}
+            {data.status === "CONFIRMED" && (
+              <PermissionGuard require={["supplier-ledgers:view"]}>
+                <Link
+                  to={`/supplier-advances?supplierId=${data.supplierId}`}
+                  className="mt-3 block text-sm hover:underline"
+                >
+                  Unused credits of this supplier
+                </Link>
+              </PermissionGuard>
+            )}
           </DetailsCard>
         ) : (
           <p className="text-sm text-muted-foreground">Your role does not show purchase prices and amounts.</p>
         )}
       </div>
+      {data.status === "CONFIRMED" && (
+        <div className="mt-4">
+          <AllocationsCard recordType="PURCHASE_RETURN" recordId={data.id} kind="supplier" />
+        </div>
+      )}
       {dialogs}
     </>
   );

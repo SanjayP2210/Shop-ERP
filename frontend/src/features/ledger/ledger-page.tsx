@@ -1,43 +1,49 @@
-import { HandCoins, IndianRupee, PiggyBank } from "lucide-react";
 import { Link } from "react-router";
 import { type Column, DataTable } from "@/components/shared/data-table";
 import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { PermissionGuard } from "@/components/shared/permission-guard";
-import { RecordSelect } from "@/components/shared/record-select";
-import { StatCard } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/states";
-import { customers } from "@/features/customers";
-import { NO_VALUE, formatDate, formatMoney } from "@/lib/format";
-import { useCan } from "@/lib/permissions";
+import { PARTIES, PartyBalances, type PartyKind, PartySelect } from "@/features/accounting";
+import { NO_VALUE, formatAmount, formatDate, formatMoney } from "@/lib/format";
+import { type Requirement, useAllowed, useCan } from "@/lib/permissions";
 import { useListParams } from "@/lib/use-list-params";
 import { isBusinessDate } from "@/lib/validation";
-import { type LedgerEntry, useCustomerOutstanding, useStatement } from "./api";
+import { type LedgerEntry, useStatement } from "./api";
 
-const FILTERS = { customerId: null, dateFrom: isBusinessDate, dateTo: isBusinessDate };
+const FILTERS = { customerId: null, supplierId: null, dateFrom: isBusinessDate, dateTo: isBusinessDate };
 
 const TYPES: Record<string, string> = {
   SALE: "Sales invoice",
   SALES_RETURN: "Credit note",
+  PURCHASE: "Purchase bill",
+  PURCHASE_RETURN: "Purchase return",
   RECEIPT: "Receipt",
+  PAYMENT: "Payment",
   REFUND: "Refund",
   REVERSAL: "Reversal",
   OPENING_BALANCE: "Opening balance",
 };
 
-/** Receipts and opening balances have no screen yet, so their entries have no link. */
+const DOCUMENTS: Record<string, { path: string; view: Requirement }> = {
+  SALE: { path: "/sales-bills", view: ["sales:view"] },
+  SALES_RETURN: { path: "/sales-returns", view: ["sales-returns:view"] },
+  PURCHASE: { path: "/purchase-bills", view: ["purchases:view"] },
+  PURCHASE_RETURN: { path: "/purchase-returns", view: ["purchase-returns:view"] },
+  PAYMENT: { path: "/payments", view: ["payments:view"] },
+  OPENING_BALANCE: {
+    path: "/opening-balances",
+    view: { any: ["opening-balances:create", "opening-balances:reverse"] },
+  },
+};
+
 function EntryName({ entry: { type, description, document } }: { entry: LedgerEntry }) {
-  const can = useCan();
+  const target = DOCUMENTS[document.type];
+  const mayOpen = useAllowed(target?.view ?? []);
   const name = description ?? TYPES[type] ?? type;
-  const to =
-    document.type === "SALE" && can("sales:view")
-      ? `/sales-bills/${document.id}`
-      : document.type === "SALES_RETURN" && can("sales-returns:view")
-        ? `/sales-returns/${document.id}`
-        : undefined;
-  return to ? (
-    <Link to={to} className="block truncate font-medium hover:underline">
+  return target && mayOpen ? (
+    <Link to={`${target.path}/${document.id}`} className="block truncate font-medium hover:underline">
       {name}
     </Link>
   ) : (
@@ -45,7 +51,8 @@ function EntryName({ entry: { type, description, document } }: { entry: LedgerEn
   );
 }
 
-const amount = (value: string) => (/[1-9]/.test(value) ? formatMoney(value) : NO_VALUE);
+const isAmount = (value: string | undefined): value is string => value !== undefined && /[1-9]/.test(value);
+const amount = (value: string | undefined) => (isAmount(value) ? formatMoney(value) : NO_VALUE);
 
 const COLUMNS: Column<LedgerEntry>[] = [
   { id: "date", header: "Date", hideBelow: "2xl", cell: ({ date }) => formatDate(date) },
@@ -71,61 +78,40 @@ const COLUMNS: Column<LedgerEntry>[] = [
     align: "right",
     cell: ({ balance, debit, credit }) => (
       <>
-        {formatMoney(balance)}
+        {formatAmount(balance)}
         <span className="block text-xs text-muted-foreground @md:hidden">
-          {/[1-9]/.test(debit) ? `+ ${formatMoney(debit)}` : `− ${formatMoney(credit)}`}
+          {isAmount(debit) ? `Debit ${formatMoney(debit)}` : isAmount(credit) && `Credit ${formatMoney(credit)}`}
         </span>
       </>
     ),
   },
 ];
 
-function Balances({ customerId }: { customerId: string }) {
-  const outstanding = useCustomerOutstanding(customerId);
-  return (
-    <div className="mb-4 grid gap-3 sm:grid-cols-3">
-      <StatCard
-        label="Balance"
-        icon={IndianRupee}
-        query={outstanding}
-        show={({ balance }) => ({
-          value: formatMoney(balance),
-          note: balance.startsWith("-") ? "The business holds an advance" : "What the customer owes now",
-        })}
-      />
-      <StatCard
-        label="Unpaid documents"
-        icon={HandCoins}
-        query={outstanding}
-        show={({ dueAmount }) => ({ value: formatMoney(dueAmount) })}
-      />
-      <StatCard
-        label="Unused advances and credits"
-        icon={PiggyBank}
-        query={outstanding}
-        show={({ creditAmount }) => ({ value: formatMoney(creditAmount) })}
-      />
-    </div>
-  );
-}
-
-function Statement({ customerId, params }: { customerId: string; params: ReturnType<typeof useLedgerParams> }) {
+function Statement({
+  kind,
+  partyId,
+  params,
+}: {
+  kind: PartyKind;
+  partyId: string;
+  params: ReturnType<typeof useLedgerParams>;
+}) {
   const { page, pageSize, filters } = params;
   const { dateFrom, dateTo } = filters;
-  const { data, error, refetch, isPlaceholderData } = useStatement(customerId, { page, pageSize, dateFrom, dateTo });
+  const { data, error, refetch, isPlaceholderData } = useStatement(kind, partyId, { page, pageSize, dateFrom, dateTo });
   return (
     <>
-      {data && !error && (
+      {data && !error && data.closingBalance !== undefined && (
         <dl className="mb-4 flex flex-wrap gap-x-8 gap-y-2 rounded-lg border bg-card px-4 py-3 text-sm shadow-xs">
           {[
             ["Opening balance", data.openingBalance],
             ["Debit", data.totalDebit],
             ["Credit", data.totalCredit],
             ["Closing balance", data.closingBalance],
-          ].map(([label = "", value = "0"]) => (
+          ].map(([label = "", value]) => (
             <div key={label}>
               <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="font-medium tabular-nums">{formatMoney(value)}</dd>
+              <dd className="font-medium tabular-nums">{formatAmount(value)}</dd>
             </div>
           ))}
         </dl>
@@ -141,7 +127,7 @@ function Statement({ customerId, params }: { customerId: string; params: ReturnT
           isRefreshing={isPlaceholderData}
           empty={
             <EmptyState title="No entries">
-              {dateFrom || dateTo ? "Nothing happened between these dates." : "Nothing is recorded for this customer."}
+              {dateFrom || dateTo ? "Nothing happened between these dates." : `Nothing is recorded for this ${kind}.`}
             </EmptyState>
           }
         />
@@ -161,47 +147,52 @@ function Statement({ customerId, params }: { customerId: string; params: ReturnT
 
 const useLedgerParams = () => useListParams({ searchable: false, filters: FILTERS });
 
-export function CustomerLedgerPage() {
+function LedgerPage({ kind }: { kind: PartyKind }) {
   const params = useLedgerParams();
-  const customerId = params.filters.customerId ?? "";
-  // Only for the name in the heading. Users without the permission see it in the entries.
-  const { data: customer } = customers.useDetails(customerId, {
-    enabled: useCan()("customers:view") && customerId !== "",
-  });
+  const can = useCan();
+  const { label, noun, view, ledger } = PARTIES[kind];
+  const filter = `${kind}Id` as const;
+  const partyId = params.filters[filter] ?? "";
+  // Entries of suppliers are shown to more users than their amounts.
+  const mayViewAmounts = can(...ledger);
   return (
     <>
       <PageHeader
-        title="Customer ledger"
+        title={`${label} ledger`}
         description={
-          customer
-            ? `${customer.name} · ${customer.customerCode}`
-            : "What a customer was invoiced, what was credited and what they paid, oldest first."
+          kind === "customer"
+            ? "What a customer was invoiced, what was credited and what they paid, oldest first."
+            : "What a supplier has billed, what was returned and what was paid to them, oldest first."
         }
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <PermissionGuard require={["customers:view"]}>
-          <RecordSelect
-            resource={customers}
-            label="Customer"
-            placeholder="Choose a customer…"
-            describe={({ customerCode, phone }) => [customerCode, phone].filter(Boolean).join(" · ")}
-            value={customerId}
-            onChange={(id) => params.setFilter("customerId", id)}
+        <PermissionGuard require={[view]}>
+          <PartySelect
+            kind={kind}
+            value={partyId}
+            onChange={(id) => params.setFilter(filter, id)}
             className="w-full sm:w-72"
           />
         </PermissionGuard>
         <DateRangeFilter from={params.filters.dateFrom} to={params.filters.dateTo} onChange={params.setFilter} />
       </div>
-      {customerId === "" ? (
+      {partyId === "" ? (
         <div className="rounded-lg border bg-card shadow-xs">
-          <EmptyState title="No customer chosen">Choose a customer to see their ledger.</EmptyState>
+          <EmptyState title={`No ${noun} chosen`}>Choose a {noun} to see their ledger.</EmptyState>
         </div>
       ) : (
         <>
-          <Balances customerId={customerId} />
-          <Statement key={customerId} customerId={customerId} params={params} />
+          {mayViewAmounts ? (
+            <PartyBalances kind={kind} partyId={partyId} />
+          ) : (
+            <p className="mb-4 text-sm text-muted-foreground">Your role does not show amounts of suppliers.</p>
+          )}
+          <Statement key={partyId} kind={kind} partyId={partyId} params={params} />
         </>
       )}
     </>
   );
 }
+
+export const CustomerLedgerPage = () => <LedgerPage key="customer" kind="customer" />;
+export const SupplierLedgerPage = () => <LedgerPage key="supplier" kind="supplier" />;

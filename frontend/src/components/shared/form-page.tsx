@@ -8,6 +8,7 @@ export function FormPage({
   submitLabel,
   error,
   isPending,
+  canSubmit = true,
   onSubmit,
   cancelTo,
   children,
@@ -15,6 +16,7 @@ export function FormPage({
   submitLabel: string;
   error?: string;
   isPending: boolean;
+  canSubmit?: boolean;
   onSubmit: () => void;
   cancelTo: string;
   children: ReactNode;
@@ -36,7 +38,9 @@ export function FormPage({
           <Button type="button" variant="outline" disabled={isPending} onClick={() => void navigate(cancelTo)}>
             Cancel
           </Button>
-          <SubmitButton isPending={isPending}>{submitLabel}</SubmitButton>
+          <SubmitButton isPending={isPending} disabled={!canSubmit}>
+            {submitLabel}
+          </SubmitButton>
         </div>
       </div>
     </form>

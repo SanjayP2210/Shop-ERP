@@ -98,7 +98,7 @@ export type Return = z.infer<typeof returnSchema>;
 export type ReturnItem = z.infer<typeof returnItemSchema>;
 export type ReturnDetails = z.infer<typeof returnDetailsSchema>;
 
-const affected = ["/inventory", "/outstanding/suppliers"];
+const affected = ["/inventory", "/outstanding/suppliers", "/supplier-ledgers"];
 
 export const bills = createDocuments<Bill, BillDetails, BillInput>({
   path: "/purchase-bills",
