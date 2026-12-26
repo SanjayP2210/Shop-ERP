@@ -10,12 +10,14 @@ React 19, Vite, TypeScript (strict), Tailwind CSS, shadcn/ui, React Router, TanS
 
 ## Setup
 
-You need Node.js 22.12 or later, and the [backend](../backend/README.md) running with a [first user](../backend/README.md#first-user). Then, from `frontend/`:
+You need Node.js 22.13 or later, and the [backend](../backend/README.md) running with a [first user](../backend/README.md#first-user). Then, from `frontend/`:
 
 ```bash
 npm install
 npm run dev
 ```
+
+Below Node.js 22.18, npm warns about two development packages, `hashery` and `hookified`. Everything works on 22.17.
 
 Open http://localhost:5173 and sign in.
 
@@ -32,15 +34,15 @@ In production, one web server must serve both `dist/` and `/api`, and answer unk
 
 ## Commands
 
-| Command                                  | Purpose                                      |
-| ---------------------------------------- | -------------------------------------------- |
-| `npm run dev`                            | Development server                           |
-| `npm run build`                          | Type check and production build into `dist/` |
-| `npm run preview`                        | Serve the production build locally           |
-| `npm test`, `npm run test:watch`         | Tests                                        |
-| `npm run typecheck`                      | Type check, including tests                  |
-| `npm run lint`                           | ESLint                                       |
-| `npm run format`, `npm run format:check` | Prettier                                     |
+| Command                                  | Purpose                                                |
+| ---------------------------------------- | ------------------------------------------------------ |
+| `npm run dev`                            | Development server                                     |
+| `npm run build`                          | Type check of `src/` and production build into `dist/` |
+| `npm run preview`                        | Serve the production build locally                     |
+| `npm test`, `npm run test:watch`         | Tests                                                  |
+| `npm run typecheck`                      | Type check, including tests                            |
+| `npm run lint`                           | ESLint                                                 |
+| `npm run format`, `npm run format:check` | Prettier                                               |
 
 Run some of the tests with `npx vitest run test/products.test.tsx`. They need no backend: `test/support/api.ts` replaces `fetch`, and `openAs` opens the whole application on a page for a user with given permissions.
 

@@ -57,7 +57,7 @@ NestJS application (modules)
 ## Development prerequisites
 
 - Git
-- Node.js 22.12 or later, with npm
+- Node.js 22.13 or later, with npm
 - PostgreSQL 15 or later (Docker is convenient locally)
 
 Redis is not used yet.
