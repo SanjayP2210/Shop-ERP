@@ -19,12 +19,12 @@ The **safety rules** are Accepted where they come from [CLAUDE.md](../../CLAUDE.
 - Acquire locks in one fixed order to avoid deadlocks:
   1. Idempotency record
   2. Business (shared), because its state and time zone decide the result
-  3. Documents: a return before the purchase it returns
+  3. Documents, each kind sorted by ID: first what gives credit (payments, returns, opening balances), then what it settles or what is returned (opening balances, sales, purchases)
   4. Financial year (shared, so it cannot close mid-posting)
-  5. Supplier (shared)
+  5. Supplier or customer (shared, but a payment or opening balance excludes others of the same party), then the payment method (shared) and the UPI or bank reference
   6. Products, then their units, each sorted by ID, so that [what a movement relies on](product-management.md#for-the-inventory-module) cannot change. A posting takes `FOR NO KEY UPDATE` on products, so that movements of a product exclude each other without blocking foreign key checks. A draft of a purchase or return takes `FOR SHARE`, and one of a stock adjustment the same lock as a posting
   7. Stock balance rows, sorted by product then batch
-  8. Money rows: invoices being settled, accounts with a stored balance (sorted by ID)
+  8. Accounts with a stored balance, once there are any (sorted by ID)
   9. Document number counter, last, to keep it locked briefly
 - A missing balance row is created with `INSERT ... ON CONFLICT DO NOTHING` before locking.
 - A posting transaction may take 20 seconds and wait 8 seconds for a lock. A deadlock is retried, at most 3 attempts in all. Then, or after a lock timeout, the answer is `409 CONCURRENT_CHANGE`.
@@ -78,7 +78,7 @@ A concurrent duplicate waits on the unique index until the first transaction fin
 | Purchase return | Return document, stock-out movements, ledger debit | Cumulative returned ≤ purchased; stock available |
 | Financial reversal | Reversing records linked to the original, original marked reversed | One reversal per original |
 
-Stock leaves at confirmation, returns reference an invoice, and a return against a paid invoice leaves customer credit ([Sales and dispatch](../modules/sales-dispatch-management.md)). Whether confirmation also records a payment (cash sale) is Pending, for the payments module.
+Stock leaves at confirmation, returns reference an invoice, and a return against a paid invoice leaves customer credit ([Sales and dispatch](../modules/sales-dispatch-management.md)). A cash sale and its receipt are two requests for now (AD-55).
 
 ```mermaid
 sequenceDiagram
@@ -104,7 +104,7 @@ Any error rolls back everything, including the number taken, so a failure leaves
 - A reversal mirrors the original stock and ledger effects with new rows, a reason, the user and the date. Originals stay unchanged apart from status and reversal link.
 - Allocations are released before the underlying payment or invoice is reversed.
 - A reversal that would make stock negative (for example cancelling a purchase whose goods were sold) is rejected.
-- Who may reverse, and time limits, are Pending confirmation.
+- Owners and admins reverse payments (AD-56) and cancel sales (AD-46). Rules for purchases and returns are open ([OQ-16](../requirements/open-questions.md#oq-16-cancellation-rules)).
 
 ## Reconciliation
 

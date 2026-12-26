@@ -177,7 +177,7 @@ flowchart TD
 flowchart TD
     A["Select customer"] --> B["See balance and unpaid invoices"]
     B --> C["Enter amount, date, method, reference"]
-    C --> D["Allocate: oldest first, editable"]
+    C --> D["Name the invoices, listed oldest first"]
     D --> E{"Valid and not a suspected duplicate?"}
     E -->|"Duplicate suspected"| F["Warn: cancel or confirm deliberately"]
     F -->|"Confirm"| G
@@ -286,6 +286,8 @@ A wrong adjustment is corrected by a second adjustment.
 
 For sales invoices entered in error. Purchase cancellation behaves the same way with directions reversed.
 
+Until cancelling and releasing are one operation ([AG-01](open-questions.md#ag-01-combined-document-and-payment)), an invoice with allocated payments or credits is refused, and the user releases them first.
+
 ```mermaid
 flowchart TD
     A["Open confirmed invoice"] --> B["Enter cancellation reason"]
@@ -307,6 +309,6 @@ flowchart TD
 | Ledger impact | Opposite entry to the original |
 | Payment impact | Receipts are not deleted. They become an advance; a refund or payment reversal is a separate action |
 | Final result | No net stock or ledger effect; original and reversal both visible |
-| Failure scenarios | Return exists; purchase goods already sold; closed year; second cancellation |
+| Failure scenarios | Return exists; payment or credit still allocated; purchase goods already sold; closed year; second cancellation |
 
 Cancelling a draft is simply deleting it; it has no number or effects. A confirmed sale is cancelled only while its financial year is open; whether it was already reported for GST is not tracked ([OQ-16](open-questions.md#oq-16-cancellation-rules)).

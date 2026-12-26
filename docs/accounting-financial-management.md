@@ -61,11 +61,14 @@ ledger balance = outstanding invoices + opening amount still due
 - Advances, credits of returns and opening advances can be allocated later, to documents of the same customer or supplier.
 - No allocation exceeds what is left of its source or what is outstanding.
 - Releasing an allocation needs a reason. It stays as history.
+- `GET /payment-allocations` shows what was allocated from or to one invoice, bill, return, payment or opening balance, released ones included. That is how a user finds what to release.
 - An allocation saved with its payment is dated when both the payment and the document exist. A later one is dated today.
 
 ### Refunds
 
 A refund names the credits and advances that it pays out, and its amount is their sum. So it never exceeds them. It is not dated before any of them.
+
+The credit of a return first lowers what is owed for its own invoice or bill (AD-48). That can be unpaid again after the return, for example because the cheque bounced. Then only what the credit exceeds the outstanding amount by is refunded, and the rest is refused with `409 CREDIT_OWED`, until the credit is allocated to that invoice or the invoice is paid.
 
 ### Reversal
 
@@ -78,7 +81,7 @@ A refund names the credits and advances that it pays out, and its amount is thei
 
 - `Idempotency-Key` is mandatory for everything that creates a payment or allocation. A repeated request changes nothing and returns the same record, as it is now. The key belongs to one request of one user in one business; anything else sent with it is refused with `422`. A refused request leaves its key free.
 - Reversals, releases and opening balances need no key. Their record allows each of them once, so a repeated request is refused with `409` and changes nothing.
-- A payment that looks like an existing one is refused with `409 POSSIBLE_DUPLICATE`, until the user sends `confirmDuplicate: true`. That means the same party, type, amount, date, method and reference, or a UPI or bank reference that was used before. The audit record names the similar payment.
+- A payment that looks like an existing one is refused with `409 POSSIBLE_DUPLICATE`, until the user sends `confirmDuplicate: true`. That means the same party, type, amount, date, method and reference, or a UPI or bank reference that any payment used before, of whatever type or party. The audit record names the similar payment.
 
 ### Opening balances
 
@@ -96,6 +99,7 @@ All paths start with `/api/v1`. Amounts are decimal strings.
 | `POST /supplier-refunds` | `refunds:create` and `inventory:view-cost` |
 | `GET /payments`, `GET /payments/:id` | `payments:view` |
 | `POST /payments/:id/reverse` | `payments:reverse` ¹ |
+| `GET /payment-allocations` | `payments:view` |
 | `POST /payment-allocations`, `POST /payment-allocations/:id/release` | `payments:allocate` ¹ |
 | `GET /opening-balances`, `GET /opening-balances/:id` | `opening-balances:create` or `opening-balances:reverse` |
 | `POST /opening-balances` | `opening-balances:create` ¹ |
@@ -133,6 +137,7 @@ Idempotency-Key: 5f0c0c1e-8d0b-4a53-9d0e-6f3c8a1f2b77
 - `POST /supplier-payments` is the same with `supplierId` and the type `PURCHASE`.
 - A refund has `credits` instead of `amount` and `allocations`. Their types are `PAYMENT`, `SALES_RETURN` or `PURCHASE_RETURN`, and `OPENING_BALANCE`.
 - `POST /payment-allocations` takes `partyKind`, one `source` and `targets`.
+- `GET /payment-allocations` takes `recordType` (`SALE`, `PURCHASE`, `SALES_RETURN`, `PURCHASE_RETURN`, `PAYMENT` or `OPENING_BALANCE`) and `recordId`, both mandatory, and returns pages, oldest first.
 - `GET /payments` filters by `search`, `paymentType`, `status`, `customerId`, `supplierId`, `paymentMethodId`, `dateFrom` and `dateTo`.
 - A statement takes `dateFrom` and `dateTo`. It returns the opening balance, totals and closing balance of the period, and a page of entries, each with the balance after it.
 - `GET /outstanding/customers/:id` returns the unpaid documents, oldest first with their age in days, and all unused credits. This is what a user chooses from when allocating.
@@ -146,6 +151,7 @@ Idempotency-Key: 5f0c0c1e-8d0b-4a53-9d0e-6f3c8a1f2b77
 | `ALLOCATION_TOO_HIGH`, `CREDIT_TOO_LOW` | 409 | More than is outstanding, or than is left |
 | `CHEQUE_DETAILS_REQUIRED`, `CHEQUE_POST_DATED`, `CHEQUE_DATE_NOT_ALLOWED` | 400 | See [Payments](#payments) |
 | `POSSIBLE_DUPLICATE` | 409 | See [Repeated and similar payments](#repeated-and-similar-payments) |
+| `CREDIT_OWED` | 409 | See [Refunds](#refunds) |
 | `REFUND_BEFORE_CREDIT` | 400 | The refund is dated before a credit |
 | `PAYMENT_NOT_POSTED`, `PAYMENT_REFUNDED` | 409 | Already reversed, or partly refunded |
 | `REFUND_ALLOCATION`, `ALLOCATION_RELEASED` | 409 | It cannot be released |
@@ -165,8 +171,8 @@ Each operation is one transaction, repeated after a deadlock. It locks in this o
 
 1. idempotency key, then the business (shared)
 2. credits: payments, returns, opening balances
-3. what is settled: opening balances, then invoices or bills
-4. financial year, then the customer or supplier, then the UPI or bank reference
+3. what is settled: opening balances, then invoices or bills. A refund locks the invoices and bills of its returns here (shared)
+4. financial year, then the customer or supplier, the payment method, and the UPI or bank reference
 5. the number series, last
 
 Limits are checked after locking. An allocation of a payment is added or released only while that payment is locked, so a reversal sees all of them.
@@ -239,9 +245,12 @@ Earlier versions could not record payments, so the database does not say which i
 1. Collect the evidence: cash book, UPI and bank statements, cheques, and receipts of suppliers.
 2. List what is open with `GET /outstanding/customers` and `GET /outstanding/suppliers`, and the documents of each party with `/:id`.
 3. For money that was really received or paid, enter a receipt or supplier payment with its real date, method and reference, and name the invoices that it settled. Only the owner can enter one dated more than 7 days back.
-4. If it is refused as `POSSIBLE_DUPLICATE`, check that it is another payment before you confirm. That is likely for a customer named Walk-in, with equal amounts on one day.
-5. Leave an invoice without evidence unpaid, and ask the customer or supplier. Never enter a guess.
-6. Compare the balance of each party with your own records. Then the lists can be used.
+4. If money was paid back for returned goods, enter the whole receipt or supplier payment, allocate only what is still outstanding, and then enter the refund from the advance that is left, with its real date. Without the refund, the system shows a credit that was already paid out. If the money was not paid back, that advance is what the customer or supplier still has.
+5. If it is refused as `POSSIBLE_DUPLICATE`, check that it is another payment before you confirm. That is likely for a customer named Walk-in, with equal amounts on one day.
+6. Leave an invoice without evidence unpaid, and ask the customer or supplier. Never enter a guess.
+7. Compare the balance of each party with your own records. Then the lists can be used.
+
+Enter the receipt of an old paid invoice **before** a return of its goods. Otherwise the credit note lowers the invoice that only looks unpaid, instead of becoming credit of the customer.
 
 A mistake is corrected by [reversing](#reversal) the receipt. The invoices, their dates and their ledger entries stay as they are; only what is settled of them changes.
 
@@ -254,6 +263,7 @@ There is no import. These steps need none for the invoices of a short time. If t
 
 - A cash sale is two requests, confirming and then the receipt. In between, the invoice is unpaid.
 - No cash or bank accounts, so there is no balance of the drawer or a bank, and no expenses.
+- **A bounced cheque whose advance was already refunded.** The receipt can be reversed only after the refund, and the refund cannot be entered again without a credit. The books then show nothing owed, although the customer has the cash. Follow up that amount outside the system, or enter it as an opening balance if the customer has none. The same applies to a supplier. A solution changes [the rule of reversal](#reversal) and needs the maintainer's decision.
 - Charges of the bank for a bounced cheque are not recorded.
 - If a payment is saved while a statement or an outstanding list is read, its totals and rows can differ until the page is loaded again. What is saved is not affected.
 - A ledger is a statement by date. An entry with an earlier date changes the balances shown after it.
@@ -308,7 +318,7 @@ Decided on 2026-12-25 in the review of PR #15, as the maintainer's brief for it 
 | Security impact | No new rights. The triggers run as the application role, so Row-Level Security limits them to the business of the transaction. That role can neither drop nor disable them |
 | Not checked | Whether sales, purchases and returns are in the ledger. Their services post them, and tests compare the result. Nor settled amounts in a transaction that switches to another business before its commit, because Row-Level Security hides them by then. No request can do that: `DatabaseService.withTenant` sets the business once, when the transaction begins. Only the seed of permissions switches, and it settles nothing |
 | Cost | 4 ms for a receipt, 12 ms with 7 allocations, in a business with 40,000 invoices |
-| Tests | `test/payments.test.ts`: every total, refunds, ledger entries, reversal, release, undoing, simultaneous allocations. `payments.e2e-spec.ts`: the same through the API, also with a reversal, cancellation or return at the same moment |
+| Tests | `test/payments.test.ts`: every total, also of returns, refunds, ledger entries, reversal, release, undoing, simultaneous allocations. `payments.e2e-spec.ts`: the same through the API, also with a reversal, cancellation or return at the same moment |
 
 #### AD-63 Outstanding lists
 

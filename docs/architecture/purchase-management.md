@@ -5,7 +5,7 @@ What Task 7 implemented for purchase bills and purchase returns. What they do to
 | Module | Does |
 | --- | --- |
 | `purchases` | Purchase bills and returns: endpoints, calculation, confirmation |
-| `settings` | [Dates, financial years](#dates-and-financial-years), [document numbers](#numbers), [repeated requests](#repeated-requests). No endpoints yet |
+| `settings` | [Dates, financial years](#dates-and-financial-years), [document numbers](#numbers), [repeated requests](#repeated-requests). Its only endpoints are for [payment methods](../accounting-financial-management.md#api) |
 | `accounting` | Writes the supplier ledger entry of a confirmed bill or return. [Balances and statements](../accounting-financial-management.md) came with Task 9 |
 
 ## Lifecycle

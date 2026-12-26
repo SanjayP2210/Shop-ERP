@@ -83,8 +83,9 @@ Then follow the [backend README](backend/README.md), which covers the database, 
 - [Inventory management](docs/architecture/inventory-management.md)
 - [Backend environment](docs/architecture/backend-environment.md)
 - [Database design](docs/architecture/database-design.md)
+- [Accounting and financial management](docs/accounting-financial-management.md), with the steps for its deployment
 - [Claude Code instructions](CLAUDE.md)
 
 ## Development status
 
-The database schema, the backend foundation, authentication and authorization are in place. The API offers sign-in, health checks, business and member management, product management, supplier and customer management, purchases and purchase returns, inventory, sales, dispatches and sales returns. Payments, reports and the user interface do not exist yet. See [project status](docs/PROJECT_STATUS.md).
+The database schema, the backend foundation, authentication and authorization are in place. The API offers sign-in, health checks, business and member management, product management, supplier and customer management, purchases and purchase returns, inventory, sales, dispatches, sales returns, receipts, supplier payments, refunds, opening balances, ledgers and outstanding amounts. Reports and the user interface do not exist yet. See [project status](docs/PROJECT_STATUS.md).
