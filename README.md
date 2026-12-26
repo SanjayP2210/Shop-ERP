@@ -85,6 +85,7 @@ Then follow the [backend README](backend/README.md), which covers the database, 
 - [Purchase management](docs/architecture/purchase-management.md)
 - [Inventory management](docs/architecture/inventory-management.md)
 - [Frontend architecture](docs/architecture/frontend-architecture.md)
+- [Purchase and inventory screens](docs/modules/purchase-inventory-screens.md)
 - [Backend environment](docs/architecture/backend-environment.md)
 - [Database design](docs/architecture/database-design.md)
 - [Accounting and financial management](docs/accounting-financial-management.md), with the steps for its deployment
@@ -92,4 +93,4 @@ Then follow the [backend README](backend/README.md), which covers the database, 
 
 ## Development status
 
-The database schema, the backend foundation, authentication and authorization are in place. The API offers sign-in, health checks, business and member management, product management, supplier and customer management, purchases and purchase returns, inventory, sales, dispatches, sales returns, receipts, supplier payments, refunds, opening balances, ledgers and outstanding amounts. The [frontend](frontend/README.md) has the dashboard, products and their categories, brands and units, suppliers and customers. Reports and the other screens do not exist yet. See [project status](docs/PROJECT_STATUS.md).
+The database schema, the backend foundation, authentication and authorization are in place. The API offers sign-in, health checks, business and member management, product management, supplier and customer management, purchases and purchase returns, inventory, sales, dispatches, sales returns, receipts, supplier payments, refunds, opening balances, ledgers and outstanding amounts. The [frontend](frontend/README.md) has the dashboard, products and their categories, brands and units, suppliers, customers, purchases and inventory. Reports and the other screens do not exist yet. See [project status](docs/PROJECT_STATUS.md).
