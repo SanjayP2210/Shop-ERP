@@ -1,0 +1,129 @@
+import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
+import * as z from "zod";
+import { type Saved, createResource, refresh, toSaved, withoutEmpty } from "./resource";
+import { api } from "./session";
+
+/** Works without HTTPS too, unlike `crypto.randomUUID`. */
+const newKey = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+/**
+ * The `Idempotency-Key` of a request. Repeating the same request after an unclear failure, for example a
+ * timeout, sends the same key, so the server does not do it twice. Another request gets a new key.
+ */
+function useRequestKey() {
+  const last = useRef<{ request: string; key: string }>(undefined);
+  return {
+    of: (request: unknown): string => {
+      const text = JSON.stringify(request);
+      if (last.current?.request !== text) last.current = { request: text, key: newKey() };
+      return last.current.key;
+    },
+    /** The action is done, so the same request is a new one from now on. */
+    finish: () => {
+      last.current = undefined;
+    },
+  };
+}
+
+/**
+ * Queries and mutations of documents, which are entered as a draft and then confirmed: purchase bills,
+ * purchase returns and stock adjustments have the same endpoints.
+ *
+ * @param path Of the list. It also starts every query key.
+ * @param affects Paths of other lists that change when a document is confirmed.
+ */
+export function createDocuments<Row, Details extends Row & { id: string }, Input extends object>({
+  path,
+  row,
+  details,
+  affects,
+}: {
+  path: string;
+  row: z.ZodType<Row>;
+  details: z.ZodType<Details>;
+  affects: readonly string[];
+}) {
+  const { useList, useDetails } = createResource<Row, Details, Input>({ path, row, details });
+
+  /** Shows the answer of the server at once, and loads the lists again. */
+  const show = (client: QueryClient, { data }: Saved<Details>, paths: readonly string[]) => {
+    client.setQueryData([path, "details", data.id], data);
+    refresh(client, paths);
+  };
+
+  return {
+    path,
+    useList,
+    useDetails,
+    useCreate: () => {
+      const client = useQueryClient();
+      const key = useRequestKey();
+      return useMutation({
+        mutationFn: async (input: Input) => {
+          const body = withoutEmpty(input);
+          return toSaved(await api.post(path, details, body, { idempotencyKey: key.of(body) }));
+        },
+        onSuccess: (saved) => {
+          key.finish();
+          show(client, saved, [path]);
+        },
+      });
+    },
+    useUpdate: () => {
+      const client = useQueryClient();
+      return useMutation({
+        mutationFn: async ({ id, changes }: { id: string; changes: Partial<Input> }) =>
+          toSaved(await api.patch(`${path}/${id}`, details, changes)),
+        onSuccess: (saved) => show(client, saved, [path]),
+      });
+    },
+    useConfirm: () => {
+      const client = useQueryClient();
+      const key = useRequestKey();
+      return useMutation({
+        mutationFn: async (id: string) =>
+          toSaved(await api.post(`${path}/${id}/confirm`, details, undefined, { idempotencyKey: key.of(id) })),
+        onSuccess: (saved) => {
+          key.finish();
+          show(client, saved, [path, ...affects]);
+        },
+        // It may be confirmed although no answer arrived, or somebody else may have changed it.
+        onError: () => refresh(client, [path, ...affects]),
+      });
+    },
+    useDelete: () => {
+      const client = useQueryClient();
+      return useMutation({
+        mutationFn: async (id: string) => api.delete(`${path}/${id}`),
+        onSuccess: (_, id) => {
+          // Its page is still open for a moment and must not ask for it again.
+          client.removeQueries({ queryKey: [path, "details", id], type: "inactive" });
+          void client.invalidateQueries({ queryKey: [path, "list"] });
+          void client.invalidateQueries({ queryKey: [path, "latest"] });
+        },
+      });
+    },
+  };
+}
+
+export type Documents<Row, Details extends Row & { id: string }, Input extends object> = ReturnType<
+  typeof createDocuments<Row, Details, Input>
+>;
+
+/** What every document of the API has. */
+export const documentFields = {
+  id: z.string(),
+  status: z.enum(["DRAFT", "CONFIRMED", "CANCELLED"]),
+  notes: z.string().nullable(),
+  createdAt: z.string(),
+  createdById: z.string(),
+  updatedAt: z.string(),
+  updatedById: z.string().nullable(),
+  confirmedAt: z.string().nullable(),
+  confirmedById: z.string().nullable(),
+};
+
+/** A draft gets its number when it is confirmed. */
+export const NO_NUMBER = "No number yet";

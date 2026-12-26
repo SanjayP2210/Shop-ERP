@@ -4,13 +4,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DecimalField, FormField, FormSection, TextAreaField, TextField } from "@/components/shared/form-fields";
 import { FormPage } from "@/components/shared/form-page";
 import { PageHeader } from "@/components/shared/page-header";
+import { RecordSelect } from "@/components/shared/record-select";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { useUnsavedChanges } from "@/components/shared/use-unsaved-changes";
 import { useCan } from "@/lib/permissions";
 import { useRecordForm } from "@/lib/use-record-form";
 import { type Product, brands, categories, products, units } from "./api";
 import { PRODUCTS_CRUMB } from "./crumb";
-import { RecordSelect } from "./record-select";
 import { type ProductForm as ProductValues, hiddenCostProductSchema, productSchema } from "./schemas";
 
 const initialValues = (product?: Product): ProductValues => ({

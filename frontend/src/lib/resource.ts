@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as z from "zod";
 import { ApiError, type FieldError, type QueryValues } from "./api-client";
 import { api } from "./session";
@@ -12,6 +12,8 @@ const savedMeta = z.object({ warnings: z.array(z.object({ field: z.string(), mes
 export interface Page<Row> {
   rows: Row[];
   total: number;
+  /** What the list has besides its length, for example a sum. */
+  meta?: unknown;
 }
 
 export interface Saved<T> {
@@ -31,11 +33,36 @@ export async function getPage<Row>(
   const { data, meta } = await api.get(path, z.array(row), { query, signal });
   const page = pageMeta.safeParse(meta);
   if (!page.success) throw new ApiError(0, "UNEXPECTED_RESPONSE", "The server sent a list without its length.");
-  return { rows: data, total: page.data.total };
+  return { rows: data, total: page.data.total, meta };
+}
+
+/** How many records a list has. */
+export const getCount = async (path: string, query: QueryValues, signal?: AbortSignal): Promise<number> =>
+  (await getPage(path, z.unknown(), { ...query, page: 1, pageSize: 1 }, signal)).total;
+
+export const useCount = (path: string, query: QueryValues = {}) =>
+  useQuery({ queryKey: [path, "count", query], queryFn: ({ signal }) => getCount(path, query, signal) });
+
+/**
+ * Loads again what shows changed records.
+ *
+ * @param paths Of lists. Each includes what is below it, so `/inventory` includes `/inventory/batches`.
+ */
+export function refresh(client: QueryClient, paths: readonly string[]): void {
+  // Not awaited, so that a form closes while the lists reload.
+  void client.invalidateQueries({
+    predicate: ({ queryKey: [key] }) =>
+      typeof key === "string" && paths.some((path) => key === path || key.startsWith(`${path}/`)),
+  });
+}
+
+/** The answer to a change, with its warnings. */
+export function toSaved<T>({ data, message, meta }: { data: T; message: string; meta: unknown }): Saved<T> {
+  return { data, message, warnings: savedMeta.safeParse(meta).data?.warnings ?? [] };
 }
 
 /** A new record leaves out what is empty. The API refuses null for some of these fields. */
-const withoutEmpty = (values: object) =>
+export const withoutEmpty = (values: object) =>
   Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null));
 
 /**
@@ -60,13 +87,11 @@ export function createResource<Row, Details extends Row, Input extends object>({
     const client = useQueryClient();
     return useMutation({
       mutationFn: async (values: Values): Promise<Saved<Details>> => {
-        const { data, message, meta } = await save(values);
-        return { data, message, warnings: savedMeta.safeParse(meta).data?.warnings ?? [] };
+        const { warnings, ...saved } = toSaved(await save(values));
+        const hint = "Check that it is not a duplicate";
+        return { ...saved, warnings: warnings.map((each) => ({ ...each, message: `${each.message}. ${hint}` })) };
       },
-      onSuccess: () => {
-        // Not awaited, so that a form closes while the lists reload.
-        for (const key of [path, ...shownIn]) void client.invalidateQueries({ queryKey: [key] });
-      },
+      onSuccess: () => refresh(client, [path, ...shownIn]),
     });
   }
 
@@ -78,12 +103,14 @@ export function createResource<Row, Details extends Row, Input extends object>({
         placeholderData: keepPreviousData,
         enabled,
       }),
-    useDetails: (id: string, { fresh = false, enabled = true }: { fresh?: boolean; enabled?: boolean } = {}) =>
+    /** @param fresh Not from the cache. With "once", for a form, nothing is loaded again while it is open. */
+    useDetails: (id: string, { fresh = false, enabled = true }: { fresh?: boolean | "once"; enabled?: boolean } = {}) =>
       useQuery({
         queryKey: [path, "details", id],
         queryFn: async ({ signal }) => (await api.get(`${path}/${encodeURIComponent(id)}`, details, { signal })).data,
         enabled,
         ...(fresh && { staleTime: 0 }),
+        ...(fresh === "once" && { refetchOnWindowFocus: false, refetchOnReconnect: false }),
       }),
     useCreate: () => useSave((input: Input) => api.post(path, details, withoutEmpty(input))),
     useUpdate: () =>

@@ -1,10 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import * as z from "zod";
 import type { QueryValues } from "@/lib/api-client";
-import { addDecimals, today } from "@/lib/format";
-import { useCan } from "@/lib/permissions";
-import { getPage } from "@/lib/resource";
-import { api } from "@/lib/session";
+import { useToday } from "@/lib/business";
+import { addDecimals } from "@/lib/format";
+import { getCount, getPage } from "@/lib/resource";
 
 // The API has no endpoint for a dashboard. Every figure here comes from the lists that the modules use.
 
@@ -72,19 +71,13 @@ export const useRecentPayments = (paymentType: "CUSTOMER_RECEIPT" | "SUPPLIER_PA
 export const useLowStock = () => useLatest("/inventory/low-stock", stockSchema);
 export const useExpiring = () => useLatest("/inventory/expiry", batchSchema, { withinDays: EXPIRY_DAYS });
 
-const count = async (path: string, query: QueryValues, signal: AbortSignal) =>
-  (await getPage(path, z.unknown(), { ...query, page: 1, pageSize: 1 }, signal)).total;
-
-export const useCount = (path: string) =>
-  useQuery({ queryKey: [path, "count"], queryFn: ({ signal }) => count(path, {}, signal) });
-
 /** How many products have stock that can be sold. */
 export const useProductsInStock = () =>
   useQuery({
     queryKey: ["/inventory", "in-stock"],
     queryFn: async ({ signal }) => {
       const [enough, low] = await Promise.all(
-        ["IN_STOCK", "LOW_STOCK"].map((availability) => count("/inventory/stock-status", { availability }, signal)),
+        ["IN_STOCK", "LOW_STOCK"].map((availability) => getCount("/inventory/stock-status", { availability }, signal)),
       );
       return (enough ?? 0) + (low ?? 0);
     },
@@ -119,18 +112,6 @@ export const useOutstanding = (kind: "customers" | "suppliers") => {
     },
   });
 };
-
-/** Today in the time zone of the business, or in that of the device for users who may not see the settings. */
-function useToday(): string | undefined {
-  const canViewSettings = useCan()("settings:view");
-  const { data, isPending } = useQuery({
-    queryKey: ["/business/settings", "timezone"],
-    queryFn: async ({ signal }) =>
-      (await api.get("/business/settings", z.object({ timezone: z.string() }), { signal })).data.timezone,
-    enabled: canViewSettings,
-  });
-  return canViewSettings && isPending ? undefined : today(data);
-}
 
 function useTodaysTotal<Row extends { grandTotal?: string }>(path: string, row: z.ZodType<Row>) {
   const date = useToday();

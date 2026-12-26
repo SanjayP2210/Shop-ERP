@@ -8,6 +8,7 @@ import {
   CreditCard,
   FileText,
   HandCoins,
+  IndianRupee,
   Landmark,
   LayoutDashboard,
   type LucideIcon,
@@ -21,11 +22,13 @@ import {
   SlidersHorizontal,
   Tag,
   Tags,
+  TriangleAlert,
   Truck,
   Undo2,
   UserCog,
   Users,
   Wallet,
+  Warehouse,
 } from "lucide-react";
 import { type Requirement, isAllowed } from "@/lib/permissions";
 
@@ -62,17 +65,30 @@ const NAVIGATION: readonly NavigationSection[] = [
   {
     label: "Inventory",
     items: [
-      { label: "Stock Overview", icon: Boxes, require: ["inventory:view"] },
-      { label: "Stock Movements", icon: ArrowLeftRight, require: ["inventory:view"] },
-      { label: "Stock Adjustments", icon: SlidersHorizontal, require: ["inventory:view"] },
-      { label: "Batch & Expiry", icon: CalendarClock, require: ["inventory:view"] },
+      { label: "Stock Overview", icon: Boxes, to: "/stock-overview", require: ["inventory:view"] },
+      { label: "Stock List", icon: Warehouse, to: "/stock", require: ["inventory:view"] },
+      { label: "Low Stock", icon: TriangleAlert, to: "/low-stock", require: ["inventory:view"] },
+      { label: "Batch & Expiry", icon: CalendarClock, to: "/batches", require: ["inventory:view"] },
+      {
+        label: "Stock Movements",
+        icon: ArrowLeftRight,
+        to: "/stock-movements",
+        require: ["inventory:view", "products:view"],
+      },
+      { label: "Stock Adjustments", icon: SlidersHorizontal, to: "/stock-adjustments", require: ["inventory:view"] },
+      {
+        label: "Stock Valuation",
+        icon: IndianRupee,
+        to: "/stock-valuation",
+        require: ["inventory:view", "inventory:view-cost"],
+      },
     ],
   },
   {
     label: "Purchase",
     items: [
-      { label: "Purchase Bills", icon: ClipboardList, require: ["purchases:view"] },
-      { label: "Purchase Returns", icon: Undo2, require: ["purchase-returns:view"] },
+      { label: "Purchase Bills", icon: ClipboardList, to: "/purchase-bills", require: ["purchases:view"] },
+      { label: "Purchase Returns", icon: Undo2, to: "/purchase-returns", require: ["purchase-returns:view"] },
     ],
   },
   {

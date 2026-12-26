@@ -1,0 +1,18 @@
+import type { Requirement } from "@/lib/permissions";
+
+/** Entering a bill needs the lists of suppliers and products as well, because both are chosen from them. */
+export const ENTER_BILLS = ["purchases:create", "suppliers:view", "products:view"] as const satisfies Requirement;
+export const EDIT_BILLS = [
+  "purchases:view",
+  "purchases:update",
+  "suppliers:view",
+  "products:view",
+] as const satisfies Requirement;
+
+/** A return is entered on the lines of its bill. */
+export const ENTER_RETURNS = ["purchase-returns:create", "purchases:view"] as const satisfies Requirement;
+export const EDIT_RETURNS = [
+  "purchase-returns:view",
+  "purchase-returns:update",
+  "purchases:view",
+] as const satisfies Requirement;

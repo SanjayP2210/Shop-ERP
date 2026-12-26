@@ -16,6 +16,7 @@ export function ConfirmDialog({
   children,
   confirmLabel,
   cancelLabel = "Cancel",
+  variant = "destructive",
   isPending = false,
   onConfirm,
   onCancel,
@@ -25,6 +26,8 @@ export function ConfirmDialog({
   children: ReactNode;
   confirmLabel: string;
   cancelLabel?: string;
+  /** Destructive if something is lost. */
+  variant?: "destructive" | "default";
   isPending?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -39,7 +42,7 @@ export function ConfirmDialog({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isPending}>{cancelLabel}</AlertDialogCancel>
           {/* Stays open until the server has answered. */}
-          <Button variant="destructive" disabled={isPending} onClick={onConfirm}>
+          <Button variant={variant} disabled={isPending} onClick={onConfirm}>
             {confirmLabel}
           </Button>
         </AlertDialogFooter>

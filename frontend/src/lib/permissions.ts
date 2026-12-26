@@ -5,6 +5,7 @@ import { type Membership, useSession } from "./session";
  * backend/src/modules/access/permission-catalogue.ts; a test compares the two.
  */
 export const PERMISSION_CODES = [
+  "ownership:backdate",
   "business:view",
   "settings:view",
   "users:view",
@@ -29,8 +30,17 @@ export const PERMISSION_CODES = [
   "categories:deactivate",
   "inventory:view",
   "inventory:view-cost",
+  "inventory:adjust",
   "purchases:view",
+  "purchases:create",
+  "purchases:update",
+  "purchases:delete-draft",
+  "purchases:confirm",
   "purchase-returns:view",
+  "purchase-returns:create",
+  "purchase-returns:update",
+  "purchase-returns:delete-draft",
+  "purchase-returns:confirm",
   "sales:view",
   "sales-returns:view",
   "dispatches:view",

@@ -1,5 +1,5 @@
 import { Check, ChevronsUpDown } from "lucide-react";
-import { useState } from "react";
+import { type Ref, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Command, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -20,6 +20,8 @@ export function Combobox({
   message,
   disabled,
   className,
+  triggerRef,
+  keepFocus = false,
   ...aria
 }: {
   id?: string;
@@ -38,11 +40,17 @@ export function Combobox({
   message?: string;
   disabled?: boolean;
   className?: string;
+  triggerRef?: Ref<HTMLButtonElement>;
+  /** Leaves the focus where the caller puts it after a choice, instead of returning it to the button. */
+  keepFocus?: boolean;
   "aria-invalid"?: boolean;
   "aria-describedby"?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState("");
+  const isChosen = useRef(false);
+  /** Enter was pressed before the options for the text were there, as a barcode scanner does. */
+  const isWaiting = useRef(false);
   const text = search?.text ?? filter;
   const setText = search?.onChange ?? setFilter;
   const shown = search
@@ -51,21 +59,36 @@ export function Combobox({
   const selected = options.find((option) => option.value === value)?.label ?? selectedLabel;
 
   const choose = (next: string, option?: Option) => {
+    isChosen.current = true;
     onChange(next, option);
     setOpen(false);
     setText("");
   };
 
+  useEffect(() => {
+    if (message || !isWaiting.current) return;
+    const timer = setTimeout(() => {
+      isWaiting.current = false;
+      // With several, the user has to look.
+      const [only, another] = shown;
+      if (only && !another) choose(only.value, only);
+    });
+    return () => clearTimeout(timer);
+  });
+
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
+        isChosen.current = false;
+        isWaiting.current = false;
         setOpen(next);
         if (!next) setText("");
       }}
     >
       <PopoverTrigger asChild>
         <Button
+          ref={triggerRef}
           id={id}
           type="button"
           variant="outline"
@@ -80,9 +103,26 @@ export function Combobox({
           <ChevronsUpDown className="opacity-50" aria-hidden />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-(--radix-popover-trigger-width) min-w-60 p-0" align="start">
-        <Command shouldFilter={false} label={label}>
-          <CommandInput placeholder="Search…" value={text} onValueChange={setText} />
+      <PopoverContent
+        className="w-(--radix-popover-trigger-width) min-w-60 p-0"
+        align="start"
+        onCloseAutoFocus={(event) => keepFocus && isChosen.current && event.preventDefault()}
+      >
+        <Command
+          shouldFilter={false}
+          label={label}
+          onKeyDown={({ key }) => {
+            if (key === "Enter") isWaiting.current = message !== undefined && text.trim() !== "";
+          }}
+        >
+          <CommandInput
+            placeholder="Search…"
+            value={text}
+            onValueChange={(next) => {
+              isWaiting.current = false;
+              setText(next);
+            }}
+          />
           <CommandList>
             {noneLabel && !text && (
               <CommandItem value="none" onSelect={() => choose("")}>
@@ -96,7 +136,12 @@ export function Combobox({
               shown.map((option) => (
                 <CommandItem key={option.value} value={option.value} onSelect={() => choose(option.value, option)}>
                   <Check className={cn(option.value !== value && "invisible")} />
-                  <span className="truncate">{option.label}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate">{option.label}</span>
+                    {option.detail && (
+                      <span className="block truncate text-xs text-muted-foreground">{option.detail}</span>
+                    )}
+                  </span>
                 </CommandItem>
               ))
             )}

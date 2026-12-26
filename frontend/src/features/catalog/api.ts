@@ -16,7 +16,7 @@ const productSchema = z.object({
   description: z.string().nullable(),
   category: reference,
   brand: reference.nullable(),
-  unit: reference.extend({ symbol: z.string() }),
+  unit: reference.extend({ symbol: z.string(), decimalPlaces: z.number() }),
   hsnCode: z.string().nullable(),
   gstRate: z.string(),
   sellingPrice: z.string(),

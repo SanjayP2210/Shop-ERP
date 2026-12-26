@@ -19,6 +19,8 @@ const guarded = (require: Requirement, children: RouteObject[]): RouteObject => 
 const catalog = () => import("@/features/catalog");
 const suppliers = () => import("@/features/suppliers");
 const customers = () => import("@/features/customers");
+const purchases = () => import("@/features/purchases");
+const inventory = () => import("@/features/inventory");
 
 /** Every page of the application. A page is downloaded when it is first opened. */
 export const routes: RouteObject[] = [
@@ -127,6 +129,120 @@ export const routes: RouteObject[] = [
                       {
                         path: "/customers/:id/edit",
                         lazy: async () => ({ Component: (await customers()).EditCustomerPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["purchases:view"],
+                    [
+                      {
+                        path: "/purchase-bills",
+                        lazy: async () => ({ Component: (await purchases()).PurchaseBillsPage }),
+                      },
+                      {
+                        path: "/purchase-bills/:id",
+                        lazy: async () => ({ Component: (await purchases()).PurchaseBillDetailsPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["purchases:create", "suppliers:view", "products:view"],
+                    [
+                      {
+                        path: "/purchase-bills/new",
+                        lazy: async () => ({ Component: (await purchases()).NewPurchaseBillPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["purchases:view", "purchases:update", "suppliers:view", "products:view"],
+                    [
+                      {
+                        path: "/purchase-bills/:id/edit",
+                        lazy: async () => ({ Component: (await purchases()).EditPurchaseBillPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["purchase-returns:view"],
+                    [
+                      {
+                        path: "/purchase-returns",
+                        lazy: async () => ({ Component: (await purchases()).PurchaseReturnsPage }),
+                      },
+                      {
+                        path: "/purchase-returns/:id",
+                        lazy: async () => ({ Component: (await purchases()).PurchaseReturnDetailsPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["purchase-returns:create", "purchases:view"],
+                    [
+                      {
+                        path: "/purchase-returns/new",
+                        lazy: async () => ({ Component: (await purchases()).NewPurchaseReturnPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["purchase-returns:view", "purchase-returns:update", "purchases:view"],
+                    [
+                      {
+                        path: "/purchase-returns/:id/edit",
+                        lazy: async () => ({ Component: (await purchases()).EditPurchaseReturnPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["inventory:view"],
+                    [
+                      {
+                        path: "/stock-overview",
+                        lazy: async () => ({ Component: (await inventory()).StockOverviewPage }),
+                      },
+                      { path: "/stock", lazy: async () => ({ Component: (await inventory()).StockPage }) },
+                      { path: "/low-stock", lazy: async () => ({ Component: (await inventory()).LowStockPage }) },
+                      { path: "/batches", lazy: async () => ({ Component: (await inventory()).BatchesPage }) },
+                      {
+                        path: "/stock-adjustments",
+                        lazy: async () => ({ Component: (await inventory()).StockAdjustmentsPage }),
+                      },
+                      {
+                        path: "/stock-adjustments/:id",
+                        lazy: async () => ({ Component: (await inventory()).StockAdjustmentDetailsPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["inventory:view", "products:view"],
+                    [
+                      { path: "/stock/:id", lazy: async () => ({ Component: (await inventory()).StockDetailsPage }) },
+                      {
+                        path: "/stock-movements",
+                        lazy: async () => ({ Component: (await inventory()).StockMovementsPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["inventory:view", "inventory:view-cost"],
+                    [
+                      {
+                        path: "/stock-valuation",
+                        lazy: async () => ({ Component: (await inventory()).StockValuationPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["inventory:view", "inventory:adjust", "products:view"],
+                    [
+                      {
+                        path: "/stock-adjustments/new",
+                        lazy: async () => ({ Component: (await inventory()).NewStockAdjustmentPage }),
+                      },
+                      {
+                        path: "/stock-adjustments/:id/edit",
+                        lazy: async () => ({ Component: (await inventory()).EditStockAdjustmentPage }),
                       },
                     ],
                   ),

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Combobox } from "@/components/shared/combobox";
+import { type Ref, useState } from "react";
+import { Combobox } from "./combobox";
 import { ApiError } from "@/lib/api-client";
 import type { RecordStatus, Resource } from "@/lib/resource";
 import { useDebounced } from "@/lib/use-debounced";
@@ -9,22 +9,28 @@ interface Named {
   name: string;
 }
 
-/** Chooses a category, brand or unit. The server searches, because a list can be longer than one page. */
+/** Chooses a record of master data. The server searches, because a list can be longer than one page. */
 export function RecordSelect<Row extends Named>({
   resource,
   value,
   selectedLabel,
   status,
+  describe,
+  onChange,
   ...combobox
 }: {
   resource: Pick<Resource<Row, Row, object>, "useList" | "useDetails">;
   label: string;
   value: string;
-  onChange: (value: string) => void;
+  onChange: (value: string, row?: Row) => void;
   /** The name of the current value, if the caller knows it. */
   selectedLabel?: string;
   /** Leaves out others. New references must be active. */
   status?: RecordStatus;
+  /** What tells apart records with similar names. */
+  describe?: (row: Row) => string;
+  triggerRef?: Ref<HTMLButtonElement>;
+  keepFocus?: boolean;
   noneLabel?: string;
   placeholder?: string;
   className?: string;
@@ -36,7 +42,7 @@ export function RecordSelect<Row extends Named>({
   const [text, setText] = useState("");
   const [chosen, setChosen] = useState<Named>();
   const search = useDebounced(text.trim());
-  const { data, error } = resource.useList({
+  const { data, error, isPlaceholderData } = resource.useList({
     search,
     status,
     page: 1,
@@ -44,6 +50,8 @@ export function RecordSelect<Row extends Named>({
     sortBy: "name",
     sortOrder: "asc",
   });
+  // The rows still belong to the text before. Enter would choose the wrong one, for example after a barcode scan.
+  const isSearching = text.trim() !== search || isPlaceholderData;
   const known = selectedLabel ?? (chosen?.id === value ? chosen.name : undefined);
   const isMissing = value !== "" && !known && data !== undefined && !data.rows.some(({ id }) => id === value);
   const { data: missing } = resource.useDetails(value, { enabled: isMissing });
@@ -54,19 +62,24 @@ export function RecordSelect<Row extends Named>({
       value={value}
       onChange={(id, option) => {
         setChosen(option && { id, name: option.label });
-        combobox.onChange(id);
+        onChange(
+          id,
+          data?.rows.find((row) => row.id === id),
+        );
       }}
       selectedLabel={known ?? missing?.name}
-      options={data?.rows.map(({ id, name }) => ({ value: id, label: name })) ?? []}
+      options={data?.rows.map((row) => ({ value: row.id, label: row.name, detail: describe?.(row) })) ?? []}
       search={{ text, onChange: setText }}
       message={
         error
           ? error instanceof ApiError
             ? error.message
             : "This could not be loaded."
-          : data
-            ? undefined
-            : "Loading…"
+          : !data
+            ? "Loading…"
+            : isSearching
+              ? "Searching…"
+              : undefined
       }
     />
   );

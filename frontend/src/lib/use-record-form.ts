@@ -7,13 +7,20 @@ import { notifySaved } from "./notify";
 import type { Saved } from "./resource";
 import { changedFields } from "./validation";
 
-/** The form of a new or existing record. An existing one is saved with only the fields that were changed. */
+/**
+ * The form of a new or existing record. An existing one is saved with only the fields that were changed.
+ *
+ * @param saveUnchanged Also saves a record without changes, because the server then calculates it again.
+ * @param toChanges Which fields of an existing record to send, if not those that were changed.
+ */
 export function useRecordForm<Input extends FieldValues, Output extends object, Details extends { id: string }>({
   schema,
   initial,
   id,
   create,
   update,
+  saveUnchanged = false,
+  toChanges = changedFields,
 }: {
   schema: z.ZodType<Output, Input>;
   initial: Input;
@@ -21,6 +28,8 @@ export function useRecordForm<Input extends FieldValues, Output extends object, 
   id?: string;
   create: (values: Output) => Promise<Saved<Details>>;
   update: (request: { id: string; changes: Partial<Output> }) => Promise<Saved<Details>>;
+  saveUnchanged?: boolean;
+  toChanges?: (initial: object, current: object, output: Output) => Partial<Output>;
 }) {
   const form = useForm<Input, unknown, Output>({
     resolver: zodResolver(schema),
@@ -32,8 +41,8 @@ export function useRecordForm<Input extends FieldValues, Output extends object, 
       if (id === undefined) {
         saved = await create(values);
       } else {
-        const changes = changedFields(form.formState.defaultValues ?? initial, form.getValues(), values);
-        if (Object.keys(changes).length === 0) {
+        const changes = toChanges(form.formState.defaultValues ?? initial, form.getValues(), values);
+        if (Object.keys(changes).length === 0 && !saveUnchanged) {
           toast.info("Nothing was changed");
           return onSaved(id);
         }

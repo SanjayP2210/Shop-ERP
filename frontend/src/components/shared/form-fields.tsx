@@ -100,6 +100,11 @@ export function TextAreaField({
   );
 }
 
+/** A date as `YYYY-MM-DD`, with the calendar of the browser. */
+export function DateField(props: ComponentProps<typeof TextField>) {
+  return <TextField type="date" min="1900-01-01" {...props} />;
+}
+
 /** What concerns the whole form, such as a problem with the connection. */
 export function FormError({ message }: { message?: string }) {
   if (!message) return null;
@@ -123,17 +128,20 @@ export function SubmitButton({ isPending, children }: { isPending: boolean; chil
 export function FormSection({
   title,
   description,
+  isGrid = true,
   children,
 }: {
   title: string;
-  description?: string;
+  description?: ReactNode;
+  /** Puts the fields in columns. */
+  isGrid?: boolean;
   children: ReactNode;
 }) {
   return (
     <section aria-label={title} className="rounded-lg border bg-card p-5 shadow-xs">
       <h2 className="font-semibold">{title}</h2>
       {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
-      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
+      <div className={cn("mt-4", isGrid && "grid gap-4 sm:grid-cols-2 lg:grid-cols-3")}>{children}</div>
     </section>
   );
 }
