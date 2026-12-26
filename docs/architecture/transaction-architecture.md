@@ -1,6 +1,6 @@
 # Transaction Architecture
 
-How financial and stock data stays correct. [Purchases](purchase-management.md), [stock](inventory-management.md) and [sales](../modules/sales-dispatch-management.md#concurrency-and-integrity) implement these rules. Payments do not exist yet.
+How financial and stock data stays correct. [Purchases](purchase-management.md), [stock](inventory-management.md) and [sales](../modules/sales-dispatch-management.md#concurrency-and-integrity) implement these rules. So do [payments](../accounting-financial-management.md#integrity-and-concurrency).
 
 The **safety rules** are Accepted where they come from [CLAUDE.md](../../CLAUDE.md): transactions for critical operations, no deletion of confirmed transactions, movement history, no overselling. The **mechanisms** are Proposed. The **business workflows** below are illustrations and are Pending confirmation.
 
@@ -19,12 +19,12 @@ The **safety rules** are Accepted where they come from [CLAUDE.md](../../CLAUDE.
 - Acquire locks in one fixed order to avoid deadlocks:
   1. Idempotency record
   2. Business (shared), because its state and time zone decide the result
-  3. Documents: a return before the purchase it returns
+  3. Documents, each kind sorted by ID: first what gives credit (payments, returns, opening balances), then what it settles or what is returned (refunds, opening balances, sales, purchases)
   4. Financial year (shared, so it cannot close mid-posting)
-  5. Supplier (shared)
+  5. Supplier or customer (shared, but a payment or opening balance excludes others of the same party), then the payment method (shared) and the UPI or bank reference
   6. Products, then their units, each sorted by ID, so that [what a movement relies on](product-management.md#for-the-inventory-module) cannot change. A posting takes `FOR NO KEY UPDATE` on products, so that movements of a product exclude each other without blocking foreign key checks. A draft of a purchase or return takes `FOR SHARE`, and one of a stock adjustment the same lock as a posting
   7. Stock balance rows, sorted by product then batch
-  8. Money rows: invoices being settled, accounts with a stored balance (sorted by ID)
+  8. Accounts with a stored balance, once there are any (sorted by ID)
   9. Document number counter, last, to keep it locked briefly
 - A missing balance row is created with `INSERT ... ON CONFLICT DO NOTHING` before locking.
 - A posting transaction may take 20 seconds and wait 8 seconds for a lock. A deadlock is retried, at most 3 attempts in all. Then, or after a lock timeout, the answer is `409 CONCURRENT_CHANGE`.
@@ -33,7 +33,7 @@ The **safety rules** are Accepted where they come from [CLAUDE.md](../../CLAUDE.
 
 Two independent protections:
 
-- **Idempotency key.** The client sends `Idempotency-Key` per user intent. The server stores it, unique per tenant, with the operation, a hash of the request and the user, and the ID of the affected record, in the same transaction as the work. A repeated request reads the record again, so it shows only what the user may see now.
+- **Idempotency key.** The client sends `Idempotency-Key` per user intent. It is mandatory for payments and allocations, which have no draft. The server stores it, unique per tenant, with the operation, a hash of the request and the user, and the ID of the affected record, in the same transaction as the work. A repeated request reads the record again, so it shows only what the user may see now.
 - **State guard.** Status changes are conditional (`... WHERE id = ? AND status = 'DRAFT'`); zero rows updated means someone else already acted.
 
 ```mermaid
@@ -69,8 +69,8 @@ A concurrent duplicate waits on the unique index until the first transaction fin
 | --- | --- | --- |
 | Purchase confirmation | Status, batches, stock-in movements, balances, supplier ledger | Draft only |
 | Sales confirmation | Status, number, batch allocation, stock-out movements, balances, customer ledger | Draft only; stock available; the [reviewed version](../modules/sales-dispatch-management.md#confirming-the-version-that-was-reviewed) for an exceptional discount or an old date |
-| Customer receipt | Receipt, cash or bank transaction, customer ledger, any allocations | Positive amount |
-| Supplier payment | Payment, cash or bank transaction, supplier ledger, any allocations | Positive amount; account balance rule Pending |
+| Customer receipt | Receipt, customer ledger, any allocations | Positive amount; not a [possible duplicate](../accounting-financial-management.md#repeated-and-similar-payments) |
+| Supplier payment | Payment, supplier ledger, any allocations | The same |
 | Payment allocation | Allocation rows, invoice settled amounts | Total allocated ≤ payment amount and ≤ each invoice's outstanding; same party |
 | Sales return | Return document, stock-in movements, ledger credit, what can still be dispatched | Cumulative returned ≤ sold, per original line; no contradiction with a later dispatch |
 | Dispatch | Dispatch, dispatched quantity | Cumulative dispatched ≤ dispatchable, per original line |
@@ -78,7 +78,7 @@ A concurrent duplicate waits on the unique index until the first transaction fin
 | Purchase return | Return document, stock-out movements, ledger debit | Cumulative returned ≤ purchased; stock available |
 | Financial reversal | Reversing records linked to the original, original marked reversed | One reversal per original |
 
-Stock leaves at confirmation, returns reference an invoice, and a return against a paid invoice leaves customer credit ([Sales and dispatch](../modules/sales-dispatch-management.md)). Whether confirmation also records a payment (cash sale) is Pending, for the payments module.
+Stock leaves at confirmation, returns reference an invoice, and a return against a paid invoice leaves customer credit ([Sales and dispatch](../modules/sales-dispatch-management.md)). A cash sale and its receipt are two requests for now (AD-55).
 
 ```mermaid
 sequenceDiagram
@@ -104,7 +104,7 @@ Any error rolls back everything, including the number taken, so a failure leaves
 - A reversal mirrors the original stock and ledger effects with new rows, a reason, the user and the date. Originals stay unchanged apart from status and reversal link.
 - Allocations are released before the underlying payment or invoice is reversed.
 - A reversal that would make stock negative (for example cancelling a purchase whose goods were sold) is rejected.
-- Who may reverse, and time limits, are Pending confirmation.
+- Owners and admins reverse payments (AD-56) and cancel sales (AD-46). Rules for purchases and returns are open ([OQ-16](../requirements/open-questions.md#oq-16-cancellation-rules)).
 
 ## Reconciliation
 

@@ -3,7 +3,7 @@ import { after, before, describe, it } from "node:test";
 import { TestDatabase, assertRejected } from "./support/database.ts";
 import {
   type Shop, TOTAL, cancelled, confirmPurchase, confirmSale, confirmSalesReturn, confirmedSale, createShop,
-  draftPurchase, draftSale, draftSalesReturn, insertCustomer, next,
+  draftPurchase, draftSale, draftSalesReturn, insertAllocation, insertCustomer, insertPayment, next,
 } from "./support/fixtures.ts";
 
 describe("purchases, sales and returns", () => {
@@ -132,8 +132,19 @@ describe("purchases, sales and returns", () => {
     const settle = (values: Record<string, string>) => run((s) => s.update("sales", sale.id, values));
     await assertRejected(settle({ payment_status: "PAID" }), /sales_settlement_check/);
     await assertRejected(settle({ paid_amount: "1181.01", outstanding_amount: "-0.01", payment_status: "PAID" }), /sales_settlement_check/);
-    await settle({ paid_amount: "181.00", outstanding_amount: "1000.00", payment_status: "PARTIALLY_PAID" });
-    await settle({ paid_amount: "181.00", credited_amount: "1000.00", outstanding_amount: "0", payment_status: "PAID" });
+    const partly = { paid_amount: "181.00", outstanding_amount: "1000.00", payment_status: "PARTIALLY_PAID" };
+    await assertRejected(settle(partly), /does not match its allocations/);
+    const pay = (amount: string) => run(async (s) => insertAllocation(s, shop, {
+      source_payment_id: await insertPayment(s, shop, { amount }), target_sale_id: sale.id, amount,
+    }));
+    const settled = () => run((s) => s.query(
+      "SELECT paid_amount, credited_amount, outstanding_amount, payment_status FROM sales WHERE id = $1", [sale.id]));
+    await pay("181.00");
+    assert.deepEqual(await settled(), [{ ...partly, credited_amount: "0.00" }]);
+    await pay("1000.00");
+    assert.deepEqual(await settled(), [
+      { paid_amount: "1181.00", credited_amount: "0.00", outstanding_amount: "0.00", payment_status: "PAID" },
+    ]);
   });
 
   it("cannot return more than was sold", async () => {
@@ -168,8 +179,15 @@ describe("purchases, sales and returns", () => {
   it("confirms a return and limits how much of its credit is used", async () => {
     const sale = await run((s) => confirmedSale(s, shop));
     const credit = await run((s) => draftSalesReturn(s, shop, sale));
-    await run((s) => confirmSalesReturn(s, shop, credit.id, { applied_amount: "1000.00" }));
-    await run((s) => s.update("sales_returns", credit.id, { allocated_amount: "181.00" }));
+    const payment = await run((s) => insertPayment(s, shop));
+    await run((s) => insertAllocation(s, shop, { source_payment_id: payment, target_sale_id: sale.id, amount: "181.00" }));
+    await run(async (s) => {
+      await confirmSalesReturn(s, shop, credit.id, { applied_amount: "1000.00" });
+      await s.update("sales", sale.id, { credited_amount: "1000.00", outstanding_amount: "0", payment_status: "PAID" });
+    });
+    await run(async (s) => insertAllocation(s, shop, {
+      source_sales_return_id: credit.id, target_sale_id: (await confirmedSale(s, shop)).id, amount: "181.00",
+    }));
     await assertRejected(
       run((s) => s.update("sales_returns", credit.id, { allocated_amount: "181.01" })), /sales_returns_credit_check/);
   });

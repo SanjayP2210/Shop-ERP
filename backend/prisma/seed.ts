@@ -2,6 +2,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client.ts";
 import { seedAccess } from "../src/modules/access/access-seed.ts";
+import { seedPaymentMethods } from "../src/modules/settings/payment-method-seed.ts";
 
 const connectionString = process.env.MIGRATION_DATABASE_URL;
 if (!connectionString) throw new Error("Set MIGRATION_DATABASE_URL (see .env.example)");
@@ -17,6 +18,7 @@ try {
     `Permissions created: ${permissionsCreated}. ` +
       `In ${businesses} business(es): roles created: ${rolesCreated}, permissions assigned: ${permissionsAssigned}.`,
   );
+  console.log(`Payment methods created in ${await seedPaymentMethods(client)} business(es).`);
 } finally {
   await client.$disconnect();
 }

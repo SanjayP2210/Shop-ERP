@@ -112,6 +112,7 @@ These are the defaults of a new business. The permission code of each capability
 | --- | --- | --- | --- |
 | **Ownership:** transfer it, deactivate the business, change or remove an owner, ownership-level settings | Yes | No | No |
 | **Settings:** business profile, financial years, numbering, payment methods | Yes | Yes | No |
+| Choose from the payment methods when recording a payment (AD-64) | Yes | Yes | Yes |
 | Manage users and roles, view audit log | Yes | Yes | No |
 | **View** suppliers, customers, products, categories, stock quantities, purchases, sales | Yes | Yes | Yes |
 | View customer and supplier ledgers | Yes | Yes | Yes |
@@ -128,7 +129,7 @@ These are the defaults of a new business. The permission code of each capability
 | **Purchases and returns:** create, edit, delete drafts, confirm | Yes | Yes | No |
 | **Correct:** cancel or reverse confirmed records | Yes | Yes | No |
 | Post stock adjustments and opening values | Yes | Yes | No |
-| Confirm a sale, purchase, return or adjustment, or record a dispatch, dated more than 7 days back ([OQ-09](open-questions.md#oq-09-financial-year-and-backdating)) | Yes | No | No |
+| Confirm a sale, purchase, return or adjustment, or record a dispatch, payment or opening balance, dated more than 7 days back ([OQ-09](open-questions.md#oq-09-financial-year-and-backdating)) | Yes | No | No |
 | **Payments:** record customer receipts | Yes | Yes | Yes |
 | Record supplier payments and refunds, reverse or reallocate payments | Yes | Yes | No |
 | **Reports:** sales, stock quantities, customer outstanding | Yes | Yes | Yes |

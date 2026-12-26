@@ -1,6 +1,6 @@
 # Business Rules and Validations
 
-The central list of rules. All are enforced by the backend. Rules marked **R** are Required; **P** are Proposed, with the related open question where one applies; **D** are Decided in the linked question. Status labels are defined in [Business requirements](business-requirements.md#status-labels).
+The central list of rules. All are enforced by the backend. Rules marked **R** are Required; **P** are Proposed, with the related open question where one applies; **D** are Decided in the linked question or decision. Status labels are defined in [Business requirements](business-requirements.md#status-labels).
 
 ## Identity and uniqueness
 
@@ -70,14 +70,16 @@ Illustration (the rate is an example only): 10 units at 125.00, 10% discount, 5%
 
 ## Payments and balances
 
+Decided in AD-55 to AD-67 and implemented in [Accounting and financial management](../accounting-financial-management.md).
+
 | ID | Rule | Status |
 | --- | --- | --- |
-| BR-17 | A payment amount is above zero. Total allocations do not exceed the payment, and no allocation exceeds the invoice's outstanding. Payment and invoice belong to the same party | P |
-| BR-18 | One user submission creates at most one payment, however often it is sent | P |
-| BR-19 | A payment matching another on party, amount, date, method and reference raises a warning that must be deliberately overridden; the override is audited. A repeated non-empty UPI or bank reference also warns | P |
-| BR-20 | A refund does not exceed the party's available credit or advance | P |
-| BR-21 | Invoice outstanding = total − allocated payments − applied return credits, never below zero | P |
-| BR-22 | Party balance is derived from ledger entries. Customer: debit − credit. Supplier: credit − debit. See [perspective](module-requirements.md#accounting-perspective) | P |
+| BR-17 | A payment amount is above zero. Total allocations do not exceed the payment, and no allocation exceeds the invoice's outstanding. Payment and invoice belong to the same party | D |
+| BR-18 | One user submission creates at most one payment, however often it is sent | D |
+| BR-19 | A payment matching another on party, amount, date, method and reference raises a warning that must be deliberately overridden; the override is audited. A repeated non-empty UPI or bank reference also warns, whatever the party or type of the payment | D |
+| BR-20 | A refund does not exceed the party's available credit or advance. The credit of a return is not refunded while anything is owed for its own invoice or bill (AD-65). A refund is reversed only if its money came back or was never paid out (AD-66). It stays when a payment behind it is reversed, and that part is owed again (AD-67) | D |
+| BR-21 | Invoice outstanding = total − allocated payments − applied return credits, never below zero | D |
+| BR-22 | Party balance is derived from ledger entries. Customer: debit − credit. Supplier: credit − debit. See [perspective](module-requirements.md#accounting-perspective) | D |
 
 ## Returns, cancellation and history
 
@@ -87,7 +89,7 @@ Illustration (the rate is an example only): 10 units at 125.00, 10% discount, 5%
 | BR-24 | A return refers to an original confirmed document and uses its price, discount and tax ([OQ-17](open-questions.md#oq-17-return-conditions)) | D |
 | BR-25 | Confirmed documents are not edited ([OQ-15](open-questions.md#oq-15-editing-after-confirmation)) | D |
 | BR-26 | Confirmed financial transactions are never physically deleted; corrections are linked reversals with reason, user and time | R |
-| BR-27 | A document is cancelled at most once, and not while it has a confirmed return or when reversal would make stock negative. A sale is not cancelled while it has any return or an active dispatch ([OQ-16](open-questions.md#oq-16-cancellation-rules)) | D (sales), P |
+| BR-27 | A document is cancelled at most once, and not while it has a confirmed return or when reversal would make stock negative. A sale is not cancelled while it has any return, an active dispatch, or an allocated payment or credit ([OQ-16](open-questions.md#oq-16-cancellation-rules)) | D (sales), P |
 | BR-28 | No posting is dated in a closed financial year, or in the future ([OQ-09](open-questions.md#oq-09-financial-year-and-backdating)) | D |
 | BR-29 | Audit records, stock movements and ledger entries are append-only | P |
 | BR-30 | Master data referenced by any transaction is deactivated, not deleted | P |

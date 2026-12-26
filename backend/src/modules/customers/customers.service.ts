@@ -4,7 +4,14 @@ import { containsText } from "../../database/text-filter.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { RecordStatus } from "../../generated/prisma/enums.ts";
 import { AuditService, auditValues, changedValues } from "../audit/index.ts";
-import { type Warning, duplicateWarnings, nextPartyCode, partyMatches, rejectDuplicates } from "../parties/index.ts";
+import {
+  type PartyIdentity,
+  type Warning,
+  duplicateWarnings,
+  nextPartyCode,
+  partyMatches,
+  rejectDuplicates,
+} from "../parties/index.ts";
 import type { CreateCustomerDto } from "./dto/create-customer.dto.ts";
 import type { ListCustomersDto } from "./dto/list-customers.dto.ts";
 import type { UpdateCustomerDto } from "./dto/update-customer.dto.ts";
@@ -201,6 +208,30 @@ export class CustomersService {
       billingAddress: [billingAddress, place].filter(Boolean).join("\n") || null,
       shippingAddress: shippingAddresses[0]?.address ?? null,
     };
+  }
+
+  /**
+   * Whom a payment or ledger is about. Also an inactive one, as old debts are still paid. Undefined for one that is
+   * not of the business.
+   *
+   * @param lock Makes other payments of the same customer wait until the transaction ends.
+   */
+  async identify(
+    tx: TenantClient,
+    tenantId: string,
+    id: string,
+    { lock }: { lock: boolean },
+  ): Promise<PartyIdentity | undefined> {
+    if (lock) {
+      await tx.$queryRaw`
+        SELECT 1 FROM customers WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid FOR NO KEY UPDATE`;
+    }
+    const customer = await tx.customer.findFirst({
+      where: { tenantId, id },
+      select: { customerCode: true, name: true, status: true },
+    });
+    if (!customer) return undefined;
+    return { id, code: customer.customerCode, name: customer.name, status: customer.status };
   }
 
   private async find(tx: TenantClient, tenantId: string, id: string): Promise<Customer> {

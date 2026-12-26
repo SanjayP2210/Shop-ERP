@@ -238,15 +238,15 @@ Workflows: [full](workflows.md#6-sales-with-full-payment), [partial](workflows.m
 | Customer refund | Out | Debit customer |
 | Supplier refund | In | Credit supplier |
 
-Methods: cash, UPI, bank transfer, cheque and other methods configured by the business (Required). A method with history is deactivated, not deleted.
+Methods: cash, UPI, bank transfer, cheque and other methods configured by the business (Required). A method with history is deactivated, not renamed or deleted.
 
 A payment holds: party, date, amount, method, reference (UPI or bank transaction ID, cheque number and date), receiving or paying account if accounts are in scope, notes and allocations.
 
 Allocation:
 
 - A payment may settle several invoices, and an invoice may be settled by several payments.
-- Allocation targets are confirmed invoices and opening balances of the same party.
-- The system suggests oldest first; the user may change it ([OQ-20](open-questions.md#oq-20-payment-allocation-and-advances)).
+- Allocation targets of the same party are confirmed invoices and bills, opening balances, and refunds that are owed again because the payment they paid back was reversed ([AD-67](../accounting-financial-management.md#ad-67-reversing-a-payment-that-was-refunded-in-part)).
+- Unpaid documents are listed oldest first, and the user names those that a payment settles ([OQ-20](open-questions.md#oq-20-payment-allocation-and-advances)).
 - Any unallocated amount is an **advance**, available for later allocation or refund.
 
 Outstanding and status:
@@ -261,7 +261,9 @@ Duplicate prevention: see [BR-18 and BR-19](business-rules.md#payments-and-balan
 
 Payment history is available per party and per invoice, including reversed entries.
 
-Cheques are Pending ([OQ-21](open-questions.md#oq-21-cheque-handling)).
+A cheque counts when it is received, and is not recorded before its own date ([OQ-21](open-questions.md#oq-21-cheque-handling)).
+
+Implemented in [Accounting and financial management](../accounting-financial-management.md).
 
 Workflows: [customer collection](workflows.md#9-customer-payment-collection), [supplier payment](workflows.md#10-supplier-payment).
 

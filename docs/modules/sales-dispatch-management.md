@@ -154,7 +154,7 @@ The user picks the batch of every line of a product with batch tracking. Nothing
 
 ### Cancellation
 
-By an owner or admin, with a reason, while the invoice's financial year is open, it has no return (delete a draft return first) and no active dispatch. Today's date must be open for posting too. The goods come back as `REVERSAL` movements at the cost they left with, and the ledger entry is reversed. Nothing is deleted, and the number stays used.
+By an owner or admin, with a reason, while the invoice's financial year is open, it has no return (delete a draft return first), no active dispatch, and no allocated payment or credit (`409 SALE_HAS_PAYMENTS`). [Release](../accounting-financial-management.md#allocation) those first; a released receipt is an advance. Today's date must be open for posting too. The goods come back as `REVERSAL` movements at the cost they left with, and the ledger entry is reversed. Nothing is deleted, and the number stays used.
 
 ## Dispatches
 
@@ -215,16 +215,13 @@ A return names one confirmed invoice; there is no time limit. Every line has a q
 
 A line can be returned up to what was sold less what confirmed returns took back, at a date that does not [contradict a later dispatch](#what-can-be-dispatched). Each amount is the invoice line's in proportion, so that the returns of a line add up to exactly its amounts. The invoice total was rounded to whole rupees, so the return that brings back the last of the invoice credits exactly what is left of the total, and no earlier return credits more than that. The difference is the round-off of the credit note.
 
-A confirmed return is the credit note, numbered `CRN/…`. Its total first lowers what is owed for the invoice (`appliedAmount`). The rest is `creditBalance`, credit of the customer. No money is paid out.
+A confirmed return is the credit note, numbered `CRN/…`. Its total first lowers what is owed for the invoice (`appliedAmount`). The rest is `creditBalance`, credit of the customer. The return pays no money out; a [refund](../accounting-financial-management.md#refunds) does.
 
 ## Accounting boundary
 
-Confirmation debits the customer ledger; a credit note credits it; cancellation reverses the debit. Nothing records receipts, so every invoice stays unpaid until the payments module exists, cash sales included.
+Confirmation debits the customer ledger; a credit note credits it; cancellation reverses the debit.
 
-For that module:
-
-- Allocate receipts to `sales.outstanding_amount`, and keep `paid_amount` and `payment_status` in step. Cancellation already refuses a sale with a paid amount.
-- Customer credit is `grand_total - applied_amount - allocated_amount` of a confirmed return. Use it through `payment_allocations` from the return, and raise `allocated_amount`. Do not post it to the ledger again: the credit note already did.
+Receipts, refunds and the use of credit notes are in [Accounting and financial management](../accounting-financial-management.md). An invoice stays unpaid until its receipt is entered, cash sales included.
 
 ## Concurrency and integrity
 

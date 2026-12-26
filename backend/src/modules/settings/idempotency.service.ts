@@ -9,13 +9,25 @@ import {
 import type { Request } from "express";
 import type { TenantClient, TenantScope } from "../../database/tenant-database.ts";
 
-/** The `Idempotency-Key` header, or undefined without one. */
-export const IdempotencyKey = createParamDecorator((_: unknown, context: ExecutionContext): string | undefined => {
+function keyOf(context: ExecutionContext): string | undefined {
   const key = context.switchToHttp().getRequest<Request>().header("Idempotency-Key");
   if (key === undefined || /^[\x21-\x7e]{1,200}$/.test(key)) return key;
   throw new BadRequestException({
     code: "INVALID_IDEMPOTENCY_KEY",
     message: "The Idempotency-Key header must have 1 to 200 visible ASCII characters",
+  });
+}
+
+/** The `Idempotency-Key` header, or undefined without one. */
+export const IdempotencyKey = createParamDecorator((_: unknown, context: ExecutionContext) => keyOf(context));
+
+/** The same, for a request that would post money twice if it were repeated without one. */
+export const RequiredIdempotencyKey = createParamDecorator((_: unknown, context: ExecutionContext): string => {
+  const key = keyOf(context);
+  if (key !== undefined) return key;
+  throw new BadRequestException({
+    code: "IDEMPOTENCY_KEY_REQUIRED",
+    message: "Send an Idempotency-Key header, so that repeating the request cannot post it twice",
   });
 });
 

@@ -2,7 +2,7 @@
 
 What Task 2 implemented. The overall design, including parts not built yet, is in [Backend architecture](backend-architecture.md). Setup and commands are in the [backend README](../../backend/README.md), and settings in [Backend environment](backend-environment.md).
 
-Task 3 added [authentication and authorization](authentication.md), Task 4 [business management](business-management.md), Task 5 [product management](product-management.md), Task 6 [suppliers and customers](supplier-customer-management.md), and Task 7 [purchases](purchase-management.md) and [inventory](inventory-management.md). Redis, the job worker, sales, payments and reports are **not** implemented.
+Task 3 added [authentication and authorization](authentication.md), Task 4 [business management](business-management.md), Task 5 [product management](product-management.md), Task 6 [suppliers and customers](supplier-customer-management.md), Task 7 [purchases](purchase-management.md) and [inventory](inventory-management.md), Task 8 [sales](../modules/sales-dispatch-management.md), and Task 9 [payments and ledgers](../accounting-financial-management.md). Redis, the job worker and reports are **not** implemented.
 
 ## Structure
 
@@ -16,7 +16,7 @@ backend/src/
 ├── database/               # Prisma Client and tenant transactions
 ├── health/
 ├── modules/                # access, accounting, audit, auth, catalog, customers, inventory,
-│                           # parties, purchases, settings, suppliers, tenants
+│                           # parties, payments, purchases, sales, settings, suppliers, tenants
 └── generated/prisma/       # Generated, not committed
 ```
 
