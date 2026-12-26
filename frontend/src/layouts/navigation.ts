@@ -43,6 +43,9 @@ export interface NavigationSection {
   items: readonly NavigationItem[];
 }
 
+/** The API asks for both, because the entries of an account show what was paid to suppliers. */
+const VIEW_ACCOUNTS: Requirement = ["financial-accounts:view", "inventory:view-cost"];
+
 const NAVIGATION: readonly NavigationSection[] = [
   { label: "Overview", items: [{ label: "Dashboard", icon: LayoutDashboard, to: "/" }] },
   {
@@ -98,13 +101,12 @@ const NAVIGATION: readonly NavigationSection[] = [
     ],
   },
   {
-    // The API has neither this module nor permissions for it yet (Task 10).
     label: "Cash & Bank",
     items: [
-      { label: "Financial Accounts", icon: Landmark },
-      { label: "Account Statements", icon: FileText },
-      { label: "Transfers", icon: ArrowLeftRight },
-      { label: "Expenses", icon: Wallet },
+      { label: "Financial Accounts", icon: Landmark, require: VIEW_ACCOUNTS },
+      { label: "Account Statements", icon: FileText, require: VIEW_ACCOUNTS },
+      { label: "Transfers", icon: ArrowLeftRight, require: VIEW_ACCOUNTS },
+      { label: "Expenses", icon: Wallet, require: ["expenses:view"] },
     ],
   },
   {

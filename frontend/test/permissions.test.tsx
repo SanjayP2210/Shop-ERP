@@ -25,14 +25,22 @@ describe("permissions", () => {
 describe("navigation", () => {
   it("shows an owner everything", () => {
     expect(labels(permissionsOf("BUSINESS_OWNER"))).toEqual(
-      expect.arrayContaining(["Suppliers", "Purchase Bills", "Users & Members", "Audit Logs"]),
+      expect.arrayContaining(["Suppliers", "Purchase Bills", "Transfers", "Expenses", "Users & Members", "Audit Logs"]),
     );
   });
 
   it("follows the permissions of staff", () => {
     const staff = labels(permissionsOf("STAFF"));
     expect(staff).toEqual(expect.arrayContaining(["Products", "Suppliers", "Customers", "Customer Receipts"]));
-    for (const hidden of ["Purchase Returns", "Sales Returns", "Supplier Payments", "Users & Members", "Audit Logs"]) {
+    for (const hidden of [
+      "Purchase Returns",
+      "Sales Returns",
+      "Supplier Payments",
+      "Financial Accounts",
+      "Expenses",
+      "Users & Members",
+      "Audit Logs",
+    ]) {
       expect(staff).not.toContain(hidden);
     }
   });

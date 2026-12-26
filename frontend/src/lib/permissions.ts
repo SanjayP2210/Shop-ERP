@@ -39,6 +39,8 @@ export const PERMISSION_CODES = [
   "supplier-payments:create",
   "customer-ledgers:view",
   "supplier-ledgers:view",
+  "financial-accounts:view",
+  "expenses:view",
   "reports:view-operational",
   "reports:view-financial",
 ] as const;
