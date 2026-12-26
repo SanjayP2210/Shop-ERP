@@ -1,0 +1,162 @@
+import { Eye, Pencil, Plus, Power } from "lucide-react";
+import { Link } from "react-router";
+import type { Column } from "@/components/shared/data-table";
+import { PageHeader } from "@/components/shared/page-header";
+import { PermissionGuard } from "@/components/shared/permission-guard";
+import { ResourceList } from "@/components/shared/resource-list";
+import { RowActions } from "@/components/shared/row-actions";
+import { STATUS_OPTIONS } from "@/components/shared/options";
+import { FilterDropdown } from "@/components/shared/simple-select";
+import { EmptyState } from "@/components/shared/states";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { NO_VALUE, formatPercent, formatUnitPrice } from "@/lib/format";
+import { useListParams } from "@/lib/use-list-params";
+import { type Product, brands, categories, products } from "./api";
+import { RecordSelect } from "./record-select";
+import { useProductActions } from "./use-product-actions";
+
+const SORTABLE = ["name", "productCode", "createdAt", "updatedAt"] as const;
+const FILTERS = { status: ["ACTIVE", "INACTIVE"], categoryId: null, brandId: null } as const;
+
+export function ProductsPage() {
+  const params = useListParams({ sortable: SORTABLE, filters: FILTERS });
+  const query = products.useList(params.query);
+  const actions = useProductActions();
+
+  const columns: Column<Product, (typeof SORTABLE)[number]>[] = [
+    {
+      id: "name",
+      header: "Product",
+      sort: "name",
+      cell: ({ id, name, brand, productCode }) => (
+        <div className="max-w-40 sm:max-w-72">
+          <Link to={`/products/${id}`} className="block truncate font-medium text-foreground hover:underline">
+            {name}
+          </Link>
+          <span className="block truncate text-xs text-muted-foreground">
+            <span className="md:hidden">{productCode} </span>
+            {brand?.name}
+          </span>
+        </div>
+      ),
+    },
+    { id: "productCode", header: "Code", sort: "productCode", hideBelow: "md", cell: ({ productCode }) => productCode },
+    { id: "category", header: "Category", hideBelow: "lg", cell: ({ category }) => category.name },
+    { id: "unit", header: "Unit", hideBelow: "xl", cell: ({ unit }) => unit.symbol },
+    { id: "gst", header: "GST", align: "right", hideBelow: "xl", cell: ({ gstRate }) => formatPercent(gstRate) },
+  ];
+  if (actions.canViewCost) {
+    columns.push({
+      id: "purchasePrice",
+      header: "Purchase price",
+      align: "right",
+      hideBelow: "lg",
+      cell: ({ purchasePrice }) => (purchasePrice === undefined ? NO_VALUE : formatUnitPrice(purchasePrice)),
+    });
+  }
+  columns.push(
+    {
+      id: "sellingPrice",
+      header: "Selling price",
+      align: "right",
+      cell: ({ sellingPrice }) => formatUnitPrice(sellingPrice),
+    },
+    {
+      id: "mrp",
+      header: "MRP",
+      align: "right",
+      hideBelow: "md",
+      cell: ({ mrp }) => (mrp === null ? NO_VALUE : formatUnitPrice(mrp)),
+    },
+    { id: "status", header: "Status", hideBelow: "md", cell: ({ status }) => <StatusBadge status={status} /> },
+    {
+      id: "actions",
+      header: "Actions",
+      hideHeader: true,
+      align: "right",
+      cell: (product) => (
+        <RowActions name={product.name}>
+          <DropdownMenuItem asChild>
+            <Link to={`/products/${product.id}`}>
+              <Eye /> View
+            </Link>
+          </DropdownMenuItem>
+          {actions.canEdit && (
+            <DropdownMenuItem asChild>
+              <Link to={`/products/${product.id}/edit`}>
+                <Pencil /> Edit
+              </Link>
+            </DropdownMenuItem>
+          )}
+          {actions.mayToggle(product) && (
+            <DropdownMenuItem disabled={actions.isPending} onSelect={() => actions.toggle(product)}>
+              <Power /> {product.status === "ACTIVE" ? "Deactivate" : "Activate"}
+            </DropdownMenuItem>
+          )}
+        </RowActions>
+      ),
+    },
+  );
+
+  const addButton = (
+    <PermissionGuard require={["products:create"]}>
+      <Button asChild>
+        <Link to="/products/new">
+          <Plus /> Add product
+        </Link>
+      </Button>
+    </PermissionGuard>
+  );
+
+  return (
+    <>
+      <PageHeader title="Products" description="Everything that the business buys and sells." actions={addButton} />
+      <ResourceList
+        label="Products"
+        searchLabel="Search by name, code or barcode"
+        params={params}
+        query={query}
+        columns={columns}
+        filters={
+          <>
+            <FilterDropdown
+              label="Status"
+              all="All statuses"
+              value={params.filters.status}
+              onChange={(value) => params.setFilter("status", value)}
+              options={STATUS_OPTIONS}
+            />
+            <PermissionGuard require={["categories:view"]}>
+              <RecordSelect
+                resource={categories}
+                label="Category"
+                noneLabel="All categories"
+                placeholder="All categories"
+                value={params.filters.categoryId ?? ""}
+                onChange={(id) => params.setFilter("categoryId", id)}
+                className="w-44"
+              />
+              <RecordSelect
+                resource={brands}
+                label="Brand"
+                noneLabel="All brands"
+                placeholder="All brands"
+                value={params.filters.brandId ?? ""}
+                onChange={(id) => params.setFilter("brandId", id)}
+                className="w-40"
+              />
+            </PermissionGuard>
+          </>
+        }
+        empty={
+          <EmptyState title="No products yet" action={addButton}>
+            Every product needs a category and a unit, so add those first.
+          </EmptyState>
+        }
+      />
+      {actions.dialog}
+    </>
+  );
+}
