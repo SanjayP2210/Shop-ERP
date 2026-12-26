@@ -7,7 +7,7 @@ import { Pagination } from "@/components/shared/pagination";
 import { ReasonDialog } from "@/components/shared/reason-dialog";
 import { EmptyState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
-import { describeError, isUncertain } from "@/lib/form-errors";
+import { describeError, isRefused, isUncertain } from "@/lib/form-errors";
 import { formatAmount, formatDate, formatMoney } from "@/lib/format";
 import { useCan } from "@/lib/permissions";
 import { AllocationFields } from "./allocation-fields";
@@ -22,7 +22,6 @@ import {
   useReleaseAllocation,
 } from "./api";
 import { PARTIES, recordName } from "./parties";
-import { isRefused } from "./refusals";
 import { RecordLink } from "./record-link";
 
 /** Uses an advance or a credit for unpaid documents of the same customer or supplier. */

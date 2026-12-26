@@ -27,6 +27,59 @@ export function useRequestKey() {
   };
 }
 
+/**
+ * Records something that has happened and is never edited, such as a payment. The same request is sent with the same
+ * key, so that sending it again after an unclear failure records nothing twice. It is never sent again by itself, also
+ * not after being offline.
+ *
+ * @param list Path of the list that shows it, which starts the keys of its queries.
+ * @param affects Paths of everything that changes with it.
+ */
+export function useRecord<Details extends { id: string }>({
+  path,
+  list = path,
+  details,
+  affects,
+}: {
+  path: string;
+  list?: string;
+  details: z.ZodType<Details>;
+  affects: readonly string[];
+}) {
+  const client = useQueryClient();
+  const key = useRequestKey();
+  return useMutation({
+    networkMode: "always",
+    mutationFn: async (body: object) =>
+      (await api.post(path, details, body, { idempotencyKey: key.of([path, body]) })).data,
+    onSuccess: (saved) => {
+      key.finish();
+      client.setQueryData([list, "details", saved.id], saved);
+    },
+    // It may be recorded although no answer arrived.
+    onSettled: () => refresh(client, affects),
+  });
+}
+
+/** Takes something recorded back with an opposite entry. The API refuses to do it a second time. */
+export function useReversal<Details, Body extends { reason: string }>({
+  path,
+  details,
+  affects,
+}: {
+  path: string;
+  details: z.ZodType<Details>;
+  affects: readonly string[];
+}) {
+  const client = useQueryClient();
+  return useMutation({
+    networkMode: "always",
+    mutationFn: async ({ id, ...body }: Body & { id: string }) =>
+      (await api.post(`${path}/${id}/reverse`, details, body)).data,
+    onSettled: () => refresh(client, affects),
+  });
+}
+
 export interface ConfirmRequest {
   id: string;
   /** Of the draft that the user has seen. */
@@ -155,6 +208,16 @@ export const documentFields = {
   updatedById: z.string().nullable(),
   confirmedAt: z.string().nullable(),
   confirmedById: z.string().nullable(),
+};
+
+/** What everything has that is recorded at once and never edited, such as a payment. */
+export const postingFields = {
+  status: z.enum(["POSTED", "REVERSED"]),
+  reversedAt: z.string().nullable(),
+  reversedById: z.string().nullable(),
+  reversalReason: z.string().nullable(),
+  createdAt: z.string(),
+  createdById: z.string(),
 };
 
 /** A draft gets its number when it is confirmed. */

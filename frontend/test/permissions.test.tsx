@@ -19,6 +19,11 @@ describe("permissions", () => {
     expect(isAllowed(["sales:view"], ["sales:view", "products:view"])).toBe(false);
     expect(isAllowed(["sales:view"], { any: ["sales:view", "products:view"] })).toBe(true);
     expect(isAllowed([], [])).toBe(true);
+    // A list inside `any` counts only as a whole.
+    const either = { any: [["financial-accounts:view", "inventory:view-cost"], "expenses:view"] } as const;
+    expect(isAllowed(["financial-accounts:view"], either)).toBe(false);
+    expect(isAllowed(["financial-accounts:view", "inventory:view-cost"], either)).toBe(true);
+    expect(isAllowed(["expenses:view"], either)).toBe(true);
   });
 });
 
@@ -37,7 +42,12 @@ describe("navigation", () => {
       "Sales Returns",
       "Supplier Payments",
       "Financial Accounts",
+      "Account Statements",
+      "Default Accounts",
+      "Transfers",
+      "Adjustments",
       "Expenses",
+      "Expense Categories",
       "Users & Members",
       "Audit Logs",
     ]) {
@@ -49,8 +59,8 @@ describe("navigation", () => {
     await openAs(undefined, "/categories", { "GET /product-categories": () => page([category]) });
     const main = await screen.findByRole("navigation", { name: "Main" });
     expect(within(main).getByRole("link", { name: "Categories" })).toHaveAttribute("aria-current", "page");
-    expect(within(main).queryByRole("link", { name: /Expenses/ })).not.toBeInTheDocument();
-    expect(within(main).getByText("Expenses").closest("[aria-disabled=true]")).toHaveTextContent(/soon/i);
+    expect(within(main).queryByRole("link", { name: /Audit Logs/ })).not.toBeInTheDocument();
+    expect(within(main).getByText("Audit Logs").closest("[aria-disabled=true]")).toHaveTextContent(/soon/i);
     expect(within(main).getByRole("link", { name: "Sales Bills" })).toHaveAttribute("href", "/sales-bills");
   });
 

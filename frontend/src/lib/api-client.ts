@@ -40,7 +40,7 @@ export class ApiError extends Error {
 export type QueryValues = Record<string, string | number | boolean | undefined>;
 
 export interface RequestOptions {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   query?: QueryValues;
   body?: unknown;
   signal?: AbortSignal;

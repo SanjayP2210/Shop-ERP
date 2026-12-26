@@ -1,5 +1,4 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CircleCheck } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { type UseFormReturn, useForm, useWatch } from "react-hook-form";
 import { Link, useSearchParams } from "react-router";
@@ -8,11 +7,14 @@ import { Row } from "@/components/shared/amounts";
 import { DecimalField, FormField, FormSection } from "@/components/shared/form-fields";
 import { FormPage } from "@/components/shared/form-page";
 import { PageHeader } from "@/components/shared/page-header";
+import { RecordedCard } from "@/components/shared/recorded-card";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
+import { TooOldNotice } from "@/components/shared/too-old-notice";
 import { useUnsavedChanges } from "@/components/shared/use-unsaved-changes";
 import { Button } from "@/components/ui/button";
+import { chequeProblems, useMethodOptions } from "@/features/cash-bank";
 import { Exact, isPositive, parse } from "@/lib/amounts";
-import { useIsTooOld, useToday } from "@/lib/business";
+import { useToday } from "@/lib/business";
 import { showServerErrors } from "@/lib/form-errors";
 import { formatDate, formatMoney } from "@/lib/format";
 import { useCan } from "@/lib/permissions";
@@ -21,23 +23,37 @@ import { AllocationFields } from "./allocation-fields";
 import { type Parts, allocatedOf, partsProblem, targetsOf } from "./allocation-parts";
 import { type PaymentDetails, type PaymentType, usePartyOutstanding } from "./api";
 import { MoneyFields } from "./money-fields";
-import { type MoneyValues, chequeProblems, moneyShape, moneyValues, useMoneyOptions } from "./money-options";
+import { type MoneyValues, moneyShape, moneyValues } from "./money-options";
 import { MONEY, PARTIES } from "./parties";
 import { PartySelect } from "./party-select";
-import { useRecording } from "./use-recording";
+import { useMoneyRecording } from "./use-money-recording";
 
-/** After recording. Users who may record but not look up payments cannot open its page, so this says it all. */
 function Recorded({ payment, onAnother }: { payment: PaymentDetails; onAnother: () => void }) {
   const can = useCan();
   const { kind, noun } = MONEY[payment.paymentType];
   const { party, paymentNumber, amount, allocatedAmount, unallocatedAmount } = payment;
   return (
-    <section aria-label="Recorded" className="max-w-xl rounded-lg border bg-card p-6 shadow-xs">
-      <CircleCheck className="size-8 text-success" aria-hidden />
-      <h2 className="mt-3 text-lg font-semibold">{paymentNumber} is recorded</h2>
-      <p className="text-sm text-muted-foreground">
-        {party.name} · {formatDate(payment.paymentDate)} · {payment.paymentMethod.name}
-      </p>
+    <RecordedCard
+      number={paymentNumber}
+      description={[party.name, formatDate(payment.paymentDate), payment.paymentMethod.name].join(" · ")}
+      actions={
+        <>
+          {can("payments:view") && (
+            <Button asChild>
+              <Link to={`/payments/${payment.id}`}>Open the {noun}</Link>
+            </Button>
+          )}
+          {can(...PARTIES[kind].ledger) && (
+            <Button asChild variant="outline">
+              <Link to={`/${kind}-ledger?${kind}Id=${party.id}`}>{PARTIES[kind].label} ledger</Link>
+            </Button>
+          )}
+          <Button variant="outline" onClick={onAnother}>
+            Record another {noun}
+          </Button>
+        </>
+      }
+    >
       {amount !== undefined && allocatedAmount !== undefined && unallocatedAmount !== undefined && (
         <dl className="mt-4 space-y-1.5 text-sm">
           <Row label="Amount" value={formatMoney(amount)} />
@@ -47,22 +63,7 @@ function Recorded({ payment, onAnother }: { payment: PaymentDetails; onAnother: 
           )}
         </dl>
       )}
-      <div className="mt-5 flex flex-wrap gap-2">
-        {can("payments:view") && (
-          <Button asChild>
-            <Link to={`/payments/${payment.id}`}>Open the {noun}</Link>
-          </Button>
-        )}
-        {can(...PARTIES[kind].ledger) && (
-          <Button asChild variant="outline">
-            <Link to={`/${kind}-ledger?${kind}Id=${party.id}`}>{PARTIES[kind].label} ledger</Link>
-          </Button>
-        )}
-        <Button variant="outline" onClick={onAnother}>
-          Record another {noun}
-        </Button>
-      </div>
-    </section>
+    </RecordedCard>
   );
 }
 
@@ -139,15 +140,6 @@ export function RecordingPage({
   );
 }
 
-export function TooOldNotice({ date }: { date: string }) {
-  if (!useIsTooOld(date || "9999-12-31")) return null;
-  return (
-    <p className="text-sm text-warning">
-      This is dated more than 7 days ago. Only the owner may record it, so the server will refuse it.
-    </p>
-  );
-}
-
 const formSchema = (today: string) => z.object({ ...moneyShape(today), amount: positiveDecimal(18, 2) });
 type FormValues = z.input<ReturnType<typeof formSchema>>;
 type FormOutput = z.output<ReturnType<typeof formSchema>>;
@@ -172,9 +164,9 @@ function MoneyForm({
     control,
     name: ["paymentMethodId", "financialAccountId", "amount", "paymentDate"],
   });
-  const options = useMoneyOptions(methodId, accountId);
+  const options = useMethodOptions(methodId, accountId);
   const party = usePartyOutstanding(kind, canAllocate ? partyId : "");
-  const recording = useRecording({
+  const recording = useMoneyRecording({
     type,
     partyId,
     onRecorded,
@@ -185,8 +177,9 @@ function MoneyForm({
   useEffect(() => onLock(isLocked), [isLocked, onLock]);
 
   const submit = form.handleSubmit((values) => {
-    for (const { field, message } of chequeProblems(values, options.method)) setError(field, { message });
-    if (chequeProblems(values, options.method).length > 0) return;
+    const problems = chequeProblems(values.paymentDate, values, options.method);
+    for (const { field, message } of problems) setError(field, { message });
+    if (problems.length > 0) return;
     if (!options.account) return setError("financialAccountId", { message: "Choose a cash or bank account" });
     const problem = partsProblem(parts, values.amount);
     if (problem) return setError("root.server", { message: problem });
@@ -241,7 +234,7 @@ function MoneyForm({
             {...register("amount")}
           />
           <MoneyFields
-            {...(form as unknown as Pick<UseFormReturn<MoneyValues>, "register" | "setValue">)}
+            form={form as unknown as Pick<UseFormReturn<MoneyValues>, "register" | "setValue">}
             errors={errors}
             options={options}
             paymentDate={paymentDate}

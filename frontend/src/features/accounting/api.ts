@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as z from "zod";
 import { ApiError, type QueryValues } from "@/lib/api-client";
-import { useRequestKey } from "@/lib/documents";
+import { useRecord, useRequestKey, useReversal } from "@/lib/documents";
 import { useCan } from "@/lib/permissions";
 import { getPage, refresh } from "@/lib/resource";
 import { api } from "@/lib/session";
@@ -19,6 +19,7 @@ const MONEY = [
   "/sales-returns",
   "/purchase-bills",
   "/purchase-returns",
+  "/financial-accounts",
 ];
 
 export type PartyKind = "customer" | "supplier";
@@ -90,35 +91,16 @@ export const usePayment = (id: string) =>
     staleTime: 0,
   });
 
-/**
- * Records money that has moved. The same request is sent with the same key, so that sending it again after an
- * unclear failure records nothing twice. It is never sent again by itself, also not after being offline.
- */
-export function useRecordMoney(path: string) {
-  const client = useQueryClient();
-  const key = useRequestKey();
-  return useMutation({
-    networkMode: "always",
-    mutationFn: async (body: object) =>
-      (await api.post(path, paymentDetailsSchema, body, { idempotencyKey: key.of([path, body]) })).data,
-    onSuccess: (payment) => {
-      key.finish();
-      client.setQueryData(["/payments", "details", payment.id], payment);
-    },
-    // It may be recorded although no answer arrived.
-    onSettled: () => refresh(client, MONEY),
-  });
-}
+/** Records money that has moved. */
+export const useRecordMoney = (path: string) =>
+  useRecord({ path, list: "/payments", details: paymentDetailsSchema, affects: MONEY });
 
-export function useReversePayment(id: string) {
-  const client = useQueryClient();
-  return useMutation({
-    networkMode: "always",
-    mutationFn: async (body: { reason: string; confirmMoneyReturned?: true; moneyMoved?: boolean }) =>
-      (await api.post(`/payments/${id}/reverse`, paymentDetailsSchema, body)).data,
-    onSettled: () => refresh(client, MONEY),
+export const useReversePayment = () =>
+  useReversal<PaymentDetails, { reason: string; confirmMoneyReturned?: true; moneyMoved?: boolean }>({
+    path: "/payments",
+    details: paymentDetailsSchema,
+    affects: MONEY,
   });
-}
 
 /** What was allocated from or to one record, released allocations included. */
 export const useAllocations = (recordType: RecordType, recordId: string, page: number, pageSize: number) =>
@@ -219,30 +201,6 @@ export function usePartyOutstanding(kind: PartyKind, partyId: string, page = 1, 
     enabled: partyId !== "",
   });
 }
-
-const methodSchema = z.object({ id: z.string(), name: z.string(), kind: z.string(), status: z.string() });
-export type PaymentMethod = z.infer<typeof methodSchema>;
-
-export const usePaymentMethods = () =>
-  useQuery({
-    queryKey: ["/payment-methods"],
-    queryFn: async ({ signal }) => (await api.get("/payment-methods", z.array(methodSchema), { signal })).data,
-  });
-
-const accountSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  kind: z.enum(["CASH", "BANK"]),
-  defaultForMethodIds: z.array(z.string()),
-});
-
-/** Names of the active cash and bank accounts, without balances. */
-export const useAccountOptions = () =>
-  useQuery({
-    queryKey: ["/financial-accounts/options"],
-    queryFn: async ({ signal }) =>
-      (await api.get("/financial-accounts/options", z.array(accountSchema), { signal })).data,
-  });
 
 const openingSchema = z.object({
   id: z.string(),

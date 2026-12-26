@@ -1,12 +1,12 @@
 # Accounting Screens
 
-How the screens for receipts, supplier payments, refunds, advances, allocations, outstanding balances, ledgers and opening balances behave, which permissions they need, and what the API does not offer them. The business rules are in [Accounting and financial management](../accounting-financial-management.md). Setup, commands and tests are in the [frontend README](../../frontend/README.md).
+How the screens for receipts, supplier payments, refunds, advances, allocations, outstanding balances, ledgers and opening balances behave, which permissions they need, and what the API does not offer them. The business rules are in [Accounting and financial management](../accounting-financial-management.md). Cash and bank accounts, their statements and expenses are in [Cash, bank and expense screens](../frontend/cash-bank-expense-screens.md). Setup, commands and tests are in the [frontend README](../../frontend/README.md).
 
 The API decides everything that counts: balances, allocations, document numbers and permissions. The screens show its answers. A total shown while money is entered is a preview, worked out with decimal.js. Recording money in Shop ERP collects and sends nothing.
 
 ## Structure
 
-`frontend/src/features/accounting/` has the screens. `frontend/src/features/ledger/` has the customer and supplier ledgers, which are one page for both.
+`frontend/src/features/accounting/` has the screens. `frontend/src/features/ledger/` has the customer and supplier ledgers, which are one page for both. The fields for payment method and account are those of `frontend/src/features/cash-bank/`.
 
 ## Screens and permissions
 
@@ -42,7 +42,8 @@ The API decides everything that counts: balances, allocations, document numbers 
 - Every request that records or allocates money sends an `Idempotency-Key`. Nothing is retried automatically.
 - When no usable answer arrives, the form is locked and says that the money may be recorded. It offers to send the same request again with the same key, links to the list and the ledger, and unlocks only when the user confirms that nothing was recorded, or when the API refuses the repeat for a reason that proves it.
 - A `CONCURRENT_CHANGE` answer to a repeat proves nothing, because the first request may still be running.
-- After every change, payments, outstanding balances, ledgers, bills, returns and the dashboard are read again.
+- When the API answers that something looks the same, the screens [show what it found](../frontend/cash-bank-expense-screens.md#duplicates), and record a second one only after a confirmation.
+- After every change, payments, outstanding balances, ledgers, accounts, bills, returns and the dashboard are read again.
 
 ## API integration
 
@@ -66,4 +67,3 @@ The API decides everything that counts: balances, allocations, document numbers 
 | Totals of receipts and payments, and the number of unpaid documents of the business | The overview shows balances from the outstanding lists, "At least" when a list is cut off, and says that counts are not available |
 | Sorting payments by anything but date | They sort by date |
 | Opening a recorded receipt without `payments:view`, such as staff | A summary is shown after recording |
-| Screens for cash and bank accounts and expenses | Accounts are chosen from those that exist |

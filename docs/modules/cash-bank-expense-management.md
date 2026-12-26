@@ -1,6 +1,6 @@
 # Cash, Bank and Expense Management
 
-What Task 10 implemented: cash and bank accounts, their opening balances and statements, transfers, other money in and out, and expenses. Backend only.
+What Task 10 implemented: cash and bank accounts, their opening balances and statements, transfers, other money in and out, and expenses. This is the backend. Its screens are in [Cash, bank and expense screens](../frontend/cash-bank-expense-screens.md).
 
 The rules were approved by the business/project owner on 2026-12-26 (AD-68 to AD-76 in [Architecture decisions](../ARCHITECTURE_DECISIONS.md)). The technical decisions AD-77 and AD-78 were approved on the same day. The reasons and the options behind each are in the [scope of Task 10](../task-10-cash-bank-expense-scope.md). Nothing is confirmed by an accountant yet.
 
@@ -224,7 +224,6 @@ Then, **before anyone records a payment or expense**:
 | IFSC of a bank account | Was in the proposal, but nothing uses it and nobody approved it |
 | Profit and loss, reports by category, balances of a past date for all accounts | Phase 6 |
 | Payment gateways and every automatic connection | Excluded by the business owner |
-| Frontend | No screens yet |
 
 ## To confirm with an accountant
 

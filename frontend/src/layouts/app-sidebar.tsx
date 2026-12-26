@@ -73,7 +73,8 @@ export function AppSidebar({ isCollapsed = false, onNavigate }: { isCollapsed?: 
         </span>
         {!isCollapsed && <span className="font-semibold">Shop ERP</span>}
       </div>
-      <nav aria-label="Main" className="flex-1 space-y-4 overflow-y-auto p-2 py-3">
+      {/* Relative, or its texts for screen readers make every page as tall as the whole menu. */}
+      <nav aria-label="Main" className="relative flex-1 space-y-4 overflow-y-auto p-2 py-3">
         {sections.map(({ label, items }) => (
           <section key={label} aria-label={label}>
             {!isCollapsed && (

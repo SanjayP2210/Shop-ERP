@@ -2,33 +2,25 @@ import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { Column } from "@/components/shared/data-table";
-import { DateRangeFilter } from "@/components/shared/date-range-filter";
+import { POSTING_FILTERS } from "@/components/shared/options";
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionGuard } from "@/components/shared/permission-guard";
+import { PostingFilters } from "@/components/shared/posting-filters";
 import { ResourceList } from "@/components/shared/resource-list";
 import { FilterDropdown } from "@/components/shared/simple-select";
 import { EmptyState } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
+import { usePaymentMethods } from "@/features/cash-bank";
 import { useUserName } from "@/lib/business";
 import { NO_VALUE, formatAmount, formatDate } from "@/lib/format";
 import { useCan } from "@/lib/permissions";
 import { useListParams } from "@/lib/use-list-params";
-import { isBusinessDate } from "@/lib/validation";
-import { type Payment, type PaymentType, usePaymentMethods, usePayments } from "./api";
-import { POSTING_STATUS_OPTIONS } from "./labels";
+import { type Payment, type PaymentType, usePayments } from "./api";
 import { MONEY, PARTIES, requirementOf } from "./parties";
 import { PartySelect } from "./party-select";
 
-const FILTERS = {
-  status: POSTING_STATUS_OPTIONS.map(({ value }) => value),
-  customerId: null,
-  supplierId: null,
-  paymentMethodId: null,
-  dateFrom: isBusinessDate,
-  dateTo: isBusinessDate,
-  order: ["asc"],
-};
+const FILTERS = { ...POSTING_FILTERS, customerId: null, supplierId: null, paymentMethodId: null };
 
 const DESCRIPTIONS: Record<PaymentType, string> = {
   CUSTOMER_RECEIPT: "Money that customers paid, and what of it is still an advance.",
@@ -125,21 +117,7 @@ function MoneyTable({ type, addButton }: { type: PaymentType; addButton: ReactNo
             onChange={(value) => params.setFilter("paymentMethodId", value)}
             options={(methods.data ?? []).map(({ id, name }) => ({ value: id, label: name }))}
           />
-          <FilterDropdown
-            label="Status"
-            all="All statuses"
-            value={params.filters.status}
-            onChange={(value) => params.setFilter("status", value)}
-            options={POSTING_STATUS_OPTIONS}
-          />
-          <FilterDropdown
-            label="Order"
-            all="Newest first"
-            value={params.filters.order}
-            onChange={(value) => params.setFilter("order", value)}
-            options={[{ value: "asc", label: "Oldest first" }]}
-          />
-          <DateRangeFilter from={params.filters.dateFrom} to={params.filters.dateTo} onChange={params.setFilter} />
+          <PostingFilters params={params} />
         </>
       }
       empty={

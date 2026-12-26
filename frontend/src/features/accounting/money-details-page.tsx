@@ -4,10 +4,12 @@ import { Link, useParams } from "react-router";
 import { Row } from "@/components/shared/amounts";
 import { Detail, DetailsCard, DetailsList } from "@/components/shared/details";
 import { PageHeader } from "@/components/shared/page-header";
+import { ReversedNotice } from "@/components/shared/reversed-notice";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { AccountLink } from "@/features/cash-bank";
 import { isPositive } from "@/lib/amounts";
 import { useUserName } from "@/lib/business";
 import { formatAmount, formatDate, formatTimestamp } from "@/lib/format";
@@ -63,17 +65,7 @@ export function MoneyDetailsPage() {
           </>
         }
       />
-      {payment.status === "REVERSED" && (
-        <Alert role="note" className="mb-4">
-          <AlertDescription>
-            <p>
-              Reversed
-              {payment.reversedAt && ` on ${formatTimestamp(payment.reversedAt)}`}
-              {nameOf(payment.reversedById) && ` by ${nameOf(payment.reversedById)}`}: {payment.reversalReason}
-            </p>
-          </AlertDescription>
-        </Alert>
-      )}
+      <ReversedNotice record={payment} />
       {left && isRefund && (
         <Alert role="note" className="mb-4">
           <AlertDescription>
@@ -104,7 +96,9 @@ export function MoneyDetailsPage() {
             </Detail>
             <Detail label="Date">{formatDate(payment.paymentDate)}</Detail>
             <Detail label="Payment method">{payment.paymentMethod.name}</Detail>
-            <Detail label="Cash or bank account">{payment.financialAccount?.name}</Detail>
+            <Detail label="Cash or bank account">
+              {payment.financialAccount && <AccountLink account={payment.financialAccount} />}
+            </Detail>
             <Detail label={payment.chequeDate ? "Cheque number" : "Reference number"}>
               {payment.referenceNumber ?? undefined}
             </Detail>
