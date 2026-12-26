@@ -1,6 +1,6 @@
 # Task 10: Cash, Bank and Expense Management (scope proposal)
 
-**Status: PROPOSED – NOT APPROVED. Nothing here is implemented.** Written on 2026-12-26 against `main` at `a8b461e`. Two requirements for expenses are confirmed since then: GST details ([CB-11](#cb-11-gst-on-expenses)) and a separate bill date ([CB-09](#cb-09-expenses-without-immediate-payment)). TDS is excluded ([CB-30](#cb-30-tds-on-expenses)). The eleven decisions that stage 1 needs were approved on 2026-12-26 ([section 17](#17-implementation-phases)).
+**Status: PROPOSED – NOT APPROVED. Nothing here is implemented.** Written on 2026-12-26 against `main` at `a8b461e`. Two requirements for expenses are confirmed since then: GST details ([CB-11](#cb-11-gst-on-expenses)) and a separate bill date ([CB-09](#cb-09-expenses-without-immediate-payment)). TDS is excluded ([CB-30](#cb-30-tds-on-expenses)). The decisions that stages 1 and 2 need were approved on 2026-12-26 ([section 17](#17-implementation-phases)).
 
 | Label | Meaning |
 | --- | --- |
@@ -33,7 +33,7 @@ There are no accounts, balances, transfers, owner withdrawals, expenses or expen
 
 ## 4. Approved scope
 
-These decisions bind Task 10. **Apart from the last three rows, its feature scope is not approved.**
+These decisions bind Task 10. **Apart from the last six rows, its feature scope is not approved.**
 
 | Rule | Source |
 | --- | --- |
@@ -51,10 +51,13 @@ These decisions bind Task 10. **Apart from the last three rows, its feature scop
 | Expenses store GST details for manual entry in external GST software. No GST filing or portal connection, no input tax credit | Confirmed business requirement, 2026-12-26 ([CB-11](#cb-11-gst-on-expenses)) |
 | An expense has a bill date, which is the date on the bill, and an expense date, which is the day of payment and the date in the account. One never stands in for the other | Confirmed business requirement, 2026-12-26 ([CB-09](#cb-09-expenses-without-immediate-payment)) |
 | Cash and bank accounts: number, default per payment method, deactivation, opening balances, negative balances, adjustments, who sees balances, account numbers | Approved by the business/project owner, 2026-12-26 (CB-01 to CB-05, CB-17, CB-18, CB-21, CB-23, CB-25 and CB-27 in [section 14](#14-open-decisions)) |
+| A cheque changes the bank balance when it is recorded. No clearance tracking | Approved by the business/project owner, 2026-12-26 ([CB-22](#cb-22-cheques)) |
+| When a payment from before the opening balance is reversed, the user says whether money moved | Approved by the business/project owner, 2026-12-26 ([CB-24](#cb-24-reversing-something-from-before-the-opening-balance)) |
+| Tasks 9 and 10 are deployed together | Approved by the business/project owner, 2026-12-26 ([CB-26](#cb-26-deploying-tasks-9-and-10)) |
 
 ## 5. Proposed features
 
-All RECOMMENDED, and subject to the [open decisions](#14-open-decisions), except that GST details, the bill date and the approved decisions on accounts ([section 4](#4-approved-scope)) are settled:
+All RECOMMENDED, and subject to the [open decisions](#14-open-decisions), except that GST details, the bill date and the approved decisions on accounts and payments ([section 4](#4-approved-scope)) are settled:
 
 1. Any number of cash and bank accounts: create, edit, activate, deactivate.
 2. An opening balance per account.
@@ -94,13 +97,20 @@ RECOMMENDED. Every operation is one database transaction with its audit record.
 | Owner withdrawal, shortage in a count | Money out |
 | Reversal of any of them | The opposite entry in the **same** account |
 
-**Bounced cheque.** The receipt put 1,000.00 into the bank account. Its reversal takes 1,000.00 out, dated today. If 400.00 of it had been refunded in cash, that refund stays (AD-67). The bank account is then unchanged overall, the cash account is 400.00 lower, and the customer owes 400.00. The charge of the bank is a separate expense.
+**Bounced cheque.** The receipt put 1,000.00 into the bank account on the day it was recorded, without waiting for deposit or clearance ([CB-22](#cb-22-cheques)). Its reversal takes 1,000.00 out, dated today. If 400.00 of it had been refunded in cash, that refund stays (AD-67). The bank account is then unchanged overall, the cash account is 400.00 lower, and the customer owes 400.00. The charge of the bank is a separate expense.
 
 **Money that comes back another way.** If a refund was paid in cash and comes back by UPI, reversing the refund would put it into the cash account. Reverse it, then record a transfer from cash to the bank account. If the refund is owed again under AD-67, record a receipt into the bank account instead. Never do both.
 
 **Wrong account.** Reverse the payment or expense and enter it again (AD-56). A transfer would record a movement that never happened.
 
-**Old receipts.** [Task 9](accounting-financial-management.md#invoices-and-bills-from-before-the-deployment) asks the business to enter older receipts with their real dates. The opening balance of an account already contains that money. So an account counts only entries dated on or after its opening balance, which is the balance at the start of that day. Earlier entries stay in the history, marked as not counted. See [CB-24](#cb-24-reversing-something-from-before-the-opening-balance) for their reversal.
+**Old receipts.** [Task 9](accounting-financial-management.md#invoices-and-bills-from-before-the-deployment) asks the business to enter older receipts with their real dates. The opening balance of an account already contains that money. So an account counts only entries dated on or after its opening balance, which is the balance at the start of that day. Earlier entries stay in the history, marked as not counted.
+
+**Reversing an old payment.** A cheque of 1,000.00 was received on 20 March, and the opening balance of the bank account is dated 1 April. The receipt is reversed on 10 April, and the user must say whether money moved ([CB-24](#cb-24-reversing-something-from-before-the-opening-balance)):
+
+- **The cheque bounced:** the entry is dated 10 April, and the balance falls by 1,000.00.
+- **The receipt was a mistake:** the entry is dated 20 March, and the balance stays the same.
+
+In both cases the ledger of the customer is reversed on 10 April, and the customer owes 1,000.00 again.
 
 ## 8. Data model proposal
 
@@ -115,7 +125,7 @@ RECOMMENDED. Seven new tables and one new column. Every table has `id`, `tenant_
 | `account_adjustments` | `adjustment_number`, `financial_year_id`, `adjustment_date`, `financial_account_id`, `adjustment_type`, `direction`, `amount`, `notes`, status and reversal fields | Reversed only |
 | `expense_categories` | `name`, `status` | Edited, deactivated |
 | `expenses` | `expense_number`, `financial_year_id`, `expense_date`, `bill_date`, `category_id`, `amount`, `payment_method_id`, `financial_account_id`, `payee_name`, `payee_gstin`, `bill_number`, `taxable_amount`, `cgst_amount`, `sgst_amount`, `igst_amount`, `round_off`, `reference_number`, `cheque_date`, `description`, `notes`, status and reversal fields | Reversed only |
-| `payments` (existing) | New column `financial_account_id` | The existing guard trigger already refuses changes to it |
+| `payments` (existing) | New column `financial_account_id`, `NOT NULL` ([CB-26](#cb-26-deploying-tasks-9-and-10)) | The existing guard trigger already refuses changes to it |
 
 **Why `account_entries` does not duplicate payments.** The payment stays the only record of the receipt. Its entry says what that did to one account, as its ledger entry says what it did to one customer. A customer balance and a bank balance are different facts, and each entry names its payment.
 
@@ -143,7 +153,7 @@ RECOMMENDED. Seven new tables and one new column. Every table has `id`, `tenant_
 | Checks | Amounts `NUMERIC(18,2)` above zero, except the GST details of an expense, which follow [their own rules](#validation-of-gst-details); exactly one of `money_in` and `money_out`; exactly one source, matching the type; different accounts in a transfer; reversal fields complete exactly when reversed; bank fields only on a `BANK` account |
 | Unique | Account and category names, ignoring case and surrounding spaces; numbers per business; one entry per payment, expense and adjustment; one per transfer **and** account; one reversal per entry; one posted opening balance per account |
 | Immutability | `allow_changes_only_to(…)` on transfers, adjustments and expenses, as on payments |
-| At commit | A deferred trigger checks that each payment, expense, transfer and adjustment has its entry, with the same account and amount, and that a reversed one has the opposite entry. It is new and separate from `payments_ledger` |
+| At commit | A deferred trigger checks that each payment, expense, transfer and adjustment has its entry, with the same account and amount, and that a reversed one has the opposite entry. For a payment, that entry is dated on the day of the reversal or, only if the payment is from before the opening balance, on the date of the payment ([CB-24](#cb-24-reversing-something-from-before-the-opening-balance)). It is new and separate from `payments_ledger` |
 | Indexes | `(tenant_id, financial_account_id, entry_date, posting_seq)`; `(tenant_id, reference_number)` on entries; `(tenant_id, expense_date)`, `(tenant_id, bill_date)` and `(tenant_id, category_id, expense_date)` on expenses; every foreign key |
 
 New `DocumentType` values and number series: `EXPENSE` (`EXP`), `ACCOUNT_TRANSFER` (`TRF`), `ACCOUNT_ADJUSTMENT` (`CBA`).
@@ -192,11 +202,12 @@ RECOMMENDED names and rules. The bill date and the GST details themselves are co
 
 ### Changes to the endpoints of Task 9
 
-These are additive:
+These are additive, except that some reversals need one more answer:
 
 - The four endpoints that create payments accept an optional `financialAccountId`. Without it, the default of the method applies. Without either, the answer is `400 ACCOUNT_REQUIRED`.
 - Payment responses contain the ID and name of the account, never a balance.
 - `GET /payments` can filter by account.
+- `POST /payments/:id/reverse` accepts `moneyMoved` (true or false). It is required if the payment is dated before the opening balance of its account, and refused otherwise ([CB-24](#cb-24-reversing-something-from-before-the-opening-balance)).
 
 ## 10. Permission matrix
 
@@ -224,7 +235,7 @@ Written in the transaction of the change:
 `financial-account.create`, `.update`, `.activate`, `.deactivate`, `.set-default`; `account-transfer.create`, `.reverse`; `account-adjustment.create`, `.reverse`; `expense-category.create`, `.update`, `.activate`, `.deactivate`; `expense.create`, `.reverse`.
 
 - The existing payment actions also record the account.
-- Every confirmation of a warning is recorded: a negative cash balance, a possible duplicate, how a reversal counts.
+- Every confirmation of a warning is recorded: a negative cash balance, a possible duplicate, and whether money moved when an old payment is reversed ([CB-24](#cb-24-reversing-something-from-before-the-opening-balance)).
 - Full bank account numbers are never written.
 
 ## 12. Financial integrity rules
@@ -233,7 +244,7 @@ RECOMMENDED, except where they repeat approved rules.
 
 1. Each payment, expense and adjustment changes one account exactly once. A transfer changes two, and the total of all accounts stays the same.
 2. The balance equals the opening balance plus the entries that count. Nothing else can change it.
-3. A reversal uses the account of the original, even if that account is inactive now. A bounced cheque must always be recordable.
+3. A reversal uses the account of the original, even if that account is inactive now. A bounced cheque must always be recordable. The reversal of a payment counts today, unless the payment is from before the opening balance and the user says that no money moved ([CB-24](#cb-24-reversing-something-from-before-the-opening-balance)). The system never guesses.
 4. Allocating or releasing never touches an account, as it never touches a ledger.
 5. The financial account belongs to the same business as its source, enforced by foreign keys.
 6. Transfers are neither income nor expense. Nor are contributions, withdrawals, count differences and other adjustments ([CB-23](#cb-23-other-money-in-and-out)). They stay out of profit.
@@ -257,9 +268,11 @@ RECOMMENDED, except where they repeat approved rules.
 | --- | --- |
 | **Old receipts and the opening balance count the same money** | Entries before the opening date do not count ([section 7](#7-business-workflows)). Tested |
 | Existing requests without an account start to fail | Default accounts are seeded for the four usual methods. Only a method of the kind `OTHER` needs a choice |
-| `payments` already has rows when the column is added | [CB-26](#cb-26-deploying-tasks-9-and-10) |
+| `payments` already has rows when the column is added | Tasks 9 and 10 are deployed together ([CB-26](#cb-26-deploying-tasks-9-and-10)). The migration refuses if there are payments |
+| **Task 9 is deployed alone by mistake** | Payments without an account would be recorded, and the migration of Task 10 would refuse. Do not deploy `main` before Task 10 is merged |
+| The user gives the wrong answer when reversing an old payment | The balance is off by the amount. The audit record shows the answer |
 | One transfer is entered as a supplier payment **and** as an expense | The reference check covers all account entries ([CB-28](#cb-28-similar-transactions)) |
-| The bank balance includes cheques that have not cleared | Follows from AD-58. Shown in the documentation as a limitation |
+| The bank balance includes cheques that have not cleared | Approved ([CB-22](#cb-22-cheques)). Shown in the documentation as a limitation |
 | Balances reveal supplier payments | Balances need `inventory:view-cost` too |
 | An amount paid by card or UPI arrives less a fee | Record the full receipt, and the fee as an expense |
 
@@ -267,9 +280,9 @@ RECOMMENDED, except where they repeat approved rules.
 
 Every decision below is **OPEN – BUSINESS DECISION REQUIRED** unless its status says otherwise. CB-01 to CB-20 answer the questions of the brief in its order. CB-21 to CB-29 were found during the inspection. CB-30 was added later, and excludes TDS.
 
-**Approved:** CB-01 to CB-05, CB-17, CB-18, CB-21, CB-23, CB-25 and CB-27, all that stage 1 needs.
+**Approved:** CB-01 to CB-05, CB-17, CB-18, CB-21, CB-23, CB-25 and CB-27, all that stage 1 needs; CB-22, CB-24 and CB-26, all that stage 2 needs besides.
 
-**The open ones that change the design most:** CB-09, CB-24 and CB-26.
+**The open one that changes the design most:** CB-09.
 
 ### CB-01 Several cash accounts
 
@@ -624,12 +637,12 @@ OPEN – ACCOUNTANT REVIEW REQUIRED. Nothing is assumed:
 | --- | --- |
 | Question | When does a cheque change the bank balance? |
 | Options | A: when it is recorded. B: it waits in an account for cheques in hand until it is deposited. C: when it clears |
-| Recommended | A |
+| Approved | **Option A.** A cheque changes the bank account balance when it is recorded. Do not wait for deposit or clearance. If the cheque subsequently bounces, reverse the original receipt. Follow the existing Task 9 payment reversal rules. Preserve the audit history. Do not introduce cheque-clearance tracking in Task 10 |
 | Reason | Follows AD-58 and OQ-21: a cheque counts on receipt, without tracking of deposit or clearance |
 | Financial impact | The balance can be higher than at the bank for some days |
 | Security impact | None |
 | Database impact | None |
-| Status | OPEN – BUSINESS DECISION REQUIRED |
+| Status | **APPROVED** by the business/project owner, 2026-12-26 |
 
 ### CB-23 Other money in and out
 
@@ -650,12 +663,31 @@ OPEN – ACCOUNTANT REVIEW REQUIRED. Nothing is assumed:
 | --- | --- |
 | Question | What does the reversal of a payment dated before the opening balance do to the account? |
 | Options | A: money goes out today. B: nothing. C: the user says which |
-| Recommended | C |
+| Approved | **Option C.** When reversing a payment dated before the account opening balance, the user must explicitly confirm whether money actually moved. If money actually moved (for example, a cheque bounced), record the account movement today. If the original payment was only a data-entry mistake and no money moved, do not change the account balance. Record the selected answer and confirmation in the audit log. Preserve the original party-ledger reversal rules. Do not allow the system to guess which situation occurred |
 | Reason | If an old cheque bounces today, the bank balance really falls today. If the receipt was a typing error, no money moves. The system cannot know. The party ledger is dated today in both cases (AD-56) |
 | Financial impact | The wrong choice leaves the balance off by the amount |
 | Security impact | The answer is audited |
-| Database impact | For B, the reversal entry carries the date of the original, so it does not count |
-| Status | OPEN – BUSINESS DECISION REQUIRED |
+| Database impact | None. The date of the reversal entry decides whether it counts |
+| Status | **APPROVED** by the business/project owner, 2026-12-26 |
+
+#### Reversing a payment from before the opening balance
+
+The behaviour is approved. The names, codes and further rules are RECOMMENDED.
+
+| Answer of the user | `moneyMoved` | Date of the account entry | Counts in the balance | Party ledger |
+| --- | --- | --- | --- | --- |
+| Money moved, for example the cheque bounced | `true` | Today | Yes | Dated today (AD-56) |
+| Data-entry mistake, no money moved | `false` | The date of the original payment, which is before the opening balance | No | Dated today (AD-56) |
+
+- **When it is asked.** Only if the payment is dated before the posted opening balance of its account. A payment on or after that date counted in the balance, so its reversal always counts too, dated today.
+- **No answer.** `POST /payments/:id/reverse` answers `409 MONEY_MOVED_REQUIRED` and changes nothing. There is no default. An answer that was not needed is refused with `400 MONEY_MOVED_NOT_APPLICABLE`, so that nobody believes it had an effect.
+- **Refunds.** `confirmMoneyReturned: true` stays required (AD-66). It says that the money came back **or** was never paid out, and `moneyMoved` says which: `true` if it came back, `false` if it was never paid out.
+- **Both answers** write exactly one opposite entry in the same account, and the audit record `payment.reverse` keeps the answer, the user and the reason. The entry also shows when it was created, so an entry with an old date is recognizable.
+- **At the same moment.** The reversal locks the account while it reads the opening date, so that the opening balance cannot change in between.
+
+**Not covered by this approval:** the decision is about payments. Reversing expenses, transfers and other adjustments from before the opening balance raises the same question. RECOMMENDED: the same rule, to be confirmed with the decisions of their stages.
+
+**Known gap:** the question is asked at the time of the reversal. If a payment is reversed first, and an opening balance dated between the payment and its reversal is entered later, nobody was asked, and the reversal counts. RECOMMENDED: enter the opening balances before any payment, and settle in stage 2 whether the system refuses such an opening balance.
 
 ### CB-25 Who sees balances
 
@@ -676,12 +708,12 @@ OPEN – ACCOUNTANT REVIEW REQUIRED. Nothing is assumed:
 | --- | --- |
 | Question | Is Task 9 used in production before Task 10 is deployed? |
 | Options | A: both are deployed together. B: Task 9 first |
-| Recommended | A |
+| Approved | **Option A.** Tasks 9 and 10 must be deployed together. Task 10's payment-account migration can require `payments.financial_account_id` to be `NOT NULL`. The migration must refuse safely without changes if existing payments are present. Production must not have payments without assigned accounts. Before deployment, require backup, restore testing, read-only checks and migration-duration/locking review |
 | Reason | Task 9 is not deployed. Then `payments` is empty, every payment has an account from the start, and old receipts are entered once |
-| Financial impact | Under B, somebody has to decide for each payment which account it belongs to |
+| Financial impact | Every payment in production has an account from the start |
 | Security impact | None |
-| Database impact | A: the column is `NOT NULL`, and the migration fails without changes if payments exist. B: a nullable column, a reviewed backfill, then `NOT NULL` |
-| Status | OPEN – BUSINESS DECISION REQUIRED |
+| Database impact | The column is `NOT NULL` from the start, without a backfill. See the [migration plan](#16-migration-plan) |
+| Status | **APPROVED** by the business/project owner, 2026-12-26 |
 
 ### CB-27 Bank account numbers
 
@@ -756,37 +788,38 @@ Targeted tests during each stage, and the full suite once before the pull reques
 | Unit | Which account applies; kinds of methods and accounts; which entries count; validation |
 | Database | Every check, unique rule, guard and commit trigger refuses bad rows; the application role cannot change or delete entries; Row-Level Security and foreign keys on all seven tables |
 | API, accounts | Balance = sum of counted entries after every workflow, for each account; the total of all accounts is unchanged by a transfer |
-| API, payments | All four types with and without a named account; reversal; a bounced cheque with and without a refund (AD-67); allocation changes no account. **The existing tests of Task 9 pass without weaker expectations** |
+| API, payments | All four types with and without a named account; reversal; a cheque counts on the day it is recorded; a bounced cheque with and without a refund (AD-67); allocation changes no account. **The existing tests of Task 9 pass without weaker expectations** |
 | API, expenses | With and without GST details; each [validation rule](#validation-of-gst-details) refused by the API and by the database; the account changes by the full amount; reversal returns it; amounts such as 0.10 and 0.20 stay exact |
 | API, bill date | Required with a bill number or GST details, and otherwise empty in the response; before and after the expense date; refused in the future; only the expense date sets the entry date, financial year and number, also for a March bill paid in April; both filters, alone and together |
-| API, opening balance | Old receipts do not count; both answers of CB-24; reversing and entering it again with another date |
+| API, old payments | Reversing a payment from before the opening balance: refused without an answer, and nothing changes; `true` moves the balance today; `false` leaves it; the party ledger is dated today in both cases; the audit record keeps the answer. Refused as not needed for a payment on the opening date or later. A refund needs `confirmMoneyReturned` as well |
+| API, opening balance | Old receipts do not count; reversing and entering it again with another date |
 | At the same moment | Two payouts of the last cash; opposite transfers between two accounts; a payment while its account is deactivated; the same key twice; two reversals |
 | Access | Staff: names only. Without `inventory:view-cost`: no balances. Another business: answered as if nothing existed |
-| Migration | Empty database, the state after Task 9, refusal when payments exist, no drift, seed run twice |
+| Migration | Empty database, the state after Task 9, refusal without any change when payments exist, no drift, seed run twice |
 
 Test helpers that insert payments directly (`test/support/fixtures.ts`, `test/payments.test.ts`) need an account.
 
 ## 16. Migration plan
 
-RECOMMENDED, for option A of [CB-26](#cb-26-deploying-tasks-9-and-10).
+Deploying Tasks 9 and 10 together, the `NOT NULL` column, the refusal and the checks before deployment are approved ([CB-26](#cb-26-deploying-tasks-9-and-10)). The rest is RECOMMENDED.
 
 1. One additive migration per stage. Merged migrations are not changed. New enum values are not used in the migration that adds them.
-2. `payments.financial_account_id` is added as `NOT NULL`. PostgreSQL refuses that if payments exist, and nothing changes. A read-only query shows this in advance, as in Task 9.
+2. `payments.financial_account_id` is added as `NOT NULL`. If payments exist, the migration refuses in one transaction and changes nothing. RECOMMENDED: an explicit check with a clear message, already in the first migration of Task 10. Otherwise the migration of stage 1 would stay applied when that of stage 2 refuses. A read-only query shows this in advance, as in Task 9.
 3. The seed gives each business **without any account** one cash and one bank account, and links the usual payment methods to them by kind. The owner renames them. Repeating the seed changes nothing.
 4. Adding a foreign key and a trigger to `payments` blocks writes to it for a moment. Time it together with the open [test of the Task 9 migrations](PROJECT_STATUS.md#follow-up).
-5. Backup, restore test and read-only checks come before any deployment. No migration is run in production as part of Task 10.
-6. Rolling back the application alone does not work after step 2: the version of Task 9 cannot save payments without an account. The rollback is the backup, or a correcting migration. This is the main reason to deploy both tasks together.
+5. Required before the deployment: a backup, a tested restore, the read-only checks, and a review of how long the migrations of both tasks take and what they lock. No migration is run in production as part of Task 10.
+6. Rolling back the application alone does not work after step 2: the version of Task 9 cannot save payments without an account. The rollback is the backup, or a correcting migration. This is one more reason to deploy both tasks together.
 
 ## 17. Implementation phases
 
-None is READY FOR IMPLEMENTATION before the decisions in the column "Needs". Those of stage 1 are all approved since 2026-12-26. It has not started, and starting it needs a separate instruction. Because all stages go into one pull request, the open decisions of the later stages are needed before that can be merged.
+None is READY FOR IMPLEMENTATION before the decisions in the column "Needs". Those of stages 1 and 2 are all approved since 2026-12-26. Neither has started, and starting needs a separate instruction. Because all stages go into one pull request, the open decisions of the later stages are needed before that can be merged.
 
 The brief suggested a separate stage for permissions, audit and integrity. They belong to every stage here, because a stage without them could not be merged safely.
 
 | Stage | Files and modules | Database | APIs | Tests | Needs | Complete when |
 | --- | --- | --- | --- | --- | --- | --- |
 | **1. Accounts** | New `cash-bank`; `settings` (numbers), `access` (catalogue), `prisma/seed.ts` | `financial_accounts`, `payment_method_accounts`, `account_entries`, `account_adjustments` | Accounts, options, defaults, adjustments, statement | Balance, opening balance, access, isolation | No open decision. CB-01 to 05, 17, 18, 21, 23, 25, 27 are approved | An account can be opened, adjusted and read, and its balance equals its entries |
-| **2. Payments** | `payments` (service, DTO, controller), `cash-bank`; test helpers | `payments.financial_account_id`, commit trigger | `financialAccountId` on four endpoints; filter | All payment types, reversal, AD-67, old receipts | Stage 1; CB-22, 24, 26. CB-03 is approved | Every payment changes one account once, and all tests of Task 9 pass |
+| **2. Payments** | `payments` (service, DTO, controller), `cash-bank`; test helpers | `payments.financial_account_id`, commit trigger | `financialAccountId` on four endpoints; `moneyMoved` on reversal; filter | All payment types, reversal, AD-67, old receipts and their reversal | Stage 1. No open decision: CB-03, 22, 24, 26 are approved | Every payment changes one account once, and all tests of Task 9 pass |
 | **3. Transfers** | `cash-bank` | `account_transfers` | Transfers | Both sides, reversal, simultaneous transfers | Stage 1; CB-06 to 08 | A transfer never changes the total |
 | **4. Expenses** | New `expenses`; `payments` (reference check) | `expense_categories`, `expenses` | Categories, expenses with both dates | Exactly one deduction, GST details, bill date, duplicates, reversal | Stages 1 and 2; CB-09 to 16, 20, 28, 29, with the open questions of CB-11 | An expense changes its account once, by its full amount, and no party ledger |
 | **5. Final review and PR** | Documentation: module guide, decisions, requirements, status, lock order, module map | Drift check | None | Full suite once; security review | Stages 1 to 4 | All checks pass, and the pull request awaits approval |
