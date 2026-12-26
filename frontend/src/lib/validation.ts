@@ -73,7 +73,13 @@ function capitalsOptional(schema: z.ZodType<string, string>) {
     .pipe(optional(schema));
 }
 
-export const isLess = (left: string, right: string) => new Decimal(left).lessThan(right);
+/**
+ * Checks of several fields also run while one of them is empty or wrong, which has its own message. They must
+ * then find nothing, and not fail: a check that throws leaves the form without any message.
+ */
+export const isNumber = (value: string) => /^\d+(?:\.\d+)?$/.test(value);
+export const isLess = (left: string, right: string) =>
+  isNumber(left) && isNumber(right) && new Decimal(left).lessThan(right);
 
 /**
  * The fields that a user changed, as they are saved. Only these are sent, so that a form does not overwrite what

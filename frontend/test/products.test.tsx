@@ -123,6 +123,16 @@ describe("new product", () => {
     expect(api.to("POST /products")).toHaveLength(0);
   });
 
+  it("still explains what is missing when the MRP has no selling price to be compared with", async () => {
+    const { user, api } = await openAs(undefined, "/products/new", lists);
+    await screen.findByLabelText(/^Product name/);
+    await fillIn(user, { "Product name": "Mask", MRP: "99.99" });
+    await save(user);
+    expect(await screen.findByText("Choose a category")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Selling price/)).toBeInvalid();
+    expect(api.to("POST /products")).toHaveLength(0);
+  });
+
   it("does not accept an MRP below the selling price", async () => {
     const { user, api } = await openAs(undefined, "/products/new", lists);
     await screen.findByLabelText(/^Product name/);

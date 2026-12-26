@@ -99,6 +99,22 @@ describe("session", () => {
     await expect(get()).rejects.toMatchObject({ code: "UNEXPECTED_RESPONSE" });
   });
 
+  it("reports nothing when a request is cancelled while its answer arrives", async () => {
+    const logged = vi.spyOn(console, "error");
+    const page = new AbortController();
+    const left = new DOMException("The page was left", "AbortError");
+    mockApi({
+      "GET /thing": () => {
+        setTimeout(() => page.abort(left));
+        const start = (body: ReadableStreamController<unknown>) =>
+          page.signal.addEventListener("abort", () => body.error(left));
+        return new Response(new ReadableStream({ start }));
+      },
+    });
+    await expect(api.get("/thing", z.string(), { signal: page.signal })).rejects.toBe(left);
+    expect(logged).not.toHaveBeenCalled();
+  });
+
   it("says how long to wait after too many requests", async () => {
     const limited = () => {
       const response = fail(429, "TOO_MANY_REQUESTS", "Too many attempts");
