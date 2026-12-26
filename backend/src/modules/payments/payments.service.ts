@@ -23,6 +23,7 @@ import {
   type TargetType,
   assertAvailable,
   assertDistinct,
+  assertNotOwed,
   keyOf,
   total,
 } from "./allocation.ts";
@@ -200,6 +201,7 @@ export class PaymentsService {
     const paymentType = PAYMENT_TYPES[party.kind].refund;
     return this.once(key, paymentType, { party, credits, money }, async (tx, scope, timezone) => {
       const left = await this.allocations.lockSources(tx, scope.tenantId, party.kind, credits);
+      const owed = await this.allocations.owedForReturned(tx, scope.tenantId, party.kind, credits);
       return this.save(
         tx,
         scope,
@@ -211,6 +213,7 @@ export class PaymentsService {
           parts: credits,
           check: () => {
             assertAvailable("credits", party.id, credits, left);
+            assertNotOwed(credits, left, owed);
             if ([...left.values()].some(({ date }) => fromDate(date) > money.paymentDate)) {
               const message = "The refund must not be dated before the credits that it pays out";
               throw invalid("REFUND_BEFORE_CREDIT", "paymentDate", message);
@@ -401,15 +404,15 @@ export class PaymentsService {
       : null;
     const isUnique = referenceNumber && TRANSFERS.some((transfer) => transfer === kind);
     if (isUnique) {
-      // Any party may have the same reference, so the lock on this party is not enough.
-      const name = `${tenantId}/${paymentType}/${referenceNumber.toLowerCase()}`;
+      // A payment of any party and type may have the same reference, so the lock on this party is not enough.
+      const name = `${tenantId}/${referenceNumber.toLowerCase()}`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${name}, 0))`;
     }
     const found = await tx.payment.findFirst({
       where: {
-        ...{ tenantId, paymentType, status: "POSTED" },
+        ...{ tenantId, status: "POSTED" },
         OR: [
-          { ...(rest as Prisma.PaymentWhereInput), referenceNumber: reference },
+          { ...(rest as Prisma.PaymentWhereInput), paymentType, referenceNumber: reference },
           ...(isUnique
             ? [{ referenceNumber: reference, paymentMethod: { is: { kind: { in: [...TRANSFERS] } } } }]
             : []),

@@ -23,7 +23,7 @@ import {
   byRecord,
   keyOf,
 } from "./allocation.ts";
-import type { CreateAllocationsDto } from "./dto/payment.dto.ts";
+import type { CreateAllocationsDto, ListAllocationsDto } from "./dto/payment.dto.ts";
 import { PAYMENT_TYPES } from "./payment-rules.ts";
 
 const PAYMENT = {
@@ -100,6 +100,21 @@ export class AllocationsService {
     private readonly idempotency: IdempotencyService,
     private readonly audit: AuditService,
   ) {}
+
+  /** Of one record, the oldest first. This is how a user finds what to release before a document can be corrected. */
+  async list({ recordType, recordId, page, pageSize }: ListAllocationsDto) {
+    return this.database.run(async (tx, { tenantId }) => {
+      const where = { tenantId, OR: sidesOf({ type: recordType, id: recordId }) };
+      const rows = await tx.paymentAllocation.findMany({
+        where,
+        select: ALLOCATION,
+        orderBy: { id: "asc" },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      });
+      return { rows: rows.map(viewAllocation), total: await tx.paymentAllocation.count({ where }) };
+    });
+  }
 
   /** Uses an advance or a credit later. Returns every allocation of it that is in effect. */
   async create(request: CreateAllocationsDto, key: string): Promise<Allocation[]> {
@@ -207,6 +222,18 @@ export class AllocationsService {
     else await lock("PURCHASE_RETURN", (ids) => this.purchases.lockReturns(tx, tenantId, ids));
     await lock("OPENING_BALANCE", (ids) => this.openings.lock(tx, tenantId, kind, "ADVANCE", ids));
     return locked;
+  }
+
+  /** What is owed for the invoice or bill of each return among these, by the ID of the return. Lock the sources first. */
+  async owedForReturned(
+    tx: TenantClient,
+    tenantId: string,
+    kind: PartyKind,
+    sources: readonly Reference<SourceType>[],
+  ): Promise<Map<string, Decimal>> {
+    const ids = sources.filter(isReturn).map(({ id }) => id);
+    if (ids.length === 0) return new Map();
+    return (kind === "customer" ? this.sales : this.purchases).owedForReturned(tx, tenantId, ids);
   }
 
   /** The same for what is still owed. Sources must be locked first. */
@@ -323,6 +350,13 @@ function targetColumn({ type, id }: Reference<TargetType>) {
   if (type === "PURCHASE") return { targetPurchaseId: id };
   if (type === "PAYMENT") return { targetRefundId: id };
   return { targetOpeningBalanceId: id };
+}
+
+/** The columns that can name a record. Payments and opening balances can be on both sides. */
+function sidesOf({ type, id }: Reference): Prisma.PaymentAllocationWhereInput[] {
+  if (type === "SALE" || type === "PURCHASE") return [targetColumn({ type, id })];
+  if (type === "SALES_RETURN" || type === "PURCHASE_RETURN") return [sourceColumn({ type, id })];
+  return [sourceColumn({ type, id }), targetColumn({ type, id })];
 }
 
 function assertAllowed(field: string, allowed: readonly string[], { type }: Reference): void {

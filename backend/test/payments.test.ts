@@ -231,6 +231,23 @@ describe("payments and ledgers", () => {
         await addToTotals(s, { [column]: id }, "1.00");
       }), new RegExp(`the settled amount of ${name} ${id} does not match its allocations`));
     }
+    // What a return settles of its own document counts too, and so does what the return says about it.
+    const credited = `credited_amount = credited_amount + 1, outstanding_amount = outstanding_amount - 1,
+      payment_status = 'PARTIALLY_PAID'`;
+    const [returned, sentBack] = [records.source_sales_return_id, records.source_purchase_return_id];
+    const own = { sales: returned, purchases: sentBack, sales_returns: returned, purchase_returns: sentBack };
+    const ids = {
+      sales: "SELECT sale_id FROM sales_returns WHERE id = $1", sales_returns: "SELECT $1::uuid",
+      purchases: "SELECT purchase_id FROM purchase_returns WHERE id = $1", purchase_returns: "SELECT $1::uuid",
+    };
+    for (const [table, set] of [
+      ["sales", credited], ["purchases", credited],
+      ["sales_returns", "applied_amount = applied_amount + 1"],
+      ["purchase_returns", "applied_amount = applied_amount + 1"],
+    ] as const) {
+      await assertRejected(run((s) => s.query(`UPDATE ${table} SET ${set} WHERE id = (${ids[table]})`, [own[table]])),
+        new RegExp(`the settled amount of (sale|purchase) \\S+ does not match its allocations`));
+    }
     const read = (sql: string, values: unknown[]) => run((s) => s.query(sql, values));
     assert.deepEqual(await read("SELECT id FROM payments WHERE reference_number = $1", [reference_number]), []);
     assert.deepEqual(

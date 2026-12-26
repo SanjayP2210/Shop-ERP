@@ -142,7 +142,8 @@ export class OpeningBalancesService {
         throw new ConflictException({ code: "OPENING_BALANCE_NOT_POSTED", message });
       }
       if (!current.allocatedAmount.isZero()) {
-        const message = "Payments are allocated to the opening balance, or it to invoices. Release them first";
+        const message =
+          "Payments are allocated to the opening balance, or it to invoices or a refund. Release them, or reverse the refund, first";
         throw new ConflictException({ code: "OPENING_BALANCE_ALLOCATED", message });
       }
       const date = today(timezone);

@@ -23,6 +23,16 @@ export const TARGETS = {
   supplier: ["PURCHASE", "OPENING_BALANCE"],
 } as const satisfies Record<PartyKind, readonly TargetType[]>;
 
+/** Every record that an allocation can name on either side. */
+export const RECORD_TYPES = [
+  "SALE",
+  "PURCHASE",
+  "SALES_RETURN",
+  "PURCHASE_RETURN",
+  "PAYMENT",
+  "OPENING_BALANCE",
+] as const satisfies readonly (SourceType | TargetType)[];
+
 /** A reference with an amount, as a request sends it. */
 export interface Part extends Reference {
   amount: string;
@@ -64,6 +74,30 @@ export function assertAvailable(
       const message = `Only ${exact(record.available).toFixed(2)} is left`;
       throw conflict("ALLOCATION_TOO_HIGH", `${field}.${index}.amount`, message);
     }
+  });
+}
+
+/**
+ * Checks that a refund leaves enough of each return for the invoice or bill that was returned. The credit first lowers
+ * what is owed for that (AD-48), which can be unpaid again after a bounced cheque or a released allocation.
+ *
+ * @param owed What is owed for the document of each return, by the ID of the return.
+ */
+export function assertNotOwed(
+  parts: readonly Part[],
+  locked: ReadonlyMap<string, Settleable>,
+  owed: ReadonlyMap<string, Decimal>,
+): void {
+  parts.forEach((part, index) => {
+    const due = owed.get(part.id);
+    if (!due || due.isZero()) return;
+    const left = exact(locked.get(keyOf(part))!.available).minus(due);
+    if (exact(part.amount).lessThanOrEqualTo(left)) return;
+    const refundable = left.isNegative() ? ZERO : left;
+    const message =
+      `${exact(due).toFixed(2)} is still owed for what was returned, so only ${refundable.toFixed(2)} of this credit ` +
+      "can be refunded. Allocate the credit to that invoice or bill first";
+    throw conflict("CREDIT_OWED", `credits.${index}.amount`, message);
   });
 }
 

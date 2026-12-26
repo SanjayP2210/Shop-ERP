@@ -25,6 +25,19 @@ export class PurchaseSettlementService {
   }
 
   /**
+   * What is owed for the purchase of each of these returns, by the ID of the return. The purchases stay as they are until
+   * the transaction ends.
+   */
+  async owedForReturned(tx: TenantClient, tenantId: string, returnIds: string[]): Promise<Map<string, Decimal>> {
+    const rows = await tx.$queryRaw<{ id: string; owed: Decimal }[]>`
+      SELECT r.id, d.outstanding_amount AS owed
+      FROM purchase_returns r JOIN purchases d ON d.tenant_id = r.tenant_id AND d.id = r.purchase_id
+      WHERE r.tenant_id = ${tenantId}::uuid AND r.id = ANY(${returnIds}::uuid[])
+      ORDER BY d.id FOR SHARE OF d`;
+    return new Map(rows.map(({ id, owed }) => [id, owed]));
+  }
+
+  /**
    * Settles part of a locked purchase, or takes that back with negative amounts.
    *
    * @param paid With payments and opening advances.

@@ -292,6 +292,30 @@ describe("ledgers, opening balances and payment methods", () => {
     });
   });
 
+  it("lists those that owe most first, in pages, and counts all entries of a statement", async () => {
+    const customers = [await m.customer(), await m.customer(), await m.customer()];
+    await p.sql("UPDATE customers SET name = 'Orchid Clinic' WHERE id = ANY($1)", [customers]);
+    for (const [index, quantity] of ["1", "3", "2"].entries()) await m.sale(customers[index]!, quantity);
+    const page = async (number: number) => {
+      const response = await p.admin.get(`/api/v1/outstanding/customers?search=orchid&page=${number}&pageSize=2`);
+      expect(response.body.meta).toEqual({ page: number, pageSize: 2, total: 3 });
+      return data(response, 200).map(({ id }: Row) => id);
+    };
+    expect([await page(1), await page(2)]).toEqual([[customers[1], customers[2]], [customers[0]]]);
+
+    await m.received(customers[0]!, "10");
+    const ledger = await p.admin.get(`/api/v1/customer-ledgers/${customers[0]}?pageSize=1`);
+    expect(ledger.body.meta).toMatchObject({ pageSize: 1, total: 2 });
+  });
+
+  it("settles what a supplier was owed before the first bill", async () => {
+    const supplierId = await m.newSupplier();
+    const { id } = await m.opening("supplier", supplierId, "DUE", "300");
+    await m.paid(supplierId, "120", { allocations: [{ type: "OPENING_BALANCE", id, amount: "120" }] });
+    expect(data(await p.admin.get(`${OPENINGS}/${id}`), 200).remainingAmount).toBe("180");
+    expect(await outstanding(`suppliers/${supplierId}`)).toMatchObject({ balance: "180", dueAmount: "180" });
+  });
+
   describe("payment methods", () => {
     it("starts with the usual four, which a second seed does not touch", async () => {
       const names = async (browser = p.outsider) =>
@@ -317,6 +341,10 @@ describe("ledgers, opening balances and payment methods", () => {
       await p.refused(send, 409, "PAYMENT_METHOD_NAME_EXISTS", "name");
       data(await p.admin.patch(`${METHODS}/${id}`, { name: "Card machine" }), 200);
       data(await p.admin.post(`${METHODS}/${id}/deactivate`), 200);
+      const listed = async (status: string) =>
+        data(await p.staff.get(`${METHODS}?status=${status}`), 200).map((method: Row) => method.id);
+      expect(await listed("ACTIVE")).not.toContain(id);
+      expect(await listed("INACTIVE")).toContain(id);
       data(await p.admin.post(`${METHODS}/${id}/activate`), 200);
       expect((await p.audits(id)).map(({ action }) => action)).toEqual([
         ...["create", "update", "deactivate", "activate"].map((action) => `payment-method.${action}`),

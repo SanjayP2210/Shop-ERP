@@ -6,6 +6,7 @@ import {
   IsBoolean,
   IsDefined,
   IsIn,
+  IsObject,
   IsOptional,
   IsUUID,
   ValidateNested,
@@ -21,10 +22,13 @@ import {
 } from "../../../common/decorators/validation.decorators.ts";
 import { PageQueryDto } from "../../../common/dto/page-query.dto.ts";
 import { PaymentType, PostingStatus } from "../../../generated/prisma/enums.ts";
-import { SOURCES, TARGETS } from "../allocation.ts";
+import { RECORD_TYPES, SOURCES, TARGETS } from "../allocation.ts";
 
 const PARTY_KINDS = ["customer", "supplier"] as const;
 
+/**
+ * One entry of a list of these. The lists ask for objects too, because `ValidateNested` lets a list in the list pass.
+ */
 abstract class PartDto {
   @IsId()
   id!: string;
@@ -93,6 +97,7 @@ export class CreateCustomerReceiptDto extends MoneyDto {
   @IsOmittable()
   @IsArray()
   @ArrayMaxSize(100)
+  @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => CustomerTargetDto)
   allocations?: CustomerTargetDto[];
@@ -108,6 +113,7 @@ export class CreateSupplierPaymentDto extends MoneyDto {
   @IsOmittable()
   @IsArray()
   @ArrayMaxSize(100)
+  @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => SupplierTargetDto)
   allocations?: SupplierTargetDto[];
@@ -121,6 +127,7 @@ export class CreateCustomerRefundDto extends MoneyDto {
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(100)
+  @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => CustomerCreditDto)
   credits!: CustomerCreditDto[];
@@ -134,6 +141,7 @@ export class CreateSupplierRefundDto extends MoneyDto {
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(100)
+  @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => SupplierCreditDto)
   credits!: SupplierCreditDto[];
@@ -210,9 +218,19 @@ export class CreateAllocationsDto {
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(100)
+  @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => TargetDto)
   targets!: TargetDto[];
+}
+
+/** What was allocated from or to one record, released allocations included. */
+export class ListAllocationsDto extends PageQueryDto {
+  @IsIn(RECORD_TYPES)
+  recordType!: (typeof RECORD_TYPES)[number];
+
+  @IsUUID()
+  recordId!: string;
 }
 
 export class ReleaseAllocationDto {
