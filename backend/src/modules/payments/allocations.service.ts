@@ -85,7 +85,7 @@ export interface NewAllocation {
  * Matches credits to what they settle. This changes which documents are open, never what the customer or
  * supplier owes, so nothing here is posted to a ledger.
  *
- * Rows are locked in one order everywhere: payments, returns, opening balances, then invoices and bills.
+ * Rows are locked in one order everywhere: payments, returns, opening balances, refunds, then invoices and bills.
  * An allocation is only added or released while its source or its refund is locked, so the allocations of a
  * locked payment cannot change.
  */
@@ -177,7 +177,7 @@ export class AllocationsService {
       assertMayViewAmounts(partyKind);
       const { source, target } = viewAllocation(found);
       if (target.type === "PAYMENT") {
-        const message = "A refund always names the credits that it paid out. Reverse the refund instead";
+        const message = "A refund keeps what covers it. Reverse the payment or the refund instead";
         throw new ConflictException({ code: "REFUND_ALLOCATION", message });
       }
       await this.lockSources(tx, tenantId, partyKind, [source]);
@@ -245,6 +245,16 @@ export class AllocationsService {
   ): Promise<Map<string, Settleable>> {
     const locked = new Map<string, Settleable>();
     const lock = lockInto(locked, targets);
+    await lock(
+      "PAYMENT",
+      (ids) => tx.$queryRaw<Settleable[]>`
+        SELECT id, coalesce(customer_id, supplier_id) AS "partyId", payment_number AS number, payment_date AS date,
+          amount - allocated_amount AS available
+        FROM payments
+        WHERE tenant_id = ${tenantId}::uuid AND id = ANY(${ids}::uuid[]) AND status = 'POSTED'
+          AND payment_type = ${PAYMENT_TYPES[kind].refund}::"PaymentType"
+        ORDER BY id FOR UPDATE`,
+    );
     await lock("OPENING_BALANCE", (ids) => this.openings.lock(tx, tenantId, kind, "DUE", ids));
     if (kind === "customer") await lock("SALE", (ids) => this.sales.lockDocuments(tx, tenantId, ids));
     else await lock("PURCHASE", (ids) => this.purchases.lockDocuments(tx, tenantId, ids));

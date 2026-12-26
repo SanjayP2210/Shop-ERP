@@ -263,6 +263,50 @@ describe("payments and ledgers", () => {
     }), /does not match its allocations/);
   });
 
+  it("lets a refund lack only what payments covered that were reversed since", async () => {
+    const release = async (s: Session, id: string, names: Row, amount: string) => {
+      await s.update("payment_allocations", id, {
+        released_at: new Date(), released_by_id: shop.userId, release_reason: "Bounced",
+      });
+      await addToTotals(s, names, `-${amount}`);
+    };
+    const reverse = async (s: Session, id: string, kind: string) => {
+      await s.update("payments", id, reversed());
+      await reverseEntry(s, "payment_id", id, kind.toLowerCase());
+    };
+    for (const [kind, party] of [["CUSTOMER", {}], ["SUPPLIER", { customer_id: null, supplier_id: shop.supplierId }]] as const) {
+      const payment_type = kind === "CUSTOMER" ? "CUSTOMER_RECEIPT" : "SUPPLIER_PAYMENT";
+      const pay = (s: Session, amount: string) => insertPayment(s, shop, { payment_type, amount, ...party });
+      const [bounced, kept, target_refund_id, first, second] = await run(async (s) => {
+        const [bounced, kept] = [await pay(s, "1000.00"), await pay(s, "50.00")];
+        const refund = await insertPayment(s, shop, { payment_type: `${kind}_REFUND`, amount: "450.00", ...party });
+        const allocate = (source_payment_id: string, amount: string) =>
+          insertAllocation(s, shop, { source_payment_id, target_refund_id: refund, amount });
+        return [bounced, kept, refund, await allocate(bounced, "400.00"), await allocate(kept, "50.00")] as const;
+      });
+      const [names, others] = [bounced, kept].map((source_payment_id) => ({ source_payment_id, target_refund_id }));
+      // Released alone, both payments would still be there, and the refund without cover.
+      await assertRejected(run((s) => release(s, first, names!, "400.00")), /payment .* does not match its allocations/);
+      // One more than the reversed payment covered.
+      await assertRejected(run(async (s) => {
+        await release(s, first, names!, "400.00");
+        await reverse(s, bounced, kind);
+        await release(s, second, others!, "50.00");
+      }), /payment .* does not match its allocations/);
+      await run(async (s) => { await release(s, first, names!, "400.00"); await reverse(s, bounced, kind); });
+      const left = () => run((s) => s.query(
+        "SELECT status, amount - allocated_amount AS owed FROM payments WHERE id = $1", [target_refund_id]));
+      assert.deepEqual(await left(), [{ status: "POSTED", owed: "400.00" }]);
+      await assertRejected(run((s) => release(s, second, others!, "50.00")), /payment .* does not match its allocations/);
+      // A later payment settles it, and no more than is owed.
+      const settle = (amount: string) => run(async (s) =>
+        insertAllocation(s, shop, { source_payment_id: await pay(s, "500.00"), target_refund_id, amount }));
+      await assertRejected(settle("400.01"), /payments_amount_check/);
+      await settle("400.00");
+      assert.deepEqual(await left(), [{ status: "POSTED", owed: "0.00" }]);
+    }
+  });
+
   it("does not let two allocations at the same time exceed the payment or the invoice", async () => {
     const [source_payment_id, x, y] = await run(async (s) =>
       [await insertPayment(s, shop), (await confirmedSale(s, shop)).id, (await confirmedSale(s, shop)).id] as const);

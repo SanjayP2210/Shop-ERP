@@ -5,7 +5,10 @@ import type { PartyKind } from "../parties/index.ts";
 
 /** What an allocation takes money from: a receipt or supplier payment, the credit of a return, or an old advance. */
 export type SourceType = "PAYMENT" | "SALES_RETURN" | "PURCHASE_RETURN" | "OPENING_BALANCE";
-/** What it settles: an invoice, a purchase bill, a refund or an old debt. */
+/**
+ * What it settles: an invoice, a purchase bill, an old debt or a refund. A refund names its credits when it is recorded.
+ * It is owed again as far as one of them was a payment that was reversed since (AD-67).
+ */
 export type TargetType = "SALE" | "PURCHASE" | "PAYMENT" | "OPENING_BALANCE";
 
 export interface Reference<T extends string = SourceType | TargetType> {
@@ -13,14 +16,14 @@ export interface Reference<T extends string = SourceType | TargetType> {
   id: string;
 }
 
-/** What users can choose for a customer or for a supplier. A refund names its credits when it is recorded. */
+/** What users can choose for a customer or for a supplier. As a target, `PAYMENT` is a refund that is owed again. */
 export const SOURCES = {
   customer: ["PAYMENT", "SALES_RETURN", "OPENING_BALANCE"],
   supplier: ["PAYMENT", "PURCHASE_RETURN", "OPENING_BALANCE"],
 } as const satisfies Record<PartyKind, readonly SourceType[]>;
 export const TARGETS = {
-  customer: ["SALE", "OPENING_BALANCE"],
-  supplier: ["PURCHASE", "OPENING_BALANCE"],
+  customer: ["SALE", "OPENING_BALANCE", "PAYMENT"],
+  supplier: ["PURCHASE", "OPENING_BALANCE", "PAYMENT"],
 } as const satisfies Record<PartyKind, readonly TargetType[]>;
 
 /** Every record that an allocation can name on either side. */

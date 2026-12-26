@@ -136,6 +136,8 @@ export class Money {
             FROM ${returns} WHERE status = 'CONFIRMED'
           UNION ALL SELECT ${party}, 0, allocated_amount - amount
             FROM payments WHERE status = 'POSTED' AND payment_type = '${payment}'
+          UNION ALL SELECT ${party}, 0, amount - allocated_amount
+            FROM payments WHERE status = 'POSTED' AND payment_type = '${party!.slice(0, 8).toUpperCase()}_REFUND'
           UNION ALL SELECT ${party}, 0,
               CASE WHEN side = '${due}' THEN amount - allocated_amount ELSE allocated_amount - amount END
             FROM opening_balances WHERE status = 'POSTED' AND ${party} IS NOT NULL

@@ -14,7 +14,7 @@ import { PAYMENT_TYPES } from "./payment-rules.ts";
 interface Amounts {
   /** From the ledger: what the customer owes, or what is owed to the supplier. Negative for an advance. */
   balance: Decimal;
-  /** Of all unpaid documents. */
+  /** Of all unpaid documents, and of refunds that are owed again. */
   dueAmount: Decimal;
   /** Advances and credits that are not used yet. The balance is what is due without them. */
   creditAmount: Decimal;
@@ -180,7 +180,10 @@ const daysBetween = (from: BusinessDate, to: BusinessDate): number => (Date.pars
 const only = (column: Prisma.Sql, partyId?: string) =>
   partyId === undefined ? Prisma.empty : Prisma.sql`AND ${column} = ${partyId}::uuid`;
 
-/** Unpaid documents and opening amounts, of one party or of all. */
+/**
+ * Unpaid documents and opening amounts, and refunds of payments that were reversed since (AD-67), of one party or of
+ * all.
+ */
 function dueRows(kind: PartyKind, tenantId: string, partyId?: string): Prisma.Sql {
   const { party, documents, documentType, documentNumber, documentDate } = TABLES[kind];
   return Prisma.sql`
@@ -188,6 +191,11 @@ function dueRows(kind: PartyKind, tenantId: string, partyId?: string): Prisma.Sq
       ${documentDate} AS date, grand_total AS total, outstanding_amount AS open
     FROM ${documents}
     WHERE tenant_id = ${tenantId}::uuid AND status = 'CONFIRMED' AND outstanding_amount > 0 ${only(party, partyId)}
+    UNION ALL
+    SELECT ${party}, 'PAYMENT', id, payment_number::text, payment_date, amount, amount - allocated_amount
+    FROM payments
+    WHERE tenant_id = ${tenantId}::uuid AND status = 'POSTED' AND amount > allocated_amount
+      AND payment_type = ${PAYMENT_TYPES[kind].refund}::"PaymentType" ${only(party, partyId)}
     UNION ALL ${openingRows(kind, "DUE", tenantId, partyId)}`;
 }
 

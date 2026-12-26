@@ -30,6 +30,7 @@ import {
 import {
   ALLOCATION,
   type Allocation,
+  type AllocationRow,
   AllocationsService,
   type NewAllocation,
   auditValues,
@@ -70,7 +71,7 @@ export type Payment = Omit<
   /** Like every amount, absent for users who may not see those of suppliers. */
   amount?: Decimal;
   allocatedAmount?: Decimal;
-  /** The advance that is left. */
+  /** The advance that is left. For a refund, what is owed of it again after a payment behind it was reversed. */
   unallocatedAmount?: Decimal;
 };
 
@@ -233,7 +234,8 @@ export class PaymentsService {
 
   /**
    * Takes a whole payment back today, for example after a bounced cheque. Its invoices are unpaid again, or
-   * its credits available again. The year of the payment may be closed: only the current one changes.
+   * its credits available again. What it covered of a refund is owed again, because that money stays paid out (AD-67).
+   * The year of the payment may be closed: only the current one changes.
    *
    * @param moneyReturned Needed for a refund: its money came back, or was never paid out. Otherwise the reversal
    * would hide that the customer or supplier still has it.
@@ -242,48 +244,41 @@ export class PaymentsService {
     return this.database.post(async (tx, scope) => {
       const { tenantId, userId } = scope;
       const { timezone } = await this.tenants.documentSettings(tx, { lock: true });
+      const find = () => tx.payment.findFirst({ where: { tenantId, id }, select: PAYMENT });
+      const found = await find();
+      if (!found) throw notFound();
+      const { party, paymentType, paymentNumber } = view(found);
+      assertMayViewAmounts(party.kind);
+      const isRefund = paymentType === PAYMENT_TYPES[party.kind].refund;
+      const findActive = () =>
+        tx.paymentAllocation.findMany({
+          where: { tenantId, releasedAt: null, OR: [{ sourcePaymentId: id }, { targetRefundId: id }] },
+          select: ALLOCATION,
+          orderBy: { id: "asc" },
+        });
+      const lockCredits = (rows: AllocationRow[]) => {
+        const sources = rows.map((row) => viewAllocation(row).source);
+        return this.allocations.lockSources(tx, tenantId, party.kind, sources);
+      };
+      // Credits are locked before the refund that they cover, as everywhere.
+      if (isRefund) await lockCredits(await findActive());
       await tx.$queryRaw`
         SELECT 1 FROM payments WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
-      const current = await tx.payment.findFirst({ where: { tenantId, id }, select: PAYMENT });
-      if (!current) throw notFound();
-      const { party, paymentType, paymentNumber } = view(current);
-      assertMayViewAmounts(party.kind);
-      if (current.status !== "POSTED") {
+      if ((await find())!.status !== "POSTED") {
         throw new ConflictException({ code: "PAYMENT_NOT_POSTED", message: "The payment is already reversed" });
       }
-      const isRefund = paymentType === PAYMENT_TYPES[party.kind].refund;
       if (isRefund && !moneyReturned) {
         const message =
           "A refund is reversed only if its money came back or was never paid out. Send confirmMoneyReturned if so";
         throw new ConflictException({ code: "REFUND_NOT_RETURNED", message });
       }
-      const active = await tx.paymentAllocation.findMany({
-        where: { tenantId, releasedAt: null, OR: [{ sourcePaymentId: id }, { targetRefundId: id }] },
-        select: ALLOCATION,
-        orderBy: { id: "asc" },
-      });
-      const refunds = active.flatMap(({ targetRefund }) => (targetRefund ? [targetRefund.paymentNumber] : []));
-      if (!isRefund && refunds.length > 0) {
-        const message =
-          `Part of this payment was refunded with ${refunds.join(", ")}. Get that money back and reverse the refund ` +
-          "first. Do not reverse it while the money is still out: nothing would show that it is owed";
-        throw new ConflictException({ code: "PAYMENT_REFUNDED", message });
+      const active = await findActive();
+      // For a refund, again: one more may have covered it since.
+      if (isRefund) await lockCredits(active);
+      else {
+        const targets = active.map((row) => viewAllocation(row).target);
+        await this.allocations.lockTargets(tx, tenantId, party.kind, targets);
       }
-      const ends = active.map(viewAllocation);
-      if (isRefund)
-        await this.allocations.lockSources(
-          tx,
-          tenantId,
-          party.kind,
-          ends.map(({ source }) => source),
-        );
-      else
-        await this.allocations.lockTargets(
-          tx,
-          tenantId,
-          party.kind,
-          ends.map(({ target }) => target),
-        );
 
       const date = today(timezone);
       await this.dates.yearForPosting(tx, tenantId, timezone, "date", date);

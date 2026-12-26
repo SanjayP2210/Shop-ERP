@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@jest/globals";
 import { exact } from "../../common/decimal.ts";
 import type { Settleable } from "../../common/settlement.ts";
-import { type Part, assertAvailable, assertDistinct, byRecord, keyOf, total } from "./allocation.ts";
+import { type Part, assertAvailable, assertDistinct, assertNotOwed, byRecord, keyOf, total } from "./allocation.ts";
 
 const part = (id: string, amount: string): Part => ({ type: "SALE", id, amount });
 const locked = (id: string, available: string, partyId = "party"): [string, Settleable] => [
@@ -51,6 +51,27 @@ describe("allocations", () => {
         "targets.0.id",
       ]);
     }
+  });
+
+  it("pays out no credit of a return while anything is owed for its document", () => {
+    const parts = [part("a", "1"), { ...part("b", "1"), type: "SALES_RETURN" as const }];
+    expect(codeOf(() => assertNotOwed(parts, new Map([["b", exact("0.00")]])))).toBeUndefined();
+    expect(codeOf(() => assertNotOwed(parts, new Map([["b", exact("0.01")]])))).toEqual([
+      "CREDIT_OWED",
+      "credits.1.id",
+    ]);
+  });
+
+  it("settles a refund that is owed again like an invoice, but not another payment", () => {
+    const refund = { type: "PAYMENT" as const, id: "a", amount: "400.00" };
+    const record = { id: "a", partyId: "party", number: "CRF/26-27/00001", date: new Date(), available: exact("400") };
+    const records = new Map([[keyOf(refund), record]]);
+    expect(codeOf(() => assertAvailable("targets", "party", [refund], records))).toBeUndefined();
+    const more = { ...refund, amount: "400.01" };
+    expect(codeOf(() => assertAvailable("targets", "party", [more], records))).toEqual([
+      "ALLOCATION_TOO_HIGH",
+      "targets.0.amount",
+    ]);
   });
 
   it("adds what one record gives or gets", () => {
