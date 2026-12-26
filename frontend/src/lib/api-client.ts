@@ -44,6 +44,8 @@ export interface RequestOptions {
   query?: QueryValues;
   body?: unknown;
   signal?: AbortSignal;
+  /** Names one intended action. Repeating the request with the same key does not repeat the action. */
+  idempotencyKey?: string;
 }
 
 export interface ApiResult<T, M = unknown> {
@@ -82,12 +84,13 @@ const wait = (seconds: number) => (seconds < 90 ? `${seconds} seconds` : `${Math
 export async function send<T>(
   path: string,
   schema: z.ZodType<T>,
-  { method = "GET", query, body, signal }: RequestOptions = {},
+  { method = "GET", query, body, signal, idempotencyKey }: RequestOptions = {},
   accessToken?: string,
 ): Promise<ApiResult<T>> {
   const headers: Record<string, string> = { Accept: "application/json", "X-CSRF-Protection": "1" };
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
 
   let response: Response;
   try {
@@ -105,7 +108,10 @@ export async function send<T>(
   if (!response.ok) throw await toError(response);
 
   const envelope = z.object({ message: z.string(), data: schema, meta: z.unknown() });
-  const parsed = envelope.safeParse(await response.json().catch(() => undefined));
+  const answer: unknown = await response.json().catch(() => undefined);
+  // Nobody waits for it any more, for example because the page was left while it arrived.
+  signal?.throwIfAborted();
+  const parsed = envelope.safeParse(answer);
   if (!parsed.success) {
     console.error(`Unexpected answer from ${method} ${path}`, parsed.error.issues);
     throw new ApiError(0, "UNEXPECTED_RESPONSE", "The server sent an answer that this version does not understand.");

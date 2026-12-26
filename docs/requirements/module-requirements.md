@@ -149,7 +149,7 @@ Every movement records product, batch, signed quantity, unit cost, type, source 
 | Movement history | Filterable by product, batch, type and date, with links to source documents |
 | Product-wise stock | Current quantity, batches and expiry dates |
 | Stock valuation | Quantity × cost ([OQ-13](open-questions.md#oq-13-inventory-valuation)) |
-| Expiry | List stock expired or expiring within a configurable period; block sale of expired batches |
+| Expiry | List stock expired or expiring within a configurable period, which is fixed at 90 days for now (AD-80); block sale of expired batches |
 
 Negative stock is not allowed (Decided, [OQ-12](open-questions.md#oq-12-negative-stock)).
 

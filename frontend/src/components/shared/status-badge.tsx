@@ -13,10 +13,16 @@ const STATUSES: Record<string, { label: string; style: string }> = {
   CANCELLED: { label: "Cancelled", style: BAD },
   POSTED: { label: "Recorded", style: GOOD },
   REVERSED: { label: "Reversed", style: BAD },
+  UNPAID: { label: "Unpaid", style: WARNING },
+  PARTIALLY_PAID: { label: "Partly paid", style: WARNING },
+  PAID: { label: "Paid", style: GOOD },
+  IN_STOCK: { label: "In stock", style: GOOD },
   LOW_STOCK: { label: "Low stock", style: WARNING },
   OUT_OF_STOCK: { label: "Out of stock", style: BAD },
   NEAR_EXPIRY: { label: "Near expiry", style: WARNING },
   EXPIRED: { label: "Expired", style: BAD },
+  AVAILABLE: { label: "Valid", style: GOOD },
+  DEPLETED: { label: "No stock left", style: NEUTRAL },
 };
 
 /** A status of the API in words, with a colour that only repeats what the words say. */

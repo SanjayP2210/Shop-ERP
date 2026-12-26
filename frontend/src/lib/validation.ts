@@ -30,6 +30,25 @@ export const optionalText = (max: number) => optional(text(max));
 export const requiredDecimal = (precision: number, scale: number) => required(decimal(precision, scale));
 export const optionalDecimal = (precision: number, scale: number) => optional(decimal(precision, scale));
 
+export const positiveDecimal = (precision: number, scale: number) =>
+  requiredDecimal(precision, scale).refine((value) => /[1-9]/.test(value), "Enter a number above 0");
+/** An amount that may be left empty and then is 0. */
+export const amountOrZero = (precision: number, scale: number) =>
+  optionalDecimal(precision, scale).transform((value) => value ?? "0");
+/** To match a total of the supplier. The API allows up to 1.00 in both directions. */
+export const roundOff = optional(
+  pattern(/^-?(?:0(?:\.\d{1,2})?|1(?:\.0{1,2})?)$/, "Enter an amount from -1.00 to 1.00"),
+).transform((value) => value ?? "0");
+
+/** A date that exists, as `YYYY-MM-DD` from 1900 to 2099. */
+export const isBusinessDate = (value: string) =>
+  /^(?:19|20)\d{2}-\d{2}-\d{2}$/.test(value) &&
+  !Number.isNaN(Date.parse(value)) &&
+  new Date(value).toISOString().startsWith(value);
+const businessDate = z.string().refine(isBusinessDate, "Enter a date that exists");
+export const requiredDate = required(businessDate);
+export const optionalDate = optional(businessDate);
+
 export const percentage = required(
   pattern(/^(?:\d{1,2}(?:\.\d{1,4})?|100(?:\.0{1,4})?)$/, "Enter a rate from 0 to 100, with at most 4 decimals"),
 );
@@ -73,7 +92,15 @@ function capitalsOptional(schema: z.ZodType<string, string>) {
     .pipe(optional(schema));
 }
 
-export const isLess = (left: string, right: string) => new Decimal(left).lessThan(right);
+/**
+ * Checks of several fields also run while one of them is empty or wrong, which has its own message. They must
+ * then find nothing, and not fail: a check that throws leaves the form without any message.
+ */
+export const isNumber = (value: string) => /^\d+(?:\.\d+)?$/.test(value);
+export const isLess = (left: string, right: string) =>
+  isNumber(left) && isNumber(right) && new Decimal(left).lessThan(right);
+export const hasMoreDecimals = (value: string, decimalPlaces: number) =>
+  isNumber(value) && new Decimal(value).decimalPlaces() > decimalPlaces;
 
 /**
  * The fields that a user changed, as they are saved. Only these are sent, so that a form does not overwrite what

@@ -1,16 +1,18 @@
+import { cn } from "cn";
 import type { ReactNode } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NO_VALUE } from "@/lib/format";
 
-export function DetailsCard({ title, children }: { title: string; children: ReactNode }) {
+/** @param isFlush Lets a table reach the edges of the card. */
+export function DetailsCard({ title, isFlush, children }: { title: string; isFlush?: boolean; children: ReactNode }) {
   return (
-    <Card className="gap-4 py-5 shadow-xs">
+    <Card className={cn("gap-4 py-5 shadow-xs", isFlush && "overflow-hidden pb-0")}>
       <CardHeader>
         <CardTitle role="heading" aria-level={2}>
           {title}
         </CardTitle>
       </CardHeader>
-      <CardContent>{children}</CardContent>
+      <CardContent className={cn(isFlush && "border-t px-0")}>{children}</CardContent>
     </Card>
   );
 }

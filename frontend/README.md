@@ -1,8 +1,8 @@
 # Shop ERP Frontend
 
-React application for Shop ERP. It has sign-in, business selection, the dashboard, products, categories, brands, units, suppliers and customers. The other modules are in the navigation, marked as coming soon.
+React application for Shop ERP. It has sign-in, business selection, the dashboard, products, categories, brands, units, suppliers, customers, purchases and inventory. The other modules are in the navigation, marked as coming soon.
 
-The rules behind it are in [Frontend architecture](../docs/architecture/frontend-architecture.md).
+The rules behind it are in [Frontend architecture](../docs/architecture/frontend-architecture.md). How purchases and stock work is in [Purchase and inventory screens](../docs/modules/purchase-inventory-screens.md).
 
 ## Technology
 
@@ -46,13 +46,15 @@ In production, one web server must serve both `dist/` and `/api`, and answer unk
 
 Run some of the tests with `npx vitest run test/products.test.tsx`. They need no backend: `test/support/api.ts` replaces `fetch`, and `openAs` opens the whole application on a page for a user with given permissions.
 
+On Windows, if every test file fails with "failed to find the current suite", the current folder starts with a small drive letter. Change to it with a capital one, for example `cd C:\path\to\frontend`.
+
 ## Structure
 
 ```text
 src/
 ├── app/          # Routes, providers, error pages
 ├── layouts/      # Sidebar, header, global search
-├── features/     # auth, catalog, customers, dashboard, parties, suppliers
+├── features/     # auth, catalog, customers, dashboard, inventory, parties, purchases, suppliers
 ├── components/
 │   ├── ui/       # shadcn/ui, added with its CLI
 │   └── shared/   # Tables, forms, dialogs and states that all modules use
@@ -66,6 +68,7 @@ test/
 - `api` in `lib/session.ts` signs requests in. Features use only this.
 - Every answer is checked against a Zod schema.
 - `createResource` in `lib/resource.ts` has the queries and mutations of master data. Saving a record reloads each list that shows it.
+- `createDocuments` in `lib/documents.ts` has those of documents, which are drafted and then confirmed. Creating and confirming send an `Idempotency-Key`.
 - Lists keep page, search, sorting and filters in the URL.
 - Amounts and quantities are decimal strings from the API to the screen. Sums use decimal.js.
 
@@ -75,6 +78,7 @@ test/
 | Products                    | `products`                                                                                                                                                                                         |
 | Categories, brands, units   | `product-categories`, `brands`, `units`                                                                                                                                                            |
 | Suppliers, customers        | `suppliers`, `customers`                                                                                                                                                                           |
+| Purchases, inventory        | See [Purchase and inventory screens](../docs/modules/purchase-inventory-screens.md#api-integration)                                                                                                |
 | Dashboard                   | The lists above, `sales`, `purchase-bills`, `payments`, `outstanding/customers`, `outstanding/suppliers`, `inventory/stock-status`, `inventory/low-stock`, `inventory/expiry`, `business/settings` |
 
 ## Sign-in and permissions
@@ -91,6 +95,8 @@ test/
 There is none. Every figure comes from the API, and a figure that cannot be loaded shows an error. Modules without screens are marked as coming soon and cannot be opened.
 
 ## What the API does not offer
+
+For purchases and inventory, see [their limitations](../docs/modules/purchase-inventory-screens.md#known-limitations).
 
 | Missing                                                          | What the application does                                                                                                                                                                                         |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

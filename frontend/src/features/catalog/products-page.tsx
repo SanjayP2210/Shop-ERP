@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { Column } from "@/components/shared/data-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionGuard } from "@/components/shared/permission-guard";
+import { RecordSelect } from "@/components/shared/record-select";
 import { ResourceList } from "@/components/shared/resource-list";
 import { RowActions } from "@/components/shared/row-actions";
 import { STATUS_OPTIONS } from "@/components/shared/options";
@@ -14,7 +15,6 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { NO_VALUE, formatPercent, formatUnitPrice } from "@/lib/format";
 import { useListParams } from "@/lib/use-list-params";
 import { type Product, brands, categories, products } from "./api";
-import { RecordSelect } from "./record-select";
 import { useProductActions } from "./use-product-actions";
 
 const SORTABLE = ["name", "productCode", "createdAt", "updatedAt"] as const;

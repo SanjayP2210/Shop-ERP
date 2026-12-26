@@ -4,7 +4,8 @@ import type { Saved } from "./resource";
 
 export function notifySaved({ message, warnings }: Pick<Saved<unknown>, "message" | "warnings">): void {
   toast.success(message);
-  for (const warning of warnings) toast.warning(`${warning.message}. Check that it is not a duplicate.`);
+  // Several lines of a document can have the same problem.
+  for (const text of new Set(warnings.map(({ message }) => message))) toast.warning(`${text}.`, { duration: 15_000 });
 }
 
 export function notifyError(error: unknown): void {

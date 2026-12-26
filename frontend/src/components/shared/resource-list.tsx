@@ -11,7 +11,8 @@ interface ListParams<Sort extends string> {
   page: number;
   pageSize: number;
   search: string;
-  sortBy: Sort;
+  /** Missing if the API has a fixed order. */
+  sortBy?: Sort;
   sortOrder: SortOrder;
   isFiltered: boolean;
   setPage: (page: number, replace?: boolean) => void;
@@ -22,7 +23,7 @@ interface ListParams<Sort extends string> {
 }
 
 /** The list of every module: search and filters, the table, and the pages. */
-export function ResourceList<Row extends { id: string }, Sort extends string>({
+export function ResourceList<Row extends { id: string }, Sort extends string = never>({
   label,
   searchLabel,
   params,
@@ -32,7 +33,8 @@ export function ResourceList<Row extends { id: string }, Sort extends string>({
   empty,
 }: {
   label: string;
-  searchLabel: string;
+  /** Missing if the API cannot search the list. */
+  searchLabel?: string;
   params: ListParams<Sort>;
   query: UseQueryResult<Page<Row>>;
   columns: readonly Column<Row, Sort>[];
@@ -43,7 +45,7 @@ export function ResourceList<Row extends { id: string }, Sort extends string>({
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <SearchInput label={searchLabel} value={params.search} onSearch={params.setSearch} />
+        {searchLabel && <SearchInput label={searchLabel} value={params.search} onSearch={params.setSearch} />}
         {filters}
       </div>
       <div className="overflow-hidden rounded-lg border bg-card shadow-xs">
@@ -55,7 +57,7 @@ export function ResourceList<Row extends { id: string }, Sort extends string>({
           error={query.error}
           onRetry={() => void query.refetch()}
           isRefreshing={query.isPlaceholderData}
-          sort={{ by: params.sortBy, order: params.sortOrder, onChange: params.toggleSort }}
+          sort={params.sortBy && { by: params.sortBy, order: params.sortOrder, onChange: params.toggleSort }}
           empty={params.isFiltered ? <NoMatchState onClear={params.clearFilters} /> : empty}
         />
         {query.data && !query.error && (

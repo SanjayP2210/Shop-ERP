@@ -49,14 +49,14 @@ describe("navigation", () => {
     await openAs(undefined, "/categories", { "GET /product-categories": () => page([category]) });
     const main = await screen.findByRole("navigation", { name: "Main" });
     expect(within(main).getByRole("link", { name: "Categories" })).toHaveAttribute("aria-current", "page");
-    expect(within(main).queryByRole("link", { name: /Purchase Bills/ })).not.toBeInTheDocument();
-    expect(within(main).getByText("Purchase Bills").closest("[aria-disabled=true]")).toHaveTextContent(/soon/i);
+    expect(within(main).queryByRole("link", { name: /Sales Bills/ })).not.toBeInTheDocument();
+    expect(within(main).getByText("Sales Bills").closest("[aria-disabled=true]")).toHaveTextContent(/soon/i);
   });
 
   it("collapses the sidebar and remembers it", async () => {
     const { user } = await openAs(undefined, "/categories", { "GET /product-categories": () => page([category]) });
     await user.click(await screen.findByRole("button", { name: "Toggle navigation" }));
-    expect(screen.queryByText("Purchase Bills")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sales Bills")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Products" })).toBeInTheDocument();
     expect(localStorage.getItem("shop-erp.sidebar-collapsed")).toBe("true");
   });

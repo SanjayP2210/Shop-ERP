@@ -178,8 +178,9 @@ export const useSession = (): SessionState => useSyncExternalStore(session.subsc
 export const api = {
   get: <T>(path: string, schema: z.ZodType<T>, options?: Pick<RequestOptions, "query" | "signal">) =>
     session.request(path, schema, options),
-  post: <T>(path: string, schema: z.ZodType<T>, body?: unknown) =>
-    session.request(path, schema, { method: "POST", body }),
+  post: <T>(path: string, schema: z.ZodType<T>, body?: unknown, options?: Pick<RequestOptions, "idempotencyKey">) =>
+    session.request(path, schema, { ...options, method: "POST", body }),
   patch: <T>(path: string, schema: z.ZodType<T>, body: unknown) =>
     session.request(path, schema, { method: "PATCH", body }),
+  delete: (path: string) => session.request(path, z.null(), { method: "DELETE" }),
 };

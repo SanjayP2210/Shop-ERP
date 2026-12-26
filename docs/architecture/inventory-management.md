@@ -1,6 +1,6 @@
 # Inventory Management
 
-What Task 7 implemented for stock: the ledger, batches and expiry, adjustments, and what is in stock. Purchases and returns are in [Purchase management](purchase-management.md). The requirements are in [Inventory management](../requirements/module-requirements.md#inventory-management).
+What Task 7 implemented for stock: the ledger, batches and expiry, adjustments, and what is in stock. Purchases and returns are in [Purchase management](purchase-management.md). The requirements are in [Inventory management](../requirements/module-requirements.md#inventory-management). The screens are described in [Purchase and inventory screens](../modules/purchase-inventory-screens.md).
 
 ## Stock ledger
 
@@ -67,7 +67,7 @@ Paging works as in [every list](supplier-customer-management.md#lists). Lists of
 
 Filters: `status` (of the product), `availability`, `withinDays`. Products without any stock are listed too. Drafts never count.
 
-**`withinDays` has no default.** The business has no setting for it, and different goods need different periods.
+**`withinDays` has no default.** The business has no setting for it, and different goods need different periods. The screens send [90 days](../modules/purchase-inventory-screens.md#near-expiry), the approved first rule (AD-80).
 
 ### Low stock and reorder
 
@@ -184,4 +184,3 @@ Never correct a difference by changing a balance. Find the cause, then post an a
 - The expiry date or MRP of a batch cannot be corrected once entered.
 - The low stock and reorder lists do not show the last supplier, which the [requirement](../requirements/module-requirements.md#inventory-management) asks for.
 - No stock or value of a past date, and no export.
-- There are no screens yet.

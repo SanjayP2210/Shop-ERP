@@ -46,7 +46,7 @@ Dependency direction: `app` → `features` → `components` and `lib`. Shared co
 
 ## API service layer
 
-- One API client in `lib/` wraps `fetch`: base path `/api/v1`, access token, `X-CSRF-Protection`, error normalization and a single refresh-and-retry on `401`. The screens that create financial or stock effects will add `Idempotency-Key`.
+- One API client in `lib/` wraps `fetch`: base path `/api/v1`, access token, `X-CSRF-Protection`, error normalization and a single refresh-and-retry on `401`. Creating and confirming a document also sends an `Idempotency-Key`.
 - The `api.ts` files of features are the only callers of the client. Components never call `fetch`.
 - Responses are validated with Zod at this boundary.
 - Money and quantities stay as decimal strings. They are never converted with `Number()` or `parseFloat()`.
@@ -55,6 +55,7 @@ Dependency direction: `app` → `features` → `components` and `lib`. Shared co
 
 - All server data lives in the query cache and is not copied into other stores.
 - `createResource` in `lib/resource.ts` gives master data its hooks and query keys. Every key starts with the path of its list, so saving a record refreshes everything that shows it.
+- `createDocuments` in `lib/documents.ts` does the same for documents, which are drafted and then confirmed. It names the other lists that a confirmation changes, and keeps the idempotency key of a request until it has succeeded.
 - Mutations invalidate affected keys. A sale confirmation, for example, invalidates sales, stock and customer balance queries.
 - No optimistic updates for financial or stock actions; show the server result.
 - Mutations are not retried automatically. A user retry of the same submission reuses its idempotency key.

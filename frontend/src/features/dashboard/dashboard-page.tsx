@@ -5,14 +5,14 @@ import { Link } from "react-router";
 import { type Column, DataTable } from "@/components/shared/data-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionGuard } from "@/components/shared/permission-guard";
+import { StatCard } from "@/components/shared/stat-card";
 import { StatusBadge, StatusText } from "@/components/shared/status-badge";
 import { NO_VALUE, formatCount, formatDate, formatMoney, formatQuantity } from "@/lib/format";
 import { useMembership } from "@/lib/permissions";
-import type { Page } from "@/lib/resource";
+import { type Page, useCount } from "@/lib/resource";
 import { useSession } from "@/lib/session";
 import {
   EXPIRY_DAYS,
-  useCount,
   useExpiring,
   useLowStock,
   useOutstanding,
@@ -23,7 +23,6 @@ import {
   useTodaysPurchases,
   useTodaysSales,
 } from "./api";
-import { StatCard } from "./stat-card";
 
 const count = (value: number) => ({ value: formatCount(value) });
 const plural = (value: number, noun: string) => `${formatCount(value)} ${noun}${value === 1 ? "" : "s"}`;
@@ -39,6 +38,7 @@ function InStockCard() {
     <StatCard
       label="Total stock items"
       icon={Boxes}
+      to="/stock-overview"
       query={useProductsInStock()}
       show={(value) => ({ ...count(value), note: "Products with stock that can be sold" })}
     />
@@ -62,7 +62,13 @@ function TodaysSalesCard() {
 
 function TodaysPurchasesCard() {
   return (
-    <StatCard label="Today's purchases" icon={ClipboardList} query={useTodaysPurchases()} show={todaysTotal("bill")} />
+    <StatCard
+      label="Today's purchases"
+      icon={ClipboardList}
+      to="/purchase-bills"
+      query={useTodaysPurchases()}
+      show={todaysTotal("bill")}
+    />
   );
 }
 
@@ -180,8 +186,16 @@ function RecentPurchases() {
           id: "supplier",
           header: "Supplier",
           isFlexible: true,
-          cell: ({ supplierName, purchaseNumber, status }) => (
-            <Subject name={supplierName} detail={purchaseNumber ?? NO_NUMBER} status={status} />
+          cell: ({ id, supplierName, purchaseNumber, status }) => (
+            <Subject
+              name={
+                <Link to={`/purchase-bills/${id}`} className="hover:underline">
+                  {supplierName}
+                </Link>
+              }
+              detail={purchaseNumber ?? NO_NUMBER}
+              status={status}
+            />
           ),
         },
         { id: "date", header: "Date", hideBelow: "2xl", cell: ({ purchaseDate }) => formatDate(purchaseDate) },

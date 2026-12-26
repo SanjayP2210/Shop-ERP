@@ -14,6 +14,8 @@ const moment = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle
 export const NO_VALUE = "—";
 
 export const formatMoney = (value: string) => money.format(text(value));
+/** An amount, or a dash for users who may not see it. */
+export const formatAmount = (value: string | undefined) => (value === undefined ? NO_VALUE : formatMoney(value));
 /** Prices of one unit have up to four decimals. */
 export const formatUnitPrice = (value: string) => unitPrice.format(text(value));
 export const formatQuantity = (value: string) => quantity.format(text(value));

@@ -1,6 +1,6 @@
 # Purchase Management
 
-What Task 7 implemented for purchase bills and purchase returns. What they do to stock is in [Inventory management](inventory-management.md). The requirements are in [Purchase management](../requirements/module-requirements.md#purchase-management) and [Purchase returns](../requirements/module-requirements.md#purchase-returns).
+What Task 7 implemented for purchase bills and purchase returns. What they do to stock is in [Inventory management](inventory-management.md). The requirements are in [Purchase management](../requirements/module-requirements.md#purchase-management) and [Purchase returns](../requirements/module-requirements.md#purchase-returns). The screens are described in [Purchase and inventory screens](../modules/purchase-inventory-screens.md).
 
 | Module | Does |
 | --- | --- |
@@ -209,4 +209,3 @@ Every query runs through `TenantDatabase`, filters by the business of the sessio
 - The credit note number of a supplier cannot be added after the return is confirmed.
 - Confirming a bill does not change the purchase price of the product.
 - Old idempotency keys are not deleted yet.
-- There are no screens yet.

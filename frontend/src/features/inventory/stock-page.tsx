@@ -1,0 +1,144 @@
+import type { Column } from "@/components/shared/data-table";
+import { STATUS_OPTIONS } from "@/components/shared/options";
+import { PageHeader } from "@/components/shared/page-header";
+import { ResourceList } from "@/components/shared/resource-list";
+import { FilterDropdown } from "@/components/shared/simple-select";
+import { EmptyState } from "@/components/shared/states";
+import { StatusBadge, StatusText } from "@/components/shared/status-badge";
+import { NO_VALUE, formatDate, formatQuantity } from "@/lib/format";
+import { useListParams } from "@/lib/use-list-params";
+import { EXPIRY_DAYS, type Stock, useStock } from "./api";
+import { AVAILABILITY_OPTIONS } from "./labels";
+import { ProductCell } from "./product-cell";
+import { CategoryFilter } from "./product-filters";
+import { isZero } from "./quantities";
+
+const SORTABLE = ["name", "productCode"] as const;
+const FILTERS = {
+  availability: AVAILABILITY_OPTIONS.map(({ value }) => value),
+  status: STATUS_OPTIONS.map(({ value }) => value),
+  categoryId: null,
+};
+
+/** The first batches to expire, or that there are none. */
+function Batches({ stock: { trackBatches, batches } }: { stock: Stock }) {
+  const [first] = batches;
+  if (!trackBatches) return <span className="text-muted-foreground">Not tracked</span>;
+  if (!first) return NO_VALUE;
+  return (
+    <>
+      <span className="block max-w-40 truncate">
+        {first.batchNumber}
+        {batches.length > 1 && ` and ${batches.length - 1} more`}
+      </span>
+      <span className="block text-xs text-muted-foreground">
+        {first.expiryDate ? `First expires ${formatDate(first.expiryDate)}` : "No expiry date"}
+      </span>
+    </>
+  );
+}
+
+const some = (quantity: string | null) => (quantity === null || isZero(quantity) ? NO_VALUE : formatQuantity(quantity));
+
+const COLUMNS: Column<Stock, (typeof SORTABLE)[number]>[] = [
+  {
+    id: "name",
+    header: "Product",
+    sort: "name",
+    isFlexible: true,
+    cell: ({ id, name, productCode, status, availability }) => (
+      <ProductCell
+        id={id}
+        name={name}
+        detail={
+          <>
+            <span className="@5xl:hidden">{status === "ACTIVE" ? productCode : `${productCode} · `}</span>
+            {status !== "ACTIVE" && "Inactive"}
+            <span className="@sm:hidden">
+              {" "}
+              · <StatusText status={availability} />
+            </span>
+          </>
+        }
+      />
+    ),
+  },
+  {
+    id: "productCode",
+    header: "Code",
+    sort: "productCode",
+    hideBelow: "5xl",
+    cell: ({ productCode }) => <span className="block max-w-36 truncate">{productCode}</span>,
+  },
+  { id: "batches", header: "Batches", hideBelow: "3xl", cell: (stock) => <Batches stock={stock} /> },
+  {
+    id: "expired",
+    header: "Expired",
+    align: "right",
+    hideBelow: "4xl",
+    cell: ({ expiredQuantity }) => some(expiredQuantity),
+  },
+  {
+    id: "nearExpiry",
+    header: `Expires in ${EXPIRY_DAYS} days`,
+    align: "right",
+    hideBelow: "5xl",
+    cell: ({ nearExpiryQuantity }) => some(nearExpiryQuantity),
+  },
+  {
+    id: "minimum",
+    header: "Minimum",
+    align: "right",
+    hideBelow: "2xl",
+    cell: ({ minimumStockLevel }) => (minimumStockLevel === null ? NO_VALUE : formatQuantity(minimumStockLevel)),
+  },
+  {
+    id: "available",
+    header: "Available",
+    align: "right",
+    cell: ({ availableQuantity, unit }) => `${formatQuantity(availableQuantity)} ${unit}`,
+  },
+  {
+    id: "availability",
+    header: "Status",
+    hideBelow: "sm",
+    cell: ({ availability }) => <StatusBadge status={availability} />,
+  },
+];
+
+export function StockPage() {
+  const params = useListParams({ sortable: SORTABLE, filters: FILTERS });
+  const query = useStock({ ...params.query, withinDays: EXPIRY_DAYS });
+  return (
+    <>
+      <PageHeader title="Stock list" description="Available is what can be sold: the stock without expired batches." />
+      <ResourceList
+        label="Stock"
+        searchLabel="Search by name, code or barcode"
+        params={params}
+        query={query}
+        columns={COLUMNS}
+        filters={
+          <>
+            <FilterDropdown
+              label="Stock status"
+              all="All stock"
+              value={params.filters.availability}
+              onChange={(value) => params.setFilter("availability", value)}
+              options={AVAILABILITY_OPTIONS}
+            />
+            <FilterDropdown
+              label="Product status"
+              all="All products"
+              value={params.filters.status}
+              onChange={(value) => params.setFilter("status", value)}
+              options={STATUS_OPTIONS}
+            />
+            <CategoryFilter value={params.filters.categoryId} onChange={(id) => params.setFilter("categoryId", id)} />
+          </>
+        }
+        empty={<EmptyState title="No products yet">Add products first. Then purchases bring their stock.</EmptyState>}
+      />
+    </>
+  );
+}
