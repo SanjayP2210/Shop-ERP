@@ -12,7 +12,7 @@ const newKey = () =>
  * The `Idempotency-Key` of a request. Repeating the same request after an unclear failure, for example a
  * timeout, sends the same key, so the server does not do it twice. Another request gets a new key.
  */
-function useRequestKey() {
+export function useRequestKey() {
   const last = useRef<{ request: string; key: string }>(undefined);
   return {
     of: (request: unknown): string => {
@@ -27,23 +27,65 @@ function useRequestKey() {
   };
 }
 
+export interface ConfirmRequest {
+  id: string;
+  /** Of the draft that the user has seen. */
+  updatedAt: string;
+}
+
+/**
+ * An action on a saved document, such as confirming or cancelling it. Repeating the same one after an unclear
+ * failure does not do it twice.
+ *
+ * @param affects Paths of other lists that change with it.
+ */
+export function useDocumentAction<Details extends { id: string }, Request extends { id: string }>(
+  path: string,
+  action: string,
+  details: z.ZodType<Details>,
+  affects: readonly string[],
+  toBody: (request: Request) => object | undefined,
+) {
+  const client = useQueryClient();
+  const key = useRequestKey();
+  return useMutation({
+    mutationFn: async (request: Request) => {
+      const { id } = request;
+      const body = toBody(request);
+      const idempotencyKey = key.of([id, body]);
+      return toSaved(await api.post(`${path}/${id}/${action}`, details, body, { idempotencyKey }));
+    },
+    onSuccess: (saved) => {
+      key.finish();
+      client.setQueryData([path, "details", saved.data.id], saved.data);
+      refresh(client, [path, ...affects]);
+    },
+    // It may be done although no answer arrived, or somebody else may have changed the document.
+    onError: () => refresh(client, [path, ...affects]),
+  });
+}
+
 /**
  * Queries and mutations of documents, which are entered as a draft and then confirmed: purchase bills,
  * purchase returns and stock adjustments have the same endpoints.
  *
  * @param path Of the list. It also starts every query key.
  * @param affects Paths of other lists that change when a document is confirmed.
+ * @param confirmsVersion Sends the `updatedAt` of the draft that the user has seen with the confirmation, and the
+ *   API confirms only that version.
  */
 export function createDocuments<Row, Details extends Row & { id: string }, Input extends object>({
   path,
   row,
   details,
   affects,
+  confirmsVersion = false,
 }: {
   path: string;
   row: z.ZodType<Row>;
   details: z.ZodType<Details>;
   affects: readonly string[];
+  confirmsVersion?: boolean;
 }) {
   const { useList, useDetails } = createResource<Row, Details, Input>({ path, row, details });
 
@@ -79,20 +121,10 @@ export function createDocuments<Row, Details extends Row & { id: string }, Input
         onSuccess: (saved) => show(client, saved, [path]),
       });
     },
-    useConfirm: () => {
-      const client = useQueryClient();
-      const key = useRequestKey();
-      return useMutation({
-        mutationFn: async (id: string) =>
-          toSaved(await api.post(`${path}/${id}/confirm`, details, undefined, { idempotencyKey: key.of(id) })),
-        onSuccess: (saved) => {
-          key.finish();
-          show(client, saved, [path, ...affects]);
-        },
-        // It may be confirmed although no answer arrived, or somebody else may have changed it.
-        onError: () => refresh(client, [path, ...affects]),
-      });
-    },
+    useConfirm: () =>
+      useDocumentAction(path, "confirm", details, affects, ({ updatedAt }: ConfirmRequest) =>
+        confirmsVersion ? { updatedAt } : undefined,
+      ),
     useDelete: () => {
       const client = useQueryClient();
       return useMutation({

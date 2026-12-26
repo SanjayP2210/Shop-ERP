@@ -23,6 +23,24 @@ export function describeError(error: unknown): string {
   );
 }
 
+/**
+ * The API names the lines of the request that was sent. A form can have other lines, for example one for each line
+ * of an invoice, of which only some are sent.
+ *
+ * @param fields The field of the form for each line of the request.
+ */
+export function withFormFields(error: unknown, fields: readonly string[]): unknown {
+  if (!(error instanceof ApiError)) return error;
+  const fieldErrors = error.fieldErrors.map((problem) => ({
+    ...problem,
+    field: problem.field.replace(/^items\.(\d+)\.\w+/, (all, index) => fields[Number(index)] ?? all),
+  }));
+  return new ApiError(error.status, error.code, error.message, { fieldErrors, requestId: error.requestId });
+}
+
+/** Whether a change may have been saved although the request failed, because no usable answer arrived. */
+export const isUncertain = (error: unknown) => error instanceof ApiError && (error.status === 0 || error.status >= 500);
+
 /** Shows what the API refused next to the fields of a form, and what has no field with the form as a whole. */
 export function showServerErrors<Input extends FieldValues, Context, Output>(
   form: UseFormReturn<Input, Context, Output>,

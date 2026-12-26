@@ -1,5 +1,6 @@
 import { type Control, Controller, useWatch } from "react-hook-form";
 import { Navigate, useParams } from "react-router";
+import { AmountSummary } from "@/components/shared/amounts";
 import {
   DateField,
   DecimalField,
@@ -17,7 +18,6 @@ import { type Supplier, suppliers } from "@/features/suppliers";
 import { useBusinessState, useToday } from "@/lib/business";
 import { stateLabel } from "@/lib/gst-states";
 import { useRecordForm } from "@/lib/use-record-form";
-import { AmountSummary } from "./amounts";
 import { type BillDetails, type SupplyType, bills } from "./api";
 import { BillLines, LockedLines } from "./bill-lines";
 import { previewBill } from "./calculation";

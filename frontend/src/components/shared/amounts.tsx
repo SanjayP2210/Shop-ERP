@@ -4,6 +4,7 @@ import { formatAmount } from "@/lib/format";
 
 interface Amounts {
   subtotal?: string;
+  invoiceDiscountAmount?: string;
   discountAmount?: string;
   taxableAmount?: string;
   cgstAmount?: string;
@@ -17,18 +18,34 @@ interface Amounts {
 const isZero = (value: string | undefined) => value !== undefined && new Decimal(value).isZero();
 
 /**
- * How the total of a bill or return comes about.
+ * How the total of a bill, invoice or return comes about.
  *
  * @param isTaxDivided False while it is not known which GST applies.
+ * @param splitsDiscount Shows the discounts of the lines apart from the one on the whole document.
  */
-export function AmountSummary({ amounts, isTaxDivided = true }: { amounts: Amounts; isTaxDivided?: boolean }) {
+export function AmountSummary({
+  amounts,
+  isTaxDivided = true,
+  splitsDiscount = false,
+  subtotalLabel = "Amount before discount",
+}: {
+  amounts: Amounts;
+  isTaxDivided?: boolean;
+  splitsDiscount?: boolean;
+  subtotalLabel?: string;
+}) {
+  const { discountAmount, invoiceDiscountAmount } = amounts;
+  const whole = splitsDiscount ? invoiceDiscountAmount : undefined;
+  const lines = discountAmount === undefined ? undefined : new Decimal(discountAmount).minus(whole ?? 0).toFixed();
+  const negated = (value: string | undefined) => value && new Decimal(value).negated().toFixed();
   const rows: { label: string; value: string | undefined; isShown: boolean }[] = [
-    { label: "Amount before discount", value: amounts.subtotal, isShown: amounts.subtotal !== undefined },
+    { label: subtotalLabel, value: amounts.subtotal, isShown: amounts.subtotal !== undefined },
     {
-      label: "Discount",
-      value: amounts.discountAmount && new Decimal(amounts.discountAmount).negated().toFixed(),
-      isShown: amounts.discountAmount !== undefined && !isZero(amounts.discountAmount),
+      label: whole === undefined ? "Discount" : "Line discounts",
+      value: negated(lines),
+      isShown: lines !== undefined && !isZero(lines),
     },
+    { label: "Discount on the whole bill", value: negated(whole), isShown: whole !== undefined && !isZero(whole) },
     { label: "Taxable amount", value: amounts.taxableAmount, isShown: true },
     { label: "CGST", value: amounts.cgstAmount, isShown: isTaxDivided && !isZero(amounts.cgstAmount) },
     { label: "SGST", value: amounts.sgstAmount, isShown: isTaxDivided && !isZero(amounts.sgstAmount) },

@@ -49,8 +49,9 @@ describe("navigation", () => {
     await openAs(undefined, "/categories", { "GET /product-categories": () => page([category]) });
     const main = await screen.findByRole("navigation", { name: "Main" });
     expect(within(main).getByRole("link", { name: "Categories" })).toHaveAttribute("aria-current", "page");
-    expect(within(main).queryByRole("link", { name: /Sales Bills/ })).not.toBeInTheDocument();
-    expect(within(main).getByText("Sales Bills").closest("[aria-disabled=true]")).toHaveTextContent(/soon/i);
+    expect(within(main).queryByRole("link", { name: /Expenses/ })).not.toBeInTheDocument();
+    expect(within(main).getByText("Expenses").closest("[aria-disabled=true]")).toHaveTextContent(/soon/i);
+    expect(within(main).getByRole("link", { name: "Sales Bills" })).toHaveAttribute("href", "/sales-bills");
   });
 
   it("collapses the sidebar and remembers it", async () => {

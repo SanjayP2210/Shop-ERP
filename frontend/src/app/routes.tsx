@@ -21,6 +21,8 @@ const suppliers = () => import("@/features/suppliers");
 const customers = () => import("@/features/customers");
 const purchases = () => import("@/features/purchases");
 const inventory = () => import("@/features/inventory");
+const sales = () => import("@/features/sales");
+const ledger = () => import("@/features/ledger");
 
 /** Every page of the application. A page is downloaded when it is first opened. */
 export const routes: RouteObject[] = [
@@ -243,6 +245,80 @@ export const routes: RouteObject[] = [
                       {
                         path: "/stock-adjustments/:id/edit",
                         lazy: async () => ({ Component: (await inventory()).EditStockAdjustmentPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["sales:view"],
+                    [
+                      { path: "/sales-bills", lazy: async () => ({ Component: (await sales()).SalesBillsPage }) },
+                      {
+                        path: "/sales-bills/:id",
+                        lazy: async () => ({ Component: (await sales()).SalesBillDetailsPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["sales:create", "customers:view", "products:view"],
+                    [{ path: "/sales-bills/new", lazy: async () => ({ Component: (await sales()).NewSalesBillPage }) }],
+                  ),
+                  guarded(
+                    ["sales:view", "sales:update", "customers:view", "products:view"],
+                    [
+                      {
+                        path: "/sales-bills/:id/edit",
+                        lazy: async () => ({ Component: (await sales()).EditSalesBillPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["dispatches:view"],
+                    [
+                      { path: "/dispatches", lazy: async () => ({ Component: (await sales()).DispatchesPage }) },
+                      {
+                        path: "/dispatches/:id",
+                        lazy: async () => ({ Component: (await sales()).DispatchDetailsPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["dispatches:create", "sales:view"],
+                    [{ path: "/dispatches/new", lazy: async () => ({ Component: (await sales()).NewDispatchPage }) }],
+                  ),
+                  guarded(
+                    ["sales-returns:view"],
+                    [
+                      { path: "/sales-returns", lazy: async () => ({ Component: (await sales()).SalesReturnsPage }) },
+                      {
+                        path: "/sales-returns/:id",
+                        lazy: async () => ({ Component: (await sales()).SalesReturnDetailsPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["sales-returns:create", "sales:view"],
+                    [
+                      {
+                        path: "/sales-returns/new",
+                        lazy: async () => ({ Component: (await sales()).NewSalesReturnPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["sales-returns:view", "sales-returns:update", "sales:view"],
+                    [
+                      {
+                        path: "/sales-returns/:id/edit",
+                        lazy: async () => ({ Component: (await sales()).EditSalesReturnPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["customer-ledgers:view"],
+                    [
+                      {
+                        path: "/customer-ledger",
+                        lazy: async () => ({ Component: (await ledger()).CustomerLedgerPage }),
                       },
                     ],
                   ),
