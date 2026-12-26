@@ -1,6 +1,14 @@
 # Task 10: Cash, Bank and Expense Management (scope)
 
-**Status: APPROVED and implemented** on `feature/task-10-cash-bank-expense-management`, awaiting the review of its pull request. Not deployed. All decisions were approved by the business/project owner on 2026-12-26, with TDS, reconciliation and attachments deferred. The questions for the accountant stay open.
+**Status: APPROVED, implemented and MERGED. NOT DEPLOYED.**
+
+| | |
+| --- | --- |
+| Decisions | All made by 2026-12-26. The approved ones, including the technical decisions AD-77 and AD-78, are implemented, and recorded as AD-68 to AD-78 in [Architecture decisions](ARCHITECTURE_DECISIONS.md). TDS, reconciliation and attachments are deferred |
+| Implementation | Complete. Backend only |
+| Pull request | **MERGED** on 2026-12-26: [PR #21](https://github.com/SanjayP2210/Shop-ERP/pull/21), merge commit `5e2d294` |
+| Deployment | **NOT DEPLOYED.** Tasks 9 and 10 must be [deployed together](#cb-26-deploying-tasks-9-and-10) |
+| Still open | The [questions for the accountant](#for-the-accountant) |
 
 This document records what was decided and why. It was written before the implementation, so [section 5](#5-proposed-features) and sections 7 to 17 describe the plan. What was built is in the [module guide](modules/cash-bank-expense-management.md), and [section 19](#19-differences-from-the-proposal) lists where it differs.
 
@@ -293,7 +301,7 @@ RECOMMENDED, except where they repeat approved rules.
 | **Old receipts and the opening balance count the same money** | Entries before the opening date do not count ([section 7](#7-business-workflows)). Tested |
 | Existing requests without an account start to fail | Default accounts are seeded for the four usual methods. Only a method of the kind `OTHER` needs a choice |
 | `payments` already has rows when the column is added | Tasks 9 and 10 are deployed together ([CB-26](#cb-26-deploying-tasks-9-and-10)). The migration refuses if there are payments |
-| **Task 9 is deployed alone by mistake** | Payments without an account would be recorded, and the migration of Task 10 would refuse. Do not deploy `main` before Task 10 is merged |
+| **Task 9 is deployed alone by mistake** | Payments without an account would be recorded, and the migration of Task 10 would refuse. Since Task 10 is merged, `main` contains both. Do not deploy an older commit |
 | The user gives the wrong answer when reversing an old payment | The balance is off by the amount. The audit record shows the answer |
 | One transfer is entered as a supplier payment **and** as an expense | The reference check covers all account entries ([CB-28](#cb-28-similar-transactions)) |
 | The bank balance includes cheques that have not cleared | Approved ([CB-22](#cb-22-cheques)). Shown in the documentation as a limitation |
@@ -851,7 +859,7 @@ The brief suggested a separate stage for permissions, audit and integrity. They 
 | **2. Payments** | `payments` (service, DTO, controller), `cash-bank`; test helpers | `payments.financial_account_id`, commit trigger | `financialAccountId` on four endpoints; `moneyMoved` on reversal; filter | All payment types, reversal, AD-67, old receipts and their reversal | Stage 1; CB-03, 22, 24, 26 | Every payment changes one account once, and all tests of Task 9 pass |
 | **3. Transfers** | `cash-bank` | `account_transfers` | Transfers | Both sides, reversal, simultaneous transfers | Stage 1; CB-06 to 08 | A transfer never changes the total |
 | **4. Expenses** | New `expenses`; `payments` (reference check) | `expense_categories`, `expenses` | Categories, expenses with both dates | Exactly one deduction, GST details, bill date, duplicates, reversal | Stages 1 and 2; CB-09 to 16, 20, 28, 29 | An expense changes its account once, by its full amount, and no party ledger |
-| **5. Final review and PR** | Documentation: module guide, decisions, requirements, status, lock order, module map | Drift check | None | Full suite once; security review | Stages 1 to 4 | All checks pass, and the pull request awaits approval |
+| **5. Final review and PR** | Documentation: module guide, decisions, requirements, status, lock order, module map | Drift check | None | Full suite once; security review | Stages 1 to 4 | All checks pass, and the pull request is approved. Done: merged as PR #21 |
 
 Stage 3 can come before or after stage 2. All stages go into one branch, `feature/task-10-cash-bank-expense-management`, and one pull request, so that `main` never has accounts that miss the payments.
 
