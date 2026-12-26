@@ -99,9 +99,9 @@ Component state and URL first; a small store in `lib/session.ts` for the session
 
 Error messages shown to users come from the API `message` or a mapping of `code`, with the `requestId` available for support.
 
-## Tooling to confirm
+## Tooling
 
-Chosen for the frontend foundation and awaiting the approval of the project maintainer:
+Chosen for the frontend foundation and approved by the project maintainer (AD-79):
 
 | Choice | Reason |
 | --- | --- |
