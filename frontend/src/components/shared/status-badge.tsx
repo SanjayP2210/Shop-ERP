@@ -28,3 +28,8 @@ export function StatusBadge({ status }: { status: string }) {
     </Badge>
   );
 }
+
+/** The same words without the badge, for a line of text. */
+export function StatusText({ status }: { status: string }) {
+  return STATUSES[status]?.label ?? status;
+}

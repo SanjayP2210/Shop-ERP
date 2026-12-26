@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { type Column, DataTable } from "@/components/shared/data-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionGuard } from "@/components/shared/permission-guard";
-import { StatusBadge } from "@/components/shared/status-badge";
+import { StatusBadge, StatusText } from "@/components/shared/status-badge";
 import { NO_VALUE, formatCount, formatDate, formatMoney, formatQuantity } from "@/lib/format";
 import { useMembership } from "@/lib/permissions";
 import type { Page } from "@/lib/resource";
@@ -119,14 +119,30 @@ function Panel<Row>({
   );
 }
 
-const truncated = (text: string): ReactNode => <span className="block max-w-36 truncate 2xl:max-w-64">{text}</span>;
+/** What a row is about. The status is also here while the panel has no room for its column. */
+function Subject({ name, detail, status }: { name: ReactNode; detail: string; status: string }) {
+  return (
+    <>
+      <span className="block truncate font-medium">{name}</span>
+      <span className="block truncate text-xs text-muted-foreground">
+        {detail}
+        <span className="@md:hidden">
+          {" "}
+          · <StatusText status={status} />
+        </span>
+      </span>
+    </>
+  );
+}
 const amount = (value: string | undefined) => (value === undefined ? NO_VALUE : formatMoney(value));
 const status = {
   id: "status",
   header: "Status",
+  hideBelow: "md",
   cell: (row: { status: string }) => <StatusBadge status={row.status} />,
-};
-const hiddenStatus = { ...status, hideBelow: "md" } as const;
+} as const;
+/** For a draft, which gets its number when it is confirmed. */
+const NO_NUMBER = "No number yet";
 
 function RecentSales() {
   return (
@@ -136,11 +152,17 @@ function RecentSales() {
       rowKey={({ id }) => id}
       empty="No sales yet."
       columns={[
-        { id: "number", header: "Invoice", cell: ({ invoiceNumber }) => invoiceNumber ?? NO_VALUE },
-        { id: "customer", header: "Customer", cell: ({ customerName }) => truncated(customerName) },
+        {
+          id: "customer",
+          header: "Customer",
+          isFlexible: true,
+          cell: ({ customerName, invoiceNumber, status }) => (
+            <Subject name={customerName} detail={invoiceNumber ?? NO_NUMBER} status={status} />
+          ),
+        },
         { id: "date", header: "Date", hideBelow: "2xl", cell: ({ invoiceDate }) => formatDate(invoiceDate) },
         { id: "amount", header: "Amount", align: "right", cell: ({ grandTotal }) => amount(grandTotal) },
-        hiddenStatus,
+        status,
       ]}
     />
   );
@@ -154,11 +176,17 @@ function RecentPurchases() {
       rowKey={({ id }) => id}
       empty="No purchases yet."
       columns={[
-        { id: "number", header: "Bill", cell: ({ purchaseNumber }) => purchaseNumber ?? NO_VALUE },
-        { id: "supplier", header: "Supplier", cell: ({ supplierName }) => truncated(supplierName) },
+        {
+          id: "supplier",
+          header: "Supplier",
+          isFlexible: true,
+          cell: ({ supplierName, purchaseNumber, status }) => (
+            <Subject name={supplierName} detail={purchaseNumber ?? NO_NUMBER} status={status} />
+          ),
+        },
         { id: "date", header: "Date", hideBelow: "2xl", cell: ({ purchaseDate }) => formatDate(purchaseDate) },
         { id: "amount", header: "Amount", align: "right", cell: ({ grandTotal }) => amount(grandTotal) },
-        hiddenStatus,
+        status,
       ]}
     />
   );
@@ -167,8 +195,8 @@ function RecentPurchases() {
 /** Links to the product, for users who may open it. */
 function ProductName({ id, name }: { id: string; name: string }) {
   return (
-    <PermissionGuard require={["products:view"]} fallback={truncated(name)}>
-      <Link to={`/products/${id}`} className="block max-w-36 truncate font-medium hover:underline 2xl:max-w-64">
+    <PermissionGuard require={["products:view"]} fallback={name}>
+      <Link to={`/products/${id}`} className="hover:underline">
         {name}
       </Link>
     </PermissionGuard>
@@ -183,7 +211,14 @@ function LowStock() {
       rowKey={({ productId }) => productId}
       empty="No product is at or below its minimum stock level."
       columns={[
-        { id: "product", header: "Product", cell: ({ productId, name }) => <ProductName id={productId} name={name} /> },
+        {
+          id: "product",
+          header: "Product",
+          isFlexible: true,
+          cell: ({ productId, name, productCode, availability }) => (
+            <Subject name={<ProductName id={productId} name={name} />} detail={productCode} status={availability} />
+          ),
+        },
         {
           id: "available",
           header: "Available",
@@ -211,16 +246,23 @@ function Expiring() {
       rowKey={({ id }) => id}
       empty={`No stock has expired or expires within ${EXPIRY_DAYS} days.`}
       columns={[
-        { id: "product", header: "Product", cell: ({ product }) => <ProductName {...product} /> },
-        { id: "batch", header: "Batch", hideBelow: "2xl", cell: ({ batchNumber }) => batchNumber },
+        {
+          id: "product",
+          header: "Product",
+          isFlexible: true,
+          cell: ({ product, batchNumber, status }) => (
+            <Subject name={<ProductName {...product} />} detail={`Batch ${batchNumber}`} status={status} />
+          ),
+        },
         {
           id: "quantity",
           header: "Quantity",
           align: "right",
+          hideBelow: "sm",
           cell: ({ quantity, product }) => `${formatQuantity(quantity)} ${product.unit}`,
         },
         { id: "expiry", header: "Expires", cell: ({ expiryDate }) => (expiryDate ? formatDate(expiryDate) : NO_VALUE) },
-        hiddenStatus,
+        status,
       ]}
     />
   );
@@ -242,12 +284,16 @@ function RecentPayments({
       rowKey={({ id }) => id}
       empty={type === "CUSTOMER_RECEIPT" ? "No receipts yet." : "No payments yet."}
       columns={[
-        { id: "number", header: "Number", cell: ({ paymentNumber }) => paymentNumber },
-        { id: "party", header: party, cell: (row) => truncated(row.party.name) },
-        { id: "method", header: "Method", hideBelow: "2xl", cell: ({ paymentMethod }) => paymentMethod.name },
+        {
+          id: "party",
+          header: party,
+          isFlexible: true,
+          cell: (row) => <Subject name={row.party.name} detail={row.paymentNumber} status={row.status} />,
+        },
+        { id: "method", header: "Method", hideBelow: "3xl", cell: ({ paymentMethod }) => paymentMethod.name },
         { id: "date", header: "Date", hideBelow: "2xl", cell: ({ paymentDate }) => formatDate(paymentDate) },
         { id: "amount", header: "Amount", align: "right", cell: (row) => amount(row.amount) },
-        hiddenStatus,
+        status,
       ]}
     />
   );

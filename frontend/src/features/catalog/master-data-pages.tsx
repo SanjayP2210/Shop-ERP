@@ -123,9 +123,9 @@ export function CategoriesPage() {
         {
           id: "description",
           header: "Description",
-          hideBelow: "lg",
+          hideBelow: "4xl",
           cell: ({ description }) => (
-            <span className="block max-w-md truncate text-muted-foreground">{description ?? NO_VALUE}</span>
+            <span className="block max-w-xs truncate text-muted-foreground">{description ?? NO_VALUE}</span>
           ),
         },
       ]}
@@ -161,7 +161,7 @@ export function UnitsPage() {
         {
           id: "decimalPlaces",
           header: "Quantities",
-          hideBelow: "md",
+          hideBelow: "3xl",
           cell: ({ decimalPlaces }) => PLACES[decimalPlaces]?.label ?? decimalPlaces,
         },
       ]}

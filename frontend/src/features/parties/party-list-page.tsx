@@ -60,23 +60,34 @@ export function PartyListPage<
       id: "name",
       header: "Name",
       sort: "name",
+      isFlexible: true,
       cell: (row) => (
-        <div className="max-w-40 sm:max-w-72">
+        <>
           <Link to={`${base}/${row.id}`} className="block truncate font-medium hover:underline">
             {row.name}
           </Link>
           <span className="block truncate text-xs text-muted-foreground">
             {typeName(row)}
-            <span className="md:hidden"> · {String(row[codeField])}</span>
+            <span className="@2xl:hidden"> · {String(row[codeField])}</span>
           </span>
-        </div>
+        </>
       ),
     },
-    { id: "code", header: "Code", sort: codeField, hideBelow: "md", cell: (row) => String(row[codeField]) },
-    { id: "contact", header: "Contact person", hideBelow: "xl", cell: (row) => row.contactPerson ?? NO_VALUE },
+    { id: "code", header: "Code", sort: codeField, hideBelow: "2xl", cell: (row) => String(row[codeField]) },
+    {
+      id: "contact",
+      header: "Contact person",
+      hideBelow: "5xl",
+      cell: (row) => <span className="block max-w-36 truncate">{row.contactPerson ?? NO_VALUE}</span>,
+    },
     { id: "phone", header: "Phone", cell: (row) => row.phone ?? NO_VALUE },
-    { id: "city", header: "City", hideBelow: "lg", cell: (row) => row.city ?? NO_VALUE },
-    { id: "gstin", header: "GSTIN", hideBelow: "xl", cell: (row) => row.gstin ?? NO_VALUE },
+    {
+      id: "city",
+      header: "City",
+      hideBelow: "3xl",
+      cell: (row) => <span className="block max-w-32 truncate">{row.city ?? NO_VALUE}</span>,
+    },
+    { id: "gstin", header: "GSTIN", hideBelow: "4xl", cell: (row) => row.gstin ?? NO_VALUE },
     { id: "status", header: "Status", hideBelow: "md", cell: (row) => <StatusBadge status={row.status} /> },
     {
       id: "actions",

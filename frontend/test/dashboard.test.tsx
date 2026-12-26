@@ -44,6 +44,9 @@ describe("dashboard", () => {
     });
     expect(await within(await card("Today's sales")).findByText("₹15.00")).toBeInTheDocument();
     expect(await card("Today's sales")).toHaveTextContent("150 confirmed invoices");
+    const recent = within(await card("Recent sales"));
+    expect(recent.getByText("1 of 150")).toBeInTheDocument();
+    expect(recent.getByRole("row", { name: /Example Hospital.*INV\/1.*₹0\.10.*Confirmed/ })).toBeInTheDocument();
     const { query } = api.to("GET /sales").find((call) => call.query.pageSize === "100") ?? {};
     expect(query).toMatchObject({ status: "CONFIRMED" });
     expect(query?.dateFrom).toMatch(/^\d{4}-\d{2}-\d{2}$/);

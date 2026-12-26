@@ -30,29 +30,41 @@ export function ProductsPage() {
       id: "name",
       header: "Product",
       sort: "name",
+      isFlexible: true,
       cell: ({ id, name, brand, productCode }) => (
-        <div className="max-w-40 sm:max-w-72">
+        <>
           <Link to={`/products/${id}`} className="block truncate font-medium text-foreground hover:underline">
             {name}
           </Link>
           <span className="block truncate text-xs text-muted-foreground">
-            <span className="md:hidden">{productCode} </span>
+            <span className="@2xl:hidden">{productCode} </span>
             {brand?.name}
           </span>
-        </div>
+        </>
       ),
     },
-    { id: "productCode", header: "Code", sort: "productCode", hideBelow: "md", cell: ({ productCode }) => productCode },
-    { id: "category", header: "Category", hideBelow: "lg", cell: ({ category }) => category.name },
-    { id: "unit", header: "Unit", hideBelow: "xl", cell: ({ unit }) => unit.symbol },
-    { id: "gst", header: "GST", align: "right", hideBelow: "xl", cell: ({ gstRate }) => formatPercent(gstRate) },
+    {
+      id: "productCode",
+      header: "Code",
+      sort: "productCode",
+      hideBelow: "2xl",
+      cell: ({ productCode }) => productCode,
+    },
+    {
+      id: "category",
+      header: "Category",
+      hideBelow: "4xl",
+      cell: ({ category }) => <span className="block max-w-36 truncate">{category.name}</span>,
+    },
+    { id: "unit", header: "Unit", hideBelow: "5xl", cell: ({ unit }) => unit.symbol },
+    { id: "gst", header: "GST", align: "right", hideBelow: "5xl", cell: ({ gstRate }) => formatPercent(gstRate) },
   ];
   if (actions.canViewCost) {
     columns.push({
       id: "purchasePrice",
       header: "Purchase price",
       align: "right",
-      hideBelow: "lg",
+      hideBelow: "3xl",
       cell: ({ purchasePrice }) => (purchasePrice === undefined ? NO_VALUE : formatUnitPrice(purchasePrice)),
     });
   }
@@ -67,7 +79,7 @@ export function ProductsPage() {
       id: "mrp",
       header: "MRP",
       align: "right",
-      hideBelow: "md",
+      hideBelow: "2xl",
       cell: ({ mrp }) => (mrp === null ? NO_VALUE : formatUnitPrice(mrp)),
     },
     { id: "status", header: "Status", hideBelow: "md", cell: ({ status }) => <StatusBadge status={status} /> },

@@ -70,14 +70,20 @@ export function MasterDataPage<Row extends MasterRecord>({
   );
 
   const all: Column<Row, Sort>[] = [
-    { id: "name", header: "Name", sort: "name", cell: ({ name }) => <span className="font-medium">{name}</span> },
+    {
+      id: "name",
+      header: "Name",
+      sort: "name",
+      isFlexible: true,
+      cell: ({ name }) => <span className="block truncate font-medium">{name}</span>,
+    },
     ...columns,
     { id: "status", header: "Status", cell: (row) => <StatusBadge status={row.status} /> },
     {
       id: "updatedAt",
       header: "Last changed",
       sort: "updatedAt",
-      hideBelow: "md",
+      hideBelow: "2xl",
       cell: ({ updatedAt }) => <span className="text-muted-foreground">{formatTimestamp(updatedAt)}</span>,
     },
   ];
