@@ -32,4 +32,39 @@ Task IDs use `<phase>.<sequence>`. Task statuses are `NOT STARTED`, `IN PROGRESS
 | 6 | Supplier and customer management | `feature/task-6-supplier-customer-management` | DONE | 4, 5 | [Suppliers and customers](architecture/supplier-customer-management.md): API, search, status and audit trail. One additive [migration](architecture/supplier-customer-management.md#migration), no new permissions. Merged (PR #11). Open: [known limitations](architecture/supplier-customer-management.md#known-limitations). |
 | 7 | Purchase and inventory management | `feature/task-7-purchase-inventory-management` | DONE | 5, 6 | [Purchase bills and returns](architecture/purchase-management.md), and [stock ledger, batches, adjustments, stock status and valuation](architecture/inventory-management.md), with a [migration](architecture/inventory-management.md#migration) and one new permission. Backend only. Merged (PR #13). Open: [choices to confirm](architecture/purchase-management.md#to-confirm), and no cancellation of confirmed documents. |
 | 8 | Sales and dispatch management | `feature/task-8-sales-dispatch-management` | DONE | 7 | [Sales invoices, dispatches, sales returns and credit notes](modules/sales-dispatch-management.md), with two [migrations](modules/sales-dispatch-management.md#migration) and three new permissions. Backend only. Its decisions, AD-39 to AD-54, are approved. Merged (PR #14). Open: [known limitations](modules/sales-dispatch-management.md#known-limitations) and [what an accountant must confirm](modules/sales-dispatch-management.md#to-confirm). |
-| 9 | Accounting and financial management | `feature/task-9-accounting-financial-management` | IN REVIEW | 6, 7, 8 | [Receipts, supplier payments, refunds, allocation, reversal, opening balances, ledgers and outstanding amounts](accounting-financial-management.md), with two [migrations](accounting-financial-management.md#migration) and no new permissions. Backend only. Its decisions, AD-55 to AD-67, are made; AD-62 to AD-64 and AD-66 await approval with PR #15. Open: [invoices from before the deployment](accounting-financial-management.md#invoices-and-bills-from-before-the-deployment), [what is not included](accounting-financial-management.md#not-included) and [what an accountant must confirm](accounting-financial-management.md#to-confirm-with-an-accountant). |
+| 9 | Accounting and financial management | `feature/task-9-accounting-financial-management` | DONE | 6, 7, 8 | [Receipts, supplier payments, refunds, allocation, reversal, opening balances, ledgers and outstanding amounts](accounting-financial-management.md), with two [migrations](accounting-financial-management.md#migration) and no new permissions. Backend only. Its decisions, AD-55 to AD-67, are approved. Merged (PR #15, `00f1b5b`). **Not deployed.** See [Task 9](#task-9-accounting-and-financial-management). Open: [invoices from before the deployment](accounting-financial-management.md#invoices-and-bills-from-before-the-deployment), [what is not included](accounting-financial-management.md#not-included) and [what an accountant must confirm](accounting-financial-management.md#to-confirm-with-an-accountant). |
+
+## Task 9: accounting and financial management
+
+| | |
+| --- | --- |
+| Merged | 2026-12-26, [PR #15](https://github.com/SanjayP2210/Shop-ERP/pull/15), merge commit `00f1b5b27c9bf6140953e73ec79c7061f0471c7b` |
+| Deployment | **NOT DEPLOYED.** No production migration, seed or data change was made, and no older receipt or payment was entered |
+| Implemented | Customer receipts, supplier payments, refunds in both directions, allocation, advances, reversal, opening balances, both ledgers, outstanding amounts and payment methods. Backend only |
+| Decisions | AD-55 to AD-67 in [Architecture decisions](ARCHITECTURE_DECISIONS.md), approved by the project maintainer. Not confirmed by the business owner or an accountant |
+| Final review | Approved with low findings: none critical, high or medium |
+| Tests | On `2f01ddd`, after which only documentation changed: unit 653, database 138 and E2E 868 passed. Typecheck, lint, format, build, Prisma validation and migration drift passed. Run locally, as the repository has no CI |
+| Limitations | [Known limitations](accounting-financial-management.md#known-limitations) and [what is not included](accounting-financial-management.md#not-included), such as cash and bank accounts and expenses. Phase 5 stays in progress for them |
+
+### Before it is deployed
+
+After the deployment, **existing invoices and bills may appear unpaid until their older receipts and payments are entered**, cash sales included. The business must first:
+
+1. Take a database backup, and verify that it can be restored.
+2. Run the [read-only checks](accounting-financial-management.md#migration) of the migration.
+3. Plan who enters the older customer receipts and supplier payments by hand, from real evidence only, with the [documented steps](accounting-financial-management.md#invoices-and-bills-from-before-the-deployment).
+4. Include older returns and refunds in that plan. Invoices whose goods were all returned are not in the outstanding lists.
+5. Make sure that nobody collects from customers or pays suppliers from the outstanding lists before they are reconciled.
+
+### Follow-up
+
+None of these is done:
+
+| Item | When |
+| --- | --- |
+| Test how long the migrations take and what they lock on a representative large or busy database. By reading, `payment_integrity` blocks writes to its tables while it runs | Before the deployment |
+| Add a regression test for reversing a refund while a credit is allocated to it. The case works, but no test notices if one of the credit locks in `PaymentsService.reverse` is removed | Later task |
+| Consider tightening `assert_settled`, so that direct SQL cannot release the credit of a refund that a reversed payment once covered ([AD-62](accounting-financial-management.md#ad-62-checks-at-commit)). The API already refuses it | Later task |
+| Review the legal [limits on cash](accounting-financial-management.md#to-confirm-with-an-accountant) | With an accountant |
+| Review the [GST treatment of advances](accounting-financial-management.md#to-confirm-with-an-accountant) | With an accountant |
+| Confirm the [mandatory fields of receipts](accounting-financial-management.md#to-confirm-with-an-accountant) and refund vouchers | With an accountant |

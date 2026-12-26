@@ -2,7 +2,9 @@
 
 What Task 9 implemented: receipts from customers, payments to suppliers, refunds, their allocation and reversal, opening balances, ledgers and outstanding amounts. Backend only.
 
-The rules were approved by the project maintainer on 2026-12-25 (AD-55 to AD-61 in [Architecture decisions](ARCHITECTURE_DECISIONS.md)). [AD-62 to AD-67](#technical-decisions) were decided in the review of PR #15. None of them is confirmed by the business owner or an accountant yet.
+The rules were approved by the project maintainer on 2026-12-25 (AD-55 to AD-61 in [Architecture decisions](ARCHITECTURE_DECISIONS.md)). [AD-62 to AD-67](#technical-decisions) were decided in the review of PR #15 and approved with it on 2026-12-26. None of them is confirmed by the business owner or an accountant yet.
+
+**Status:** merged, not deployed. [Project status](PROJECT_STATUS.md#task-9-accounting-and-financial-management) lists what must happen before the deployment, and the follow-up work.
 
 ## Modules
 
@@ -217,7 +219,7 @@ There are two migrations, and `npm run db:migrate:deploy` runs both.
 
 `payment_integrity` runs in one transaction, and fails without changing anything if existing rows break a rule. No released version writes payments, allocations or opening balances, so only rows entered by hand can.
 
-**Before them**, back up the database, and look for rows that would stop `payment_integrity`. These queries only read. Run them as a role that sees all businesses, such as a superuser:
+**Before them**, back up the database and verify the backup, and look for rows that would stop `payment_integrity`. These queries only read. Run them as a role that sees all businesses, such as a superuser:
 
 ```sql
 BEGIN READ ONLY;
@@ -332,7 +334,7 @@ Approved by the project maintainer on 2026-12-25, after a comparison of the opti
 
 ### Technical decisions
 
-AD-62 to AD-64 were decided on 2026-12-25 in the review of PR #15, as the maintainer's brief for it recommends. They are final when the PR is approved. AD-65 to AD-67 follow the maintainer's decisions of 2026-12-26.
+AD-62 to AD-64 were decided on 2026-12-25 in the review of PR #15, as the maintainer's brief for it recommends. They became final when the PR was approved on 2026-12-26. AD-65 to AD-67 follow the maintainer's decisions of 2026-12-26.
 
 #### AD-62 Checks at commit
 
@@ -386,7 +388,7 @@ AD-62 to AD-64 were decided on 2026-12-25 in the review of PR #15, as the mainta
 
 | | |
 | --- | --- |
-| Decision | A refund is reversed only with the confirmation that its money came back or was never paid out. The first of the approaches in the maintainer's brief of 2026-12-26, final when PR #15 is approved |
+| Decision | A refund is reversed only with the confirmation that its money came back or was never paid out. The first of the approaches in the maintainer's brief of 2026-12-26, approved with PR #15 on that date |
 | Reason | After a bounced cheque, reversing the refund and then the receipt made the balance zero while the customer still had the cash |
 | Implementation | `confirmMoneyReturned` in `POST /payments/:id/reverse`. Nothing is reversed automatically |
 | Effect on AD-56 | None on what a reversal does: still the whole payment, dated today. A refund only needs the confirmation in addition |
