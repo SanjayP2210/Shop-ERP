@@ -274,7 +274,7 @@ npm run db:seed          # adds the dispatch permissions to existing roles
 - The rupee round-off can put the total up to 0.50 above the sum of MRP prices. To confirm with the accountant.
 - Only sales are confirmed by version. If an owner confirms a sales return dated more than 7 days back, its draft may have been changed after they opened it. By default, only owners and admins can change it.
 - A sales return has no cancellation, though the permission `sales-returns:cancel` exists.
-- No printable invoice or credit note, no frontend.
+- No printable invoice or credit note. The screens are described in [Sales and dispatch screens](sales-dispatch-screens.md).
 
 ## To confirm
 
