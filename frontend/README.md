@@ -1,0 +1,103 @@
+# Shop ERP Frontend
+
+React application for Shop ERP. It has sign-in, business selection, the dashboard, products, categories, brands, units, suppliers and customers. The other modules are in the navigation, marked as coming soon.
+
+The rules behind it are in [Frontend architecture](../docs/architecture/frontend-architecture.md).
+
+## Technology
+
+React 19, Vite, TypeScript (strict), Tailwind CSS, shadcn/ui, React Router, TanStack Query, React Hook Form, Zod, decimal.js, Lucide icons, Vitest and Testing Library.
+
+## Setup
+
+You need Node.js 22.12 or later, and the [backend](../backend/README.md) running with a [first user](../backend/README.md#first-user). Then, from `frontend/`:
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:5173 and sign in.
+
+### Environment variables
+
+The defaults work with a backend on port 3000. To change one, copy `.env.example` to `.env.local`.
+
+| Variable            | Default                 | Purpose                                                                                                                                                                        |
+| ------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `VITE_API_BASE_URL` | `/api/v1`               | Path of the API. It must be on the same origin, or [sign-in is refused](../docs/architecture/authentication.md#rules-for-clients). Built into the application, so it is public |
+| `API_PROXY_TARGET`  | `http://localhost:3000` | Where the development server and the preview forward `/api` to                                                                                                                 |
+
+In production, one web server must serve both `dist/` and `/api`, and answer unknown paths with `index.html`.
+
+## Commands
+
+| Command                                  | Purpose                                      |
+| ---------------------------------------- | -------------------------------------------- |
+| `npm run dev`                            | Development server                           |
+| `npm run build`                          | Type check and production build into `dist/` |
+| `npm run preview`                        | Serve the production build locally           |
+| `npm test`, `npm run test:watch`         | Tests                                        |
+| `npm run typecheck`                      | Type check, including tests                  |
+| `npm run lint`                           | ESLint                                       |
+| `npm run format`, `npm run format:check` | Prettier                                     |
+
+Run some of the tests with `npx vitest run test/products.test.tsx`. They need no backend: `test/support/api.ts` replaces `fetch`, and `openAs` opens the whole application on a page for a user with given permissions.
+
+## Structure
+
+```text
+src/
+├── app/          # Routes, providers, error pages
+├── layouts/      # Sidebar, header, global search
+├── features/     # auth, catalog, customers, dashboard, parties, suppliers
+├── components/
+│   ├── ui/       # shadcn/ui, added with its CLI
+│   └── shared/   # Tables, forms, dialogs and states that all modules use
+└── lib/          # API client, session, permissions, formatting, validation
+test/
+```
+
+## API integration
+
+- `lib/api-client.ts` sends requests and turns every failure into an `ApiError` with the `code` and field errors of the API.
+- `api` in `lib/session.ts` signs requests in. Features use only this.
+- Every answer is checked against a Zod schema.
+- `createResource` in `lib/resource.ts` has the queries and mutations of master data. Saving a record reloads each list that shows it.
+- Lists keep page, search, sorting and filters in the URL.
+- Amounts and quantities are decimal strings from the API to the screen. Sums use decimal.js.
+
+| Screens                     | Endpoints under `/api/v1`                                                                                                                                                                          |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign-in, business selection | `auth/login`, `auth/refresh`, `auth/logout`, `auth/me`, `auth/select-business`                                                                                                                     |
+| Products                    | `products`                                                                                                                                                                                         |
+| Categories, brands, units   | `product-categories`, `brands`, `units`                                                                                                                                                            |
+| Suppliers, customers        | `suppliers`, `customers`                                                                                                                                                                           |
+| Dashboard                   | The lists above, `sales`, `purchase-bills`, `payments`, `outstanding/customers`, `outstanding/suppliers`, `inventory/stock-status`, `inventory/low-stock`, `inventory/expiry`, `business/settings` |
+
+## Sign-in and permissions
+
+- The access token is only in memory. The refresh token is in an `HttpOnly` cookie that scripts cannot read. Nothing about the session is in the storage of the browser.
+- After loading the page, the application calls `refresh`. When a request finds the access token expired, it is refreshed once and the request repeated.
+- If another tab has selected another business, the request is not repeated, and the page starts again for the new business.
+- All cached data is dropped when the user or business changes.
+- Routes, navigation and buttons follow the permissions that the API returns for the selected business, never the name of a role. This is only convenience: the API decides about every request.
+- A new permission code goes into `lib/permissions.ts`. A test compares the codes with the [catalogue](../backend/src/modules/access/permission-catalogue.ts) of the backend.
+
+## Demo data
+
+There is none. Every figure comes from the API, and a figure that cannot be loaded shows an error. Modules without screens are marked as coming soon and cannot be opened.
+
+## What the API does not offer
+
+| Missing                                                                                  | What the application does                                                                                                                                                                                         |
+| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Totals for the dashboard                                                                 | Adds up today's sales, today's purchases and the outstanding amounts from their lists, 100 records per request and at most 2,000 records. Beyond that it shows "At least". An endpoint for totals would be faster |
+| Search across modules                                                                    | The global search opens pages, or searches the list of products, customers or suppliers                                                                                                                           |
+| Notifications                                                                            | The button says that they are coming soon                                                                                                                                                                         |
+| Resetting a password                                                                     | Sign-in refers to the owner of the business                                                                                                                                                                       |
+| The time zone of the business, for users without `settings:view`                         | "Today" on their dashboard is the date of their device                                                                                                                                                            |
+| Protection against two users who change the same record at once                          | Forms load the record again when they open, and send only changed fields. For a shipping address, the API takes the whole list, so the last user who saves wins                                                   |
+| Cash and bank accounts, expenses ([Task 10](../docs/task-10-cash-bank-expense-scope.md)) | Marked as coming soon, for everybody, because there are no permissions for them yet                                                                                                                               |
+
+Amounts are shown in rupees, the only currency of the application so far.

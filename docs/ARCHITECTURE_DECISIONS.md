@@ -103,7 +103,7 @@ Design documents start at [system architecture](architecture/system-architecture
 - Delivery of password reset tokens (email or SMS), and multi-factor authentication.
 - How the first business and user of an installation are created.
 - Production Node.js, PostgreSQL and Redis versions. The schema needs PostgreSQL 15 or later.
-- Frontend test frameworks and tooling.
+- Frontend test frameworks and tooling. In use since the frontend foundation, and awaiting approval: [Vitest and Testing Library](architecture/frontend-architecture.md#tooling-to-confirm).
 - Hosting, environments, backup and recovery.
 
 ## Pending business decisions
