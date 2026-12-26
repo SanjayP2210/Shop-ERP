@@ -1,0 +1,698 @@
+# Task 10: Cash, Bank and Expense Management (scope proposal)
+
+**Status: PROPOSED – NOT APPROVED. Nothing here is implemented.** Written on 2026-12-26 against `main` at `a8b461e`.
+
+| Label | Meaning |
+| --- | --- |
+| **APPROVED** | Already decided, with its source |
+| **RECOMMENDED** | Design advice. It becomes a decision only when approved |
+| **OPEN – BUSINESS DECISION REQUIRED** | Needs an answer from the business owner or project maintainer |
+| **OPEN – ACCOUNTANT REVIEW REQUIRED** | Nothing is assumed until an accountant answers |
+| **DEFERRED** | Not in Task 10 |
+| **READY FOR IMPLEMENTATION** | May be built. No part of Task 10 has this status yet |
+
+## 1. Business objective
+
+Show how much money the business has, where it is, and why it changed: in the cash drawer and in each bank account. Record what the business spends besides goods. Net profit needs expenses ([OQ-01](requirements/open-questions.md#oq-01-expenses-cash-and-bank-accounts)); knowing where money is needs accounts.
+
+## 2. Existing functionality
+
+| Exists | Use in Task 10 |
+| --- | --- |
+| `payments`: receipts, supplier payments and refunds, posted at once, reversed as a whole and dated today | Stays the only record of these. It gains the account that the money moved in |
+| `payment_methods` with a kind (`CASH`, `UPI`, `BANK_TRANSFER`, `CHEQUE`, `OTHER`) | Reused, also for expenses. A method says **how** money moves, an account says **where** it is |
+| Customer and supplier ledgers: append-only, one source per entry, checked at commit | The pattern for account entries |
+| `opening_balances` | **Not reusable.** Each needs exactly one customer or supplier, and must be in a party ledger |
+| Idempotency keys, document numbers, dates and financial years, audit, `TenantDatabase` | Reused as they are |
+
+The `stock_adjustments` table already treats opening stock as a type of adjustment. Account adjustments below do the same.
+
+## 3. Missing functionality
+
+There are no accounts, balances, transfers, owner withdrawals, expenses or expense categories. A payment records its method only, so nobody can tell which bank account a UPI receipt went to.
+
+## 4. Approved scope
+
+These existing decisions bind Task 10. **Its feature scope is not approved.**
+
+| Rule | Source |
+| --- | --- |
+| Accounts and expenses come together, after Task 9 | AD-55, FD-01 |
+| `cash-bank` and `expenses` are separate modules. `payments` and `expenses` call `cash-bank` | [Module boundaries](architecture/backend-architecture.md#module-boundaries) |
+| A payment holds its "receiving or paying account if accounts are in scope" | [Payment management](requirements/module-requirements.md#payment-management) |
+| The account movement is saved in the transaction of the payment | [Atomicity](requirements/business-rules.md#atomicity) |
+| A stored balance, if there is one, equals the sum of its transactions | [Reconciliation](architecture/transaction-architecture.md#reconciliation) |
+| Posted records are never edited or deleted. They are reversed, with a reason | BR-26, AD-56 |
+| A cheque counts when it is received. If it bounces, its receipt is reversed | AD-58, OQ-21 |
+| No future dates. Only the owner enters a date more than 7 days back | AD-35, OQ-09 |
+| Purchases, returns and adjustments have no approval step | OQ-04. It does not mention expenses |
+| No double entry, chart of accounts or journals. Bank reconciliation is out of the first release | [Out of scope](requirements/business-requirements.md#out-of-scope), [Not included](accounting-financial-management.md#not-included) |
+| Net profit = gross profit − stock write-offs − operating expenses + other income | [Profit definitions](requirements/module-requirements.md#profit-definitions) |
+
+## 5. Proposed features
+
+All RECOMMENDED, and subject to the [open decisions](#14-open-decisions):
+
+1. Any number of cash and bank accounts: create, edit, activate, deactivate.
+2. An opening balance per account.
+3. An account on every receipt, supplier payment and refund, taken from a default per payment method unless the user names one.
+4. A balance and a statement per account.
+5. Transfers between accounts, including bank deposits and withdrawals.
+6. Other money in and out: owner contributions and withdrawals, count differences.
+7. Expense categories, and paid expenses with their reversal.
+
+## 6. Deferred features
+
+Where a decision of [section 14](#14-open-decisions) covers a feature, deferring it is RECOMMENDED only, and the decision is open.
+
+| Feature | Why |
+| --- | --- |
+| Bank reconciliation, statement import, cheque clearance | Out of the first release; OQ-21 has no clearance tracking |
+| Unpaid and partly paid expenses, expenses on credit from a supplier | [CB-09](#cb-09-expenses-without-immediate-payment), [CB-10](#cb-10-partly-paid-expenses) |
+| Attachments | No file storage exists, and hosting is not decided |
+| GST breakdown and tax deducted on expenses | Accountant |
+| Reports by category, profit and loss, balances of all accounts on a past date | Phase 6 |
+| Sale and payment in one request, write-offs, credit limits, closing a financial year | Deferred by Task 9, unchanged |
+| Recurring expenses, budgets, payroll | Not requested; payroll is out of scope |
+| Screens | No frontend exists yet |
+
+## 7. Business workflows
+
+RECOMMENDED. Every operation is one database transaction with its audit record.
+
+| Event | Account entry |
+| --- | --- |
+| Customer receipt, supplier refund | Money in |
+| Supplier payment, customer refund | Money out |
+| Expense | Money out |
+| Transfer | Money out of one account and into the other, same date and amount |
+| Opening balance, owner contribution, surplus in a count | Money in (an overdrawn bank account opens with money out) |
+| Owner withdrawal, shortage in a count | Money out |
+| Reversal of any of them | The opposite entry in the **same** account |
+
+**Bounced cheque.** The receipt put 1,000.00 into the bank account. Its reversal takes 1,000.00 out, dated today. If 400.00 of it had been refunded in cash, that refund stays (AD-67). The bank account is then unchanged overall, the cash account is 400.00 lower, and the customer owes 400.00. The charge of the bank is a separate expense.
+
+**Money that comes back another way.** If a refund was paid in cash and comes back by UPI, reversing the refund would put it into the cash account. Reverse it, then record a transfer from cash to the bank account. If the refund is owed again under AD-67, record a receipt into the bank account instead. Never do both.
+
+**Wrong account.** Reverse the payment or expense and enter it again (AD-56). A transfer would record a movement that never happened.
+
+**Old receipts.** [Task 9](accounting-financial-management.md#invoices-and-bills-from-before-the-deployment) asks the business to enter older receipts with their real dates. The opening balance of an account already contains that money. So an account counts only entries dated on or after its opening balance, which is the balance at the start of that day. Earlier entries stay in the history, marked as not counted. See [CB-24](#cb-24-reversing-something-from-before-the-opening-balance) for their reversal.
+
+## 8. Data model proposal
+
+RECOMMENDED. Seven new tables and one new column. Every table has `id`, `tenant_id`, and who created it and when.
+
+| Table | Purpose and main fields | Rows change? |
+| --- | --- | --- |
+| `financial_accounts` | An account: `name`, `kind` (`CASH`, `BANK`), `bank_name`, `account_number_last4`, `ifsc`, `notes`, `status` | Edited, deactivated. The kind is fixed |
+| `payment_method_accounts` | Default account of a payment method: `payment_method_id`, `financial_account_id` | Replaced |
+| `account_entries` | What moved: `financial_account_id`, `entry_date`, `entry_type`, `money_in`, `money_out`, `description`, `reference_number`, `posting_seq`, and one source: `payment_id`, `expense_id`, `account_transfer_id`, `account_adjustment_id` or `reverses_entry_id` | Append-only |
+| `account_transfers` | `transfer_number`, `financial_year_id`, `transfer_date`, `from_account_id`, `to_account_id`, `amount`, `reference_number`, `notes`, status and reversal fields | Reversed only |
+| `account_adjustments` | `adjustment_number`, `financial_year_id`, `adjustment_date`, `financial_account_id`, `adjustment_type`, `direction`, `amount`, `notes`, status and reversal fields | Reversed only |
+| `expense_categories` | `name`, `status` | Edited, deactivated |
+| `expenses` | `expense_number`, `financial_year_id`, `expense_date`, `category_id`, `amount`, `payment_method_id`, `financial_account_id`, `payee_name`, `bill_number`, `reference_number`, `cheque_date`, `description`, `notes`, status and reversal fields | Reversed only |
+| `payments` (existing) | New column `financial_account_id` | The existing guard trigger already refuses changes to it |
+
+**Why `account_entries` does not duplicate payments.** The payment stays the only record of the receipt. Its entry says what that did to one account, as its ledger entry says what it did to one customer. A customer balance and a bank balance are different facts, and each entry names its payment.
+
+**Alternative: no entry table.** Balances would be calculated from payments, expenses, transfers and adjustments together. That stores less, but every balance and statement needs a union of four tables, reversals have no row of their own, and nothing can check that each document counted once.
+
+**Balances are not stored**, as for customers and suppliers (AD-63). They are the sum of the entries that count.
+
+**Default accounts have their own table** because `cash-bank` uses `settings`. A column on `payment_methods` would make `settings` depend on `cash-bank`, which is a cycle.
+
+| Concern | Proposal |
+| --- | --- |
+| Tenant ownership | `tenant_id` everywhere; composite foreign keys `(tenant_id, …)`; unique `(tenant_id, id)` |
+| Row-Level Security | Enabled and forced, with the policy `tenant_isolation` of the other tables. It must be added for each new table |
+| Grants to `shop_erp_app` | `account_entries`: `SELECT`, `INSERT`, and `USAGE` on its sequence. `payment_method_accounts`: also `UPDATE`, `DELETE`. The others: `SELECT`, `INSERT`, `UPDATE`. No `DELETE` on any financial record |
+| Checks | Amounts `NUMERIC(18,2)` above zero; exactly one of `money_in` and `money_out`; exactly one source, matching the type; different accounts in a transfer; reversal fields complete exactly when reversed; bank fields only on a `BANK` account |
+| Unique | Account and category names, ignoring case and surrounding spaces; numbers per business; one entry per payment, expense and adjustment; one per transfer **and** account; one reversal per entry; one posted opening balance per account |
+| Immutability | `allow_changes_only_to(…)` on transfers, adjustments and expenses, as on payments |
+| At commit | A deferred trigger checks that each payment, expense, transfer and adjustment has its entry, with the same account and amount, and that a reversed one has the opposite entry. It is new and separate from `payments_ledger` |
+| Indexes | `(tenant_id, financial_account_id, entry_date, posting_seq)`; `(tenant_id, reference_number)` on entries; `(tenant_id, expense_date)` and `(tenant_id, category_id, expense_date)` on expenses; every foreign key |
+
+New `DocumentType` values and number series: `EXPENSE` (`EXP`), `ACCOUNT_TRANSFER` (`TRF`), `ACCOUNT_ADJUSTMENT` (`CBA`).
+
+## 9. API proposal
+
+RECOMMENDED. All under `/api/v1`. Amounts are decimal strings. No endpoint accepts a business ID.
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /financial-accounts`, `GET /financial-accounts/:id` (with balances) | `financial-accounts:view` ¹ |
+| `GET /financial-accounts/:id/statement` | `financial-accounts:view` ¹ |
+| `GET /financial-accounts/options` (ID, name, kind and default methods; no balance) | Any permission to record a payment, refund, expense, transfer or adjustment |
+| `POST /financial-accounts`, `PATCH /:id`, `POST /:id/activate`, `/:id/deactivate` | `financial-accounts:manage` |
+| `PUT /financial-accounts/defaults/:paymentMethodId` | `financial-accounts:manage` |
+| `POST /account-transfers`, `POST /account-adjustments` ² | `account-transactions:create` |
+| `GET /account-transfers`, `GET /account-adjustments`, and `/:id` | `financial-accounts:view` ¹ |
+| `POST /account-transfers/:id/reverse`, `POST /account-adjustments/:id/reverse` | `account-transactions:reverse` |
+| `GET /expense-categories` | `expenses:view` or `expenses:create` |
+| `POST /expense-categories`, `PATCH /:id`, `POST /:id/activate`, `/:id/deactivate` | `expense-categories:manage` |
+| `GET /expenses`, `GET /expenses/:id` (filters; total in `meta`) | `expenses:view` |
+| `POST /expenses` ² | `expenses:create` |
+| `POST /expenses/:id/reverse` | `expenses:reverse` |
+
+¹ And `inventory:view-cost`, because statements contain supplier payments (AD-59).
+² `Idempotency-Key` is mandatory, as for payments (AD-64).
+
+**Changes to the endpoints of Task 9** are additive:
+
+- The four endpoints that create payments accept an optional `financialAccountId`. Without it, the default of the method applies. Without either, the answer is `400 ACCOUNT_REQUIRED`.
+- Payment responses contain the ID and name of the account, never a balance.
+- `GET /payments` can filter by account.
+
+## 10. Permission matrix
+
+RECOMMENDED. No new role. Cash and bank share permissions, because no requirement separates them.
+
+| New permission | Owner | Admin | Staff |
+| --- | --- | --- | --- |
+| `financial-accounts:view` | Yes | Yes | No |
+| `financial-accounts:manage` | Yes | Yes | No |
+| `account-transactions:create` | Yes | Yes | No |
+| `account-transactions:reverse` | Yes | Yes | No |
+| `expenses:view` | Yes | Yes | No |
+| `expenses:create` | Yes | Yes | No |
+| `expenses:reverse` | Yes | Yes | No |
+| `expense-categories:manage` | Yes | Yes | No |
+
+- There is no `expenses:approve` unless [CB-14](#cb-14-who-approves-expenses) asks for approval.
+- The seed gives new permissions to the owner and admin roles of existing businesses, because it assigns permissions that are new in a run.
+- **Staff** keep `customer-receipts:create`. They see the names of accounts when they record a receipt, but no balance, statement or expense. No error message states a balance.
+
+## 11. Audit requirements
+
+Written in the transaction of the change:
+
+`financial-account.create`, `.update`, `.activate`, `.deactivate`, `.set-default`; `account-transfer.create`, `.reverse`; `account-adjustment.create`, `.reverse`; `expense-category.create`, `.update`, `.activate`, `.deactivate`; `expense.create`, `.reverse`.
+
+- The existing payment actions also record the account.
+- Every confirmation of a warning is recorded: a negative cash balance, a possible duplicate, how a reversal counts.
+- Full bank account numbers are never written.
+
+## 12. Financial integrity rules
+
+RECOMMENDED, except where they repeat approved rules.
+
+1. Each payment, expense and adjustment changes one account exactly once. A transfer changes two, and the total of all accounts stays the same.
+2. The balance equals the opening balance plus the entries that count. Nothing else can change it.
+3. A reversal uses the account of the original, even if that account is inactive now. A bounced cheque must always be recordable.
+4. Allocating or releasing never touches an account, as it never touches a ledger.
+5. The financial account belongs to the same business as its source, enforced by foreign keys.
+6. Transfers, contributions and withdrawals are neither income nor expense. They stay out of profit.
+7. An expense never touches a supplier ledger. A purchase bill is never entered as an expense.
+8. Exact decimals only.
+9. **Locking** follows the [existing order](architecture/transaction-architecture.md#isolation-and-locking), which already reserves step 8 for accounts: after the payment method and reference, before the document number. Accounts are sorted by ID. Money into an account takes `FOR SHARE`; money out of a cash account takes `FOR NO KEY UPDATE`, so that two payouts cannot both spend the last cash; deactivation takes `FOR UPDATE`.
+
+## 13. Dependencies
+
+- Task 9 is merged (PR #15, PR #16). Neither AD-36 to AD-38 nor the follow-ups of Task 9 block Task 10; see [section 18](#18-reviews-that-came-before-this-proposal).
+- `payments --> cash-bank` and `expenses --> cash-bank` are already in the approved module map, and add no cycle.
+- The map also has `expenses --> accounting`. `accounting` holds party ledgers only, so paid expenses have nothing to post there. RECOMMENDED: remove that arrow until expenses can be owed.
+- `cash-bank` needs no exception to table ownership: `description` holds the number of the document, as in the party ledgers.
+
+### Integration risks
+
+| Risk | Mitigation |
+| --- | --- |
+| **Old receipts and the opening balance count the same money** | Entries before the opening date do not count ([section 7](#7-business-workflows)). Tested |
+| Existing requests without an account start to fail | Default accounts are seeded for the four usual methods. Only a method of the kind `OTHER` needs a choice |
+| `payments` already has rows when the column is added | [CB-26](#cb-26-deploying-tasks-9-and-10) |
+| One transfer is entered as a supplier payment **and** as an expense | The reference check covers all account entries ([CB-28](#cb-28-similar-transactions)) |
+| The bank balance includes cheques that have not cleared | Follows from AD-58. Shown in the documentation as a limitation |
+| Balances reveal supplier payments | Balances need `inventory:view-cost` too |
+| An amount paid by card or UPI arrives less a fee | Record the full receipt, and the fee as an expense |
+
+## 14. Open decisions
+
+Every decision below is **OPEN – BUSINESS DECISION REQUIRED** unless its status says otherwise. CB-01 to CB-20 answer the questions of the brief in its order. CB-21 to CB-29 were found during the inspection.
+
+**The ones that change the design most:** CB-09, CB-11, CB-17, CB-21, CB-23, CB-24 and CB-26.
+
+### CB-01 Several cash accounts
+
+| | |
+| --- | --- |
+| Question | Can a business have multiple cash accounts? |
+| Options | A: one. B: any number |
+| Recommended | B |
+| Reason | A main drawer and petty cash can be kept apart, and one table serves both cases |
+| Financial impact | Each drawer has its own balance |
+| Security impact | None |
+| Database impact | No limit in `financial_accounts` |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-02 Several bank accounts
+
+| | |
+| --- | --- |
+| Question | Can a business have multiple bank accounts? |
+| Options | A: one. B: any number |
+| Recommended | B |
+| Reason | If a business has two and the system one, the balance matches neither |
+| Financial impact | Each account can be compared with its bank statement |
+| Security impact | None |
+| Database impact | As CB-01 |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-03 Payment methods and accounts
+
+| | |
+| --- | --- |
+| Question | Can one payment method be linked to different accounts? |
+| Options | A: a method always means one account. B: a method has a default account, and the user may choose another. C: the user always chooses |
+| Recommended | B. A `CASH` method uses cash accounts, `UPI`, `BANK_TRANSFER` and `CHEQUE` use bank accounts, `OTHER` uses either |
+| Reason | Fast for the usual case, and correct when UPI goes to a second bank. The rule on kinds keeps UPI money out of the drawer |
+| Financial impact | Money is recorded where it is |
+| Security impact | Staff see account names, not balances |
+| Database impact | `payment_method_accounts`, `payments.financial_account_id` |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-04 Deactivating an account with a balance
+
+| | |
+| --- | --- |
+| Question | Can an account be deactivated while it has a balance? |
+| Options | A: yes. B: only at zero |
+| Recommended | B |
+| Reason | Money would disappear from the active accounts. The user transfers it first |
+| Financial impact | The total of active accounts stays complete |
+| Security impact | None |
+| Database impact | None; the service checks it under a lock. A later reversal can still give an inactive account a balance, which stays visible |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-05 Deactivating an account in use
+
+| | |
+| --- | --- |
+| Question | Can an account be deactivated while it has pending transactions? |
+| Options | A: yes. B: no |
+| Recommended | B, but nothing is ever pending, because everything counts at once (AD-56). Instead, an account that is the default of an active payment method is not deactivated |
+| Reason | Otherwise the next receipt with that method would fail |
+| Financial impact | None |
+| Security impact | None |
+| Database impact | None |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-06 Transfers
+
+| | |
+| --- | --- |
+| Question | Are account transfers supported in Task 10? |
+| Options | A: yes. B: later |
+| Recommended | A |
+| Reason | Without transfers, both balances are wrong after the first cash deposit in the bank |
+| Financial impact | Not income or expense; the total is unchanged |
+| Security impact | Owner and admin only |
+| Database impact | `account_transfers` |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-07 Reversing a transfer
+
+| | |
+| --- | --- |
+| Question | Can transfers be reversed? |
+| Options | A: yes, as a whole, with a reason, dated today. B: only by an opposite transfer |
+| Recommended | A |
+| Reason | The same rule as for payments (AD-56), and the history shows that it was a mistake |
+| Financial impact | Both accounts return to their earlier balance |
+| Security impact | Own permission; audited |
+| Database impact | Reversal fields, two opposite entries |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-08 Deposits and withdrawals
+
+| | |
+| --- | --- |
+| Question | Are cash deposits and withdrawals separate documents? |
+| Options | A: separate documents. B: transfers between a cash and a bank account |
+| Recommended | B |
+| Reason | It is the same event. Two kinds of document could record it twice |
+| Financial impact | One record for each deposit |
+| Security impact | None |
+| Database impact | No further table |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-09 Expenses without immediate payment
+
+| | |
+| --- | --- |
+| Question | Can expenses be recorded without immediate payment? |
+| Options | A: paid expenses only. B: also unpaid ones, with a due list |
+| Recommended | A |
+| Reason | B needs payables, allocation and an outstanding list for expenses, next to those for suppliers. No requirement asks for it |
+| Financial impact | An expense counts on the day it is paid. Rent for March that is paid in April counts in April. **Ask the accountant whether that is acceptable** |
+| Security impact | None |
+| Database impact | B would add a payee ledger and allocations |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-10 Partly paid expenses
+
+| | |
+| --- | --- |
+| Question | Can expenses be partially paid? |
+| Options | A: no; each payment is an expense of its own. B: yes |
+| Recommended | A |
+| Reason | Follows from CB-09 |
+| Financial impact | The unpaid rest is not visible in the system |
+| Security impact | None |
+| Database impact | As CB-09 |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-11 GST on expenses
+
+| | |
+| --- | --- |
+| Question | Can expenses have GST information? |
+| Options | A: the total only, with an optional bill number. B: also GSTIN of the seller, taxable value and CGST, SGST or IGST, for information. C: B with input tax credit |
+| Recommended | A until the accountant answers. If tax credit is claimed on expenses, B is better from the start |
+| Reason | Whether GST on expenses is recoverable, and what must be kept, is a tax question. Expenses entered under A would have to be completed from paper later |
+| Financial impact | Under A, an expense includes its GST, so profit is understated if the tax is recoverable |
+| Security impact | None |
+| Database impact | B adds nullable columns, which can also come later |
+| Status | OPEN – ACCOUNTANT REVIEW REQUIRED |
+
+### CB-12 Expense categories
+
+| | |
+| --- | --- |
+| Question | Can expense categories be customized? |
+| Options | A: a fixed list. B: each business has its own, with a starting list. C: each business has its own, starting empty |
+| Recommended | B. The owner names the starting list |
+| Reason | Categories differ between businesses, and the system must serve several |
+| Financial impact | Categories shape the later profit report |
+| Security impact | Own permission |
+| Database impact | `expense_categories`; names are unique, and a used category is deactivated, not deleted |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-13 Who creates expenses
+
+| | |
+| --- | --- |
+| Question | Who can create expenses? |
+| Options | A: owner and admin. B: staff too. C: staff up to a limit |
+| Recommended | A |
+| Reason | Staff have no permission today that takes money out. Under B, whoever holds the cash could also record it as spent |
+| Financial impact | Decides who can explain missing cash |
+| Security impact | New permission `expenses:create`, not given to staff |
+| Database impact | None; C needs a setting |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-14 Who approves expenses
+
+| | |
+| --- | --- |
+| Question | Who can approve expenses? |
+| Options | A: no approval; recording it is the approval. B: a second person approves |
+| Recommended | A |
+| Reason | OQ-04 decided the same for purchases, returns and adjustments. With CB-13 A, only the people who would approve can record |
+| Financial impact | None |
+| Security impact | B adds `expenses:approve`, and a rule that nobody approves their own |
+| Database impact | B needs a draft status |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-15 Who reverses expenses
+
+| | |
+| --- | --- |
+| Question | Who can reverse expenses? |
+| Options | A: owner and admin. B: owner only |
+| Recommended | A |
+| Reason | As for payments (AD-56) |
+| Financial impact | The money is back in the account, dated today |
+| Security impact | Own permission; reason and user are audited |
+| Database impact | Reversal fields |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-16 Editing expenses
+
+| | |
+| --- | --- |
+| Question | Can confirmed expenses be edited? |
+| Options | A: never; reverse and enter again. B: category and notes only |
+| Recommended | A |
+| Reason | Payments and all confirmed documents follow this rule (OQ-15, AD-56). B would change past reports |
+| Financial impact | History stays reproducible |
+| Security impact | None |
+| Database impact | Guard trigger |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-17 Entering opening balances
+
+| | |
+| --- | --- |
+| Question | How are opening cash and bank balances entered? |
+| Options | A: one opening balance per account, with date and amount, by owner or admin. B: a normal entry of money in. C: calculated from old transactions |
+| Recommended | A. It is the balance at the start of that day, and entries dated earlier do not count |
+| Reason | Otherwise old receipts that Task 9 asks for would count twice |
+| Financial impact | **Decides whether the first balances are right.** The business counts the drawer and reads the bank balance for one day |
+| Security impact | A date more than 7 days back needs the owner |
+| Database impact | Type `OPENING_BALANCE` in `account_adjustments` |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-18 Changing opening balances
+
+| | |
+| --- | --- |
+| Question | Can account opening balances be changed later? |
+| Options | A: never. B: reversed with a reason and entered again. C: edited |
+| Recommended | B |
+| Reason | As for customers and suppliers (AD-60). Unlike there, the reversal carries the date of the original, so that the two always cancel out. It is refused once that financial year is closed |
+| Financial impact | Changes the balance of every later day |
+| Security impact | Needs `account-transactions:reverse`; audited |
+| Database impact | One posted opening balance per account |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-19 Bank reconciliation
+
+| | |
+| --- | --- |
+| Question | Should bank reconciliation be included? |
+| Options | A: no. B: mark entries as seen on the bank statement. C: import and match statements |
+| Recommended | A |
+| Reason | [Out of the first release](accounting-financial-management.md#not-included). A statement per account with references allows a comparison by hand |
+| Financial impact | Differences from the bank are found by hand |
+| Security impact | None |
+| Database impact | None now; B can be added later |
+| Status | OPEN – BUSINESS DECISION REQUIRED (recommended: DEFERRED) |
+
+### CB-20 Attachments
+
+| | |
+| --- | --- |
+| Question | Should expense attachments be supported? |
+| Options | A: no; the bill number, and the paper is kept. B: upload files |
+| Recommended | A |
+| Reason | File storage, its backup and its access rules do not exist, and hosting is undecided. **Ask the accountant whether paper bills are enough** |
+| Financial impact | None |
+| Security impact | B adds files with private data |
+| Database impact | B adds a table and storage |
+| Status | OPEN – BUSINESS DECISION REQUIRED (recommended: DEFERRED) |
+
+### CB-21 Negative balances
+
+| | |
+| --- | --- |
+| Question | May a payout take an account below zero? |
+| Options | A: always. B: never. C: a bank account may; a cash account only after the user confirms a warning. Reversals always may |
+| Recommended | C |
+| Reason | A drawer cannot hold less than nothing, so an entry is missing. But blocking would stop work while entries are late, and invite false ones. A bank may allow an overdraft |
+| Financial impact | A negative drawer is noticed when it happens |
+| Security impact | The warning names no amount; the confirmation is audited |
+| Database impact | None; a lock on the account |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-22 Cheques
+
+| | |
+| --- | --- |
+| Question | When does a cheque change the bank balance? |
+| Options | A: when it is recorded. B: it waits in an account for cheques in hand until it is deposited. C: when it clears |
+| Recommended | A |
+| Reason | Follows AD-58 and OQ-21: a cheque counts on receipt, without tracking of deposit or clearance |
+| Financial impact | The balance can be higher than at the bank for some days |
+| Security impact | None |
+| Database impact | None |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-23 Other money in and out
+
+| | |
+| --- | --- |
+| Question | How is money recorded that is neither a payment nor an expense? |
+| Options | A: not at all. B: a document with a type: owner contribution, owner withdrawal, count difference, other (needs notes) |
+| Recommended | B, and the business confirms the list of types |
+| Reason | The balance of a drawer is wrong as soon as the owner takes cash from it. Entered as expenses, withdrawals would lower the profit |
+| Financial impact | Keeps private money out of profit. Its treatment in the books is for the accountant |
+| Security impact | Owner and admin only |
+| Database impact | `account_adjustments` |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-24 Reversing something from before the opening balance
+
+| | |
+| --- | --- |
+| Question | What does the reversal of a payment dated before the opening balance do to the account? |
+| Options | A: money goes out today. B: nothing. C: the user says which |
+| Recommended | C |
+| Reason | If an old cheque bounces today, the bank balance really falls today. If the receipt was a typing error, no money moves. The system cannot know. The party ledger is dated today in both cases (AD-56) |
+| Financial impact | The wrong choice leaves the balance off by the amount |
+| Security impact | The answer is audited |
+| Database impact | For B, the reversal entry carries the date of the original, so it does not count |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-25 Who sees balances
+
+| | |
+| --- | --- |
+| Question | Who may see account balances and statements? |
+| Options | A: owner and admin. B: everyone who records receipts |
+| Recommended | A |
+| Reason | Statements contain supplier payments, whose amounts staff may not see (AD-59) |
+| Financial impact | None |
+| Security impact | `financial-accounts:view` and `inventory:view-cost` |
+| Database impact | None |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-26 Deploying Tasks 9 and 10
+
+| | |
+| --- | --- |
+| Question | Is Task 9 used in production before Task 10 is deployed? |
+| Options | A: both are deployed together. B: Task 9 first |
+| Recommended | A |
+| Reason | Task 9 is not deployed. Then `payments` is empty, every payment has an account from the start, and old receipts are entered once |
+| Financial impact | Under B, somebody has to decide for each payment which account it belongs to |
+| Security impact | None |
+| Database impact | A: the column is `NOT NULL`, and the migration fails without changes if payments exist. B: a nullable column, a reviewed backfill, then `NOT NULL` |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-27 Bank account numbers
+
+| | |
+| --- | --- |
+| Question | How much of a bank account number is stored? |
+| Options | A: the last four digits. B: all of it |
+| Recommended | A |
+| Reason | Enough to recognize an account. An invoice that prints bank details would need all of it, but no requirement asks for that yet |
+| Financial impact | None |
+| Security impact | Less sensitive data |
+| Database impact | `account_number_last4` |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-28 Similar transactions
+
+| | |
+| --- | --- |
+| Question | Does the check for possible duplicates cover expenses and transfers? |
+| Options | A: only payments, as now. B: also expenses and transfers, among each other |
+| Recommended | B: the same UPI or bank reference anywhere, or an equal expense, must be confirmed |
+| Reason | One bank transfer entered as a supplier payment and as an expense would leave the account twice |
+| Financial impact | Prevents double deductions |
+| Security impact | As AD-61; audited |
+| Database impact | `reference_number` on `account_entries`, a copy that cannot change |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### CB-29 Payee of an expense
+
+| | |
+| --- | --- |
+| Question | Is the payee of an expense a supplier? |
+| Options | A: an optional name as text. B: a link to a supplier |
+| Recommended | A |
+| Reason | Suppliers here are those whose goods are bought. A link would suggest that the expense is in the supplier ledger |
+| Financial impact | The supplier balance is never affected |
+| Security impact | None |
+| Database impact | `payee_name` |
+| Status | OPEN – BUSINESS DECISION REQUIRED |
+
+### For the accountant
+
+All **OPEN – ACCOUNTANT REVIEW REQUIRED**. The first three were recorded in [Task 9](accounting-financial-management.md#to-confirm-with-an-accountant).
+
+| Question | Effect on Task 10 |
+| --- | --- |
+| Legal limits on cash received or paid | **Yes.** They may also apply to expenses. Task 10 would neither check nor warn, as now |
+| GST on advances | No. Task 10 only says where the money is |
+| Mandatory fields of receipts and refund vouchers | Only if they include the account, or if expense vouchers have such fields. Nothing is printed yet |
+| GST on expenses, and which bill details to keep | Yes, CB-11 |
+| Tax to be deducted from some expenses | Not included. The amount recorded is the money paid |
+| Whether expenses may count on the day of payment | Yes, CB-09 |
+| Owner contributions and withdrawals, and equipment bought for long use | Yes, CB-12 and CB-23: whether such purchases may be entered as expenses |
+
+## 15. Testing plan
+
+Targeted tests during each stage, and the full suite once before the pull request.
+
+| Level | What must be shown |
+| --- | --- |
+| Unit | Which account applies; kinds of methods and accounts; which entries count; validation |
+| Database | Every check, unique rule, guard and commit trigger refuses bad rows; the application role cannot change or delete entries; Row-Level Security and foreign keys on all seven tables |
+| API, accounts | Balance = sum of counted entries after every workflow, for each account; the total of all accounts is unchanged by a transfer |
+| API, payments | All four types with and without a named account; reversal; a bounced cheque with and without a refund (AD-67); allocation changes no account. **The existing tests of Task 9 pass without weaker expectations** |
+| API, opening balance | Old receipts do not count; both answers of CB-24; reversing and entering it again with another date |
+| At the same moment | Two payouts of the last cash; opposite transfers between two accounts; a payment while its account is deactivated; the same key twice; two reversals |
+| Access | Staff: names only. Without `inventory:view-cost`: no balances. Another business: answered as if nothing existed |
+| Migration | Empty database, the state after Task 9, refusal when payments exist, no drift, seed run twice |
+
+Test helpers that insert payments directly (`test/support/fixtures.ts`, `test/payments.test.ts`) need an account.
+
+## 16. Migration plan
+
+RECOMMENDED, for option A of [CB-26](#cb-26-deploying-tasks-9-and-10).
+
+1. One additive migration per stage. Merged migrations are not changed. New enum values are not used in the migration that adds them.
+2. `payments.financial_account_id` is added as `NOT NULL`. PostgreSQL refuses that if payments exist, and nothing changes. A read-only query shows this in advance, as in Task 9.
+3. The seed gives each business **without any account** one cash and one bank account, and links the usual payment methods to them by kind. The owner renames them. Repeating the seed changes nothing.
+4. Adding a foreign key and a trigger to `payments` blocks writes to it for a moment. Time it together with the open [test of the Task 9 migrations](PROJECT_STATUS.md#follow-up).
+5. Backup, restore test and read-only checks come before any deployment. No migration is run in production as part of Task 10.
+6. Rolling back the application alone does not work after step 2: the version of Task 9 cannot save payments without an account. The rollback is the backup, or a correcting migration. This is the main reason to deploy both tasks together.
+
+## 17. Implementation phases
+
+None is READY FOR IMPLEMENTATION before the decisions in its last column.
+
+The brief suggested a separate stage for permissions, audit and integrity. They belong to every stage here, because a stage without them could not be merged safely.
+
+| Stage | Files and modules | Database | APIs | Tests | Needs | Complete when |
+| --- | --- | --- | --- | --- | --- | --- |
+| **1. Accounts** | New `cash-bank`; `settings` (numbers), `access` (catalogue), `prisma/seed.ts` | `financial_accounts`, `payment_method_accounts`, `account_entries`, `account_adjustments` | Accounts, options, defaults, adjustments, statement | Balance, opening balance, access, isolation | CB-01 to 05, 17, 18, 21, 23, 25, 27 | An account can be opened, adjusted and read, and its balance equals its entries |
+| **2. Payments** | `payments` (service, DTO, controller), `cash-bank`; test helpers | `payments.financial_account_id`, commit trigger | `financialAccountId` on four endpoints; filter | All payment types, reversal, AD-67, old receipts | Stage 1; CB-03, 22, 24, 26 | Every payment changes one account once, and all tests of Task 9 pass |
+| **3. Transfers** | `cash-bank` | `account_transfers` | Transfers | Both sides, reversal, simultaneous transfers | Stage 1; CB-06 to 08 | A transfer never changes the total |
+| **4. Expenses** | New `expenses`; `payments` (reference check) | `expense_categories`, `expenses` | Categories, expenses | Exactly one deduction, duplicates, reversal | Stages 1 and 2; CB-09 to 16, 20, 28, 29 | An expense changes its account once, and no party ledger |
+| **5. Final review and PR** | Documentation: module guide, decisions, requirements, status, lock order, module map | Drift check | None | Full suite once; security review | Stages 1 to 4 | All checks pass, and the pull request awaits approval |
+
+Stage 3 can come before or after stage 2. All stages go into one branch, `feature/task-10-cash-bank-expense-management`, and one pull request, so that `main` never has accounts that miss the payments.
+
+### After Task 10
+
+The [roadmap](PROJECT_STATUS.md#roadmap) continues with Phase 6, Reports and Dashboard. RECOMMENDED as the next task: a scope for the backend reports that the [requirements](requirements/module-requirements.md#reports-and-dashboard) already list, with net profit only if Task 10 delivered expenses. The roadmap has **no phase for the frontend**, although every module is backend only. When it is built has to be decided before Phase 7.
+
+## 18. Reviews that came before this proposal
+
+### Decisions of Task 7
+
+AD-36 to AD-38 are technical decisions that await the review of the maintainer. The repository records what was decided, but no question and no options. The alternatives below were added in this review. The wording is in [Architecture decisions](ARCHITECTURE_DECISIONS.md#confirmed-technical-decisions).
+
+| | AD-36: one writer of stock, with locks | AD-37: `inventory` reads other tables | AD-38: adjustments are drafted, keys store an ID |
+| --- | --- | --- | --- |
+| Implementation | As decided. Only `StockLedgerService` writes `stock_movements` and `inventory`; `ProductLookupService.lock` takes the lock; `TenantDatabase.post` tries 3 times in all | Reads only, as decided. **Incomplete since Task 8**, see below | As decided. Trigger `stock_adjustments_guard`; `IdempotencyService` stores `{ id }` |
+| Alternatives | `FOR UPDATE`, which also blocks drafts with the product; `SERIALIZABLE`, with more retries | Copy the number into each movement; ask each module, which would be a cycle | Post at once, as payments do; store the whole answer, which could show costs after a permission was withdrawn |
+| Money and operation | No overselling, and a correct average cost. Sales of one product wait for each other briefly | None. Lists only | A count can be checked before it counts. A mistake needs a second adjustment |
+| Security | The application role cannot change movements. That only one module writes is a rule of the code, not of the database | Filtered by business, with Row-Level Security. Costs still need `inventory:view-cost` | Repeating a request shows only what the user may see now |
+| Recommendation | Approve | Approve | Approve |
+| Code change | None | None for the decision; a separate fix for the gap | None |
+| Effect on Task 10 | The same pattern: one writer of `account_entries` | None. Account entries hold the number in their description | Accounts use keys the same way, but post at once like payments (AD-56) |
+| Status | OPEN – BUSINESS DECISION REQUIRED | OPEN – BUSINESS DECISION REQUIRED | OPEN – BUSINESS DECISION REQUIRED |
+
+**Gap found:** `GET /inventory/products/:productId/movements` names the document only for purchases, purchase returns and adjustments. For sales, sales returns and reversals it returns `source: null`, because `viewMovement` in `stock.service.ts` was not extended in Task 8. Quantities and costs are right. Found by reading the code, not by running it. RECOMMENDED: a small `fix/` task with a test. It does not block Task 10.
+
+### Follow-up of Task 9
+
+| Item | Still open? | Severity | Blocks Task 10? | Recommendation |
+| --- | --- | --- | --- | --- |
+| Regression test for reversing a refund while credit is allocated to it | Yes. No test in `payments.e2e-spec.ts` covers it. `PaymentsService.reverse` locks the credits twice, and nothing would notice if one were removed | Low. The commit check should still refuse wrong totals | No | Separate maintenance task, **before stage 2**, which changes that method |
+| Tighten `assert_settled` | Yes. The limit in `20261226120000_refund_of_reversed_payment` is not used up | Low. Needs direct SQL; the API refuses it | No | The same maintenance task. A possible rule: an allocation to a refund is released only if the refund or its source payment is reversed |
+| Duration and locks of the migrations | Yes. `payment_integrity` creates triggers on seven tables and then checks every existing row in one transaction | Medium for a deployment, none for development | No. It blocks the **deployment** | Test together with the migrations of Task 10, before the first deployment |
