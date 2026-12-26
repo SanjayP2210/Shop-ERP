@@ -2,7 +2,7 @@
 
 What Task 9 implemented: receipts from customers, payments to suppliers, refunds, their allocation and reversal, opening balances, ledgers and outstanding amounts. Backend only.
 
-The rules were approved by the project maintainer on 2026-12-25 (AD-55 to AD-61 in [Architecture decisions](ARCHITECTURE_DECISIONS.md)). [AD-62 to AD-64](#technical-decisions) were decided in the review of PR #15. None of them is confirmed by the business owner or an accountant yet.
+The rules were approved by the project maintainer on 2026-12-25 (AD-55 to AD-61 in [Architecture decisions](ARCHITECTURE_DECISIONS.md)). [AD-62 to AD-66](#technical-decisions) were decided in the review of PR #15. None of them is confirmed by the business owner or an accountant yet.
 
 ## Modules
 
@@ -68,13 +68,14 @@ ledger balance = outstanding invoices + opening amount still due
 
 A refund names the credits and advances that it pays out, and its amount is their sum. So it never exceeds them. It is not dated before any of them.
 
-The credit of a return first lowers what is owed for its own invoice or bill (AD-48). That can be unpaid again after the return, for example because the cheque bounced. Then only what the credit exceeds the outstanding amount by is refunded, and the rest is refused with `409 CREDIT_OWED`, until the credit is allocated to that invoice or the invoice is paid.
+The credit of a return first settles its own invoice or bill (AD-65). That can be unpaid again after the return, for example because the cheque bounced. While anything is owed for it, none of the credit is refunded (`409 CREDIT_OWED`). Allocate the credit to it first. What is left then can be refunded.
 
 ### Reversal
 
 - Always the whole payment, with a reason, dated today. The year of the payment may be closed, as only the current year changes.
 - Its allocations are released: the invoices are unpaid again, or the refunded credits available again.
-- A receipt of which part was refunded is reversed only after the refund.
+- A receipt or supplier payment of which part was refunded is reversed only after the refund (`409 PAYMENT_REFUNDED`, which names it).
+- **A refund is reversed only if its money came back or was never paid out.** The user confirms that with `confirmMoneyReturned: true`, and the audit record keeps it. Without it, the answer is `409 REFUND_NOT_RETURNED` (AD-66).
 - An invoice settled by a payment or credit is cancelled only after that is released.
 
 ### Repeated and similar payments
@@ -86,6 +87,23 @@ The credit of a return first lowers what is owed for its own invoice or bill (AD
 ### Opening balances
 
 One per customer or supplier, as an amount due or an advance. A wrong one is reversed and entered again, once nothing is allocated to or from it. Its date follows the rules of payments, so old debts age from that date.
+
+### A cheque that bounces after its advance was refunded
+
+A customer pays 1,000.00 by cheque as an advance and gets 400.00 of it back in cash. Then the cheque bounces. The customer has 400.00 of the business.
+
+| Step | Ledger says |
+| --- | --- |
+| Before the bounce | Advance of 600.00 |
+| Reversing the receipt or the refund is refused, as the money is still out | Advance of 600.00 |
+| The customer brings the 400.00 back. Reverse the refund with `confirmMoneyReturned` | Advance of 1,000.00 |
+| Reverse the receipt | 0.00 |
+
+So the payout cannot disappear unnoticed, and every step stays in the ledger and the audit log. The same applies to a supplier who paid back part of a payment that then failed.
+
+> **Until the money is back, the ledger is not right.** It shows an advance of 600.00, although the customer owes 400.00. **Do not refund or allocate the rest of this advance**, and follow up the 400.00. The system does not know that the cheque bounced, so it does not prevent that. Never confirm that money came back when it did not: the confirmation is a statement of the user, which the system cannot check.
+
+Recording the debt at once needs a [decision](#open-debt-after-a-bounced-cheque).
 
 ## API
 
@@ -136,6 +154,7 @@ Idempotency-Key: 5f0c0c1e-8d0b-4a53-9d0e-6f3c8a1f2b77
 
 - `POST /supplier-payments` is the same with `supplierId` and the type `PURCHASE`.
 - A refund has `credits` instead of `amount` and `allocations`. Their types are `PAYMENT`, `SALES_RETURN` or `PURCHASE_RETURN`, and `OPENING_BALANCE`.
+- `POST /payments/:id/reverse` takes a `reason`, and for a refund `confirmMoneyReturned: true`.
 - `POST /payment-allocations` takes `partyKind`, one `source` and `targets`.
 - `GET /payment-allocations` takes `recordType` (`SALE`, `PURCHASE`, `SALES_RETURN`, `PURCHASE_RETURN`, `PAYMENT` or `OPENING_BALANCE`) and `recordId`, both mandatory, and returns pages, oldest first.
 - `GET /payments` filters by `search`, `paymentType`, `status`, `customerId`, `supplierId`, `paymentMethodId`, `dateFrom` and `dateTo`.
@@ -152,6 +171,7 @@ Idempotency-Key: 5f0c0c1e-8d0b-4a53-9d0e-6f3c8a1f2b77
 | `CHEQUE_DETAILS_REQUIRED`, `CHEQUE_POST_DATED`, `CHEQUE_DATE_NOT_ALLOWED` | 400 | See [Payments](#payments) |
 | `POSSIBLE_DUPLICATE` | 409 | See [Repeated and similar payments](#repeated-and-similar-payments) |
 | `CREDIT_OWED` | 409 | See [Refunds](#refunds) |
+| `REFUND_NOT_RETURNED` | 409 | See [Reversal](#reversal) |
 | `REFUND_BEFORE_CREDIT` | 400 | The refund is dated before a credit |
 | `PAYMENT_NOT_POSTED`, `PAYMENT_REFUNDED` | 409 | Already reversed, or partly refunded |
 | `REFUND_ALLOCATION`, `ALLOCATION_RELEASED` | 409 | It cannot be released |
@@ -263,7 +283,7 @@ There is no import. These steps need none for the invoices of a short time. If t
 
 - A cash sale is two requests, confirming and then the receipt. In between, the invoice is unpaid.
 - No cash or bank accounts, so there is no balance of the drawer or a bank, and no expenses.
-- **A bounced cheque whose advance was already refunded.** The receipt can be reversed only after the refund, and the refund cannot be entered again without a credit. The books then show nothing owed, although the customer has the cash. Follow up that amount outside the system, or enter it as an opening balance if the customer has none. The same applies to a supplier. A solution changes [the rule of reversal](#reversal) and needs the maintainer's decision.
+- **[A cheque that bounces after its advance was refunded](#a-cheque-that-bounces-after-its-advance-was-refunded).** Until the refunded money is back, the ledger still counts the cheque as received.
 - Charges of the bank for a bounced cheque are not recorded.
 - If a payment is saved while a statement or an outstanding list is read, its totals and rows can differ until the page is loaded again. What is saved is not affected.
 - A ledger is a statement by date. An entry with an earlier date changes the balances shown after it.
@@ -305,7 +325,7 @@ Approved by the project maintainer on 2026-12-25, after a comparison of the opti
 
 ### Technical decisions
 
-Decided on 2026-12-25 in the review of PR #15, as the maintainer's brief for it recommends. They are final when the PR is approved.
+AD-62 to AD-64 were decided on 2026-12-25 in the review of PR #15, as the maintainer's brief for it recommends. They are final when the PR is approved. AD-65 and AD-66 follow the maintainer's decisions of 2026-12-26.
 
 #### AD-62 Checks at commit
 
@@ -336,12 +356,48 @@ Decided on 2026-12-25 in the review of PR #15, as the maintainer's brief for it 
 
 | | |
 | --- | --- |
-| Decision | The key is mandatory for receipts, supplier payments, refunds and allocations. Whoever records or sees payments may list the payment methods, and only `settings:update` changes them. **New in the review:** a method that payments use keeps its name |
+| Decision | The key is mandatory for receipts, supplier payments, refunds and allocations. Whoever records or sees payments may list the payment methods, and only `settings:update` changes them. A method that payments use keeps its name (approved on 2026-12-26). To change it, deactivate the method and add another one |
 | Reason | These requests have no draft, so a repeated one would post money twice. Staff need the methods to record a receipt. A payment refers to its method, so a new name would have changed the history of all its payments |
 | Implementation | The key is saved in the transaction of the payment, unique per business, with a hash of user and request. A simultaneous repetition waits for the first. The method is locked while a payment uses it, and while it is renamed |
 | Financial impact | One request creates at most one payment. Past payments keep the method that was recorded |
 | Security impact | Permissions are checked before a repetition is answered, and the record is read again, so it shows only what the user may see now. Keys of two businesses are independent. No new permission |
 | Tests | `payments.e2e-spec.ts`: every endpoint with a missing, repeated and reused key, simultaneous requests, another user and business, a withdrawn permission, a refused request. `accounting.e2e-spec.ts`: who lists and changes methods, renaming, also while a payment is being saved |
+
+#### AD-65 Credit of a return with an unpaid invoice
+
+| | |
+| --- | --- |
+| Decision | Approved on 2026-12-26. The credit of a return is not refunded while anything is owed for its own invoice or bill. The credit is allocated to it first |
+| Reason | Otherwise a customer whose cheque bounced could get cash for goods that were never paid |
+| Implementation | A refund locks the returns, then reads their invoices or bills under a shared lock, so that no receipt is reversed in between. More than is left, a repeated request and a second refund at the same moment are refused as before |
+| Financial impact | A refund pays out only credit that is really left. An advance is not restricted by other unpaid invoices |
+| Security impact | None. The same permissions |
+| Tests | `payments.e2e-spec.ts`: customers and suppliers, with a partly paid invoice, together with an advance, two refunds at the same moment, and a refund and a reversal at the same moment |
+
+#### AD-66 Reversing a refund
+
+| | |
+| --- | --- |
+| Decision | A refund is reversed only with the confirmation that its money came back or was never paid out. The first of the approaches in the maintainer's brief of 2026-12-26, final when PR #15 is approved |
+| Reason | After a bounced cheque, reversing the refund and then the receipt made the balance zero while the customer still had the cash |
+| Implementation | `confirmMoneyReturned` in `POST /payments/:id/reverse`. Nothing is reversed automatically |
+| Effect on AD-56 | None on what a reversal does: still the whole payment, dated today. A refund only needs the confirmation in addition |
+| Financial impact | What was paid out stays in the books until somebody states that it is back. The debt itself is not shown before that |
+| Security impact | Needs `payments:reverse` as before. The audit record names the user and the confirmation |
+| Tests | `payments.e2e-spec.ts`: the whole course for a customer and a supplier, with ledger, outstanding amount, audit, repeated refund, staff and another business |
+
+### Open: debt after a bounced cheque
+
+To show at once that the customer owes the 400.00, one of these is needed. Both change approved rules, so neither is implemented.
+
+| | A. The refund becomes a debt | B. A bounced cheque as an entry of its own |
+| --- | --- | --- |
+| What happens | The receipt is reversed although part was refunded. The refund stays, and what it paid out without cover is shown as an amount due, which a later receipt settles | The receipt stays, and a new kind of entry charges the customer the whole cheque, as an amount due |
+| Balance in the example | Owes 400.00 at once | Owes 400.00 at once, if the unused 600.00 are allocated to the charge |
+| Changes | AD-56 and AD-62: a refund may then be without credit, if its receipt was reversed. Outstanding lists and allocations get refunds as something to settle. No new table | AD-58: a bounced receipt is no longer reversed. New table, number series, ledger entry, permission and endpoints |
+| Risk | The check at commit must allow exactly this case and nothing else | Two ways to correct a receipt. The cheque still looks received, and its invoices paid |
+
+A is recommended. It uses the records that exist, and the ledger is right without further steps.
 
 ## To confirm with an accountant
 
