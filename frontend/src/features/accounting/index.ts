@@ -1,7 +1,7 @@
 export { AccountingPage } from "./accounting-page";
 export { AllocationsCard } from "./allocations";
 export { CreditNoteActions } from "./credit-note-actions";
-export { type PartyKind, usePartyBalance } from "./api";
+export { PAYMENT_TYPES, type PartyKind, type PaymentType, usePartyBalance } from "./api";
 export { MoneyDetailsPage } from "./money-details-page";
 export { NewCustomerReceiptPage, NewSupplierPaymentPage } from "./money-form-page";
 export {

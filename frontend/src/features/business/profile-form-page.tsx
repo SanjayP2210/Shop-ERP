@@ -1,0 +1,141 @@
+import { Controller, useWatch } from "react-hook-form";
+import * as z from "zod";
+import { Combobox } from "@/components/shared/combobox";
+import { FormField, FormSection, TextAreaField, TextField } from "@/components/shared/form-fields";
+import { FormPage } from "@/components/shared/form-page";
+import { PageHeader } from "@/components/shared/page-header";
+import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
+import { NO_VALUE } from "@/lib/format";
+import { STATE_OPTIONS, stateLabel } from "@/lib/gst-states";
+import { email, gstin, optionalText, requiredLine } from "@/lib/validation";
+import { type BusinessProfile, type ProfileChanges, useBusinessProfile, useUpdateBusiness } from "./api";
+import { type Change, useReviewedForm } from "./use-reviewed-form";
+
+const PROFILE = "/business-profile";
+const NO_STATE = "Sales and purchase bills cannot be saved without the state.";
+
+const schema = z.object({
+  name: requiredLine(200),
+  gstin,
+  stateCode: z.string().transform((value) => value || null),
+  email,
+  // Unlike other phone numbers, the API stores that of a business as typed.
+  phone: z
+    .string()
+    .trim()
+    .transform((value) => value || null)
+    .pipe(
+      z
+        .string()
+        .regex(/^\+?[0-9][0-9 ()-]{5,18}$/, "Enter 6 to 19 digits, which may have spaces, brackets or hyphens")
+        .nullable(),
+    ),
+  address: optionalText(1000),
+});
+
+const LABELS = {
+  name: "Name",
+  gstin: "GSTIN",
+  stateCode: "State",
+  email: "Email address",
+  phone: "Phone number",
+  address: "Address",
+} as const;
+
+function describe(business: BusinessProfile, changes: ProfileChanges): Change[] {
+  const next = { ...business, ...changes };
+  const isMismatch = next.gstin !== null && next.stateCode !== null && !next.gstin.startsWith(next.stateCode);
+  const mismatchOn = "gstin" in changes ? "gstin" : "stateCode";
+  const shown = (key: keyof ProfileChanges, value: string | null | undefined) =>
+    value ? (key === "stateCode" ? stateLabel(value) : value) : NO_VALUE;
+  return (Object.keys(changes) as (keyof ProfileChanges)[]).map((key) => ({
+    label: LABELS[key],
+    before: shown(key, business[key]),
+    after: shown(key, changes[key]),
+    note:
+      key === "stateCode" && changes.stateCode === null
+        ? NO_STATE
+        : key === mismatchOn && isMismatch
+          ? "The first two digits of the GSTIN are not the code of this state. Check both."
+          : undefined,
+  }));
+}
+
+function ProfileForm({ business }: { business: BusinessProfile }) {
+  const update = useUpdateBusiness();
+  const { form, submit, isPending, error, dialogs } = useReviewedForm({
+    schema,
+    initial: {
+      name: business.name,
+      gstin: business.gstin ?? "",
+      stateCode: business.stateCode ?? "",
+      email: business.email ?? "",
+      phone: business.phone ?? "",
+      address: business.address ?? "",
+    },
+    stored: business,
+    describe: (changes) => describe(business, changes),
+    save: update.mutateAsync,
+    to: PROFILE,
+  });
+  const { register, control, formState } = form;
+  const { errors } = formState;
+  const stateCode = useWatch({ control, name: "stateCode" });
+
+  return (
+    <>
+      <FormPage submitLabel="Review changes" cancelTo={PROFILE} {...{ error, isPending }} onSubmit={submit}>
+        <FormSection title="Business">
+          <TextField label="Name" required error={errors.name?.message} {...register("name")} />
+          <TextField label="Code" value={business.code} readOnly disabled hint="It cannot be changed." />
+          <TextField label="GSTIN" error={errors.gstin?.message} {...register("gstin")} />
+          <Controller
+            control={control}
+            name="stateCode"
+            render={({ field }) => (
+              <FormField label="State" error={errors.stateCode?.message} hint={!stateCode && NO_STATE}>
+                {(props) => (
+                  <Combobox
+                    {...props}
+                    triggerRef={field.ref}
+                    label="State"
+                    placeholder="Choose a state"
+                    noneLabel="No state"
+                    value={field.value}
+                    selectedLabel={field.value ? stateLabel(field.value) : undefined}
+                    onChange={field.onChange}
+                    options={STATE_OPTIONS}
+                  />
+                )}
+              </FormField>
+            )}
+          />
+        </FormSection>
+        <FormSection title="Contact">
+          <TextField label="Phone number" type="tel" error={errors.phone?.message} {...register("phone")} />
+          <TextField label="Email address" type="email" error={errors.email?.message} {...register("email")} />
+          <TextAreaField
+            label="Address"
+            className="sm:col-span-2 lg:col-span-3"
+            error={errors.address?.message}
+            {...register("address")}
+          />
+        </FormSection>
+      </FormPage>
+      {dialogs}
+    </>
+  );
+}
+
+export function EditBusinessProfilePage() {
+  const { data: business, error, isFetchedAfterMount, refetch } = useBusinessProfile({ fresh: "once" });
+  if (error && !business) return <ErrorState error={error} onRetry={() => void refetch()} />;
+  // Not from the cache, or old values could be saved again.
+  if (!business || !isFetchedAfterMount) return <LoadingSkeleton lines={6} />;
+  return (
+    <>
+      <PageHeader crumb="Edit" title="Edit business profile" parents={[{ label: "Business profile", to: PROFILE }]} />
+      <ProfileForm business={business} />
+    </>
+  );
+}
