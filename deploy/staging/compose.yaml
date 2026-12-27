@@ -37,8 +37,10 @@ services:
     mem_limit: 1280m
     stop_grace_period: 60s
     healthcheck:
-      # Over TCP, because the temporary server of the first initialization only has a socket.
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      # Connects as the application, which works only if 01-roles.sh has finished: PostgreSQL also starts
+      # after a failed initialization, without the roles. Over TCP, because the temporary server of the
+      # first initialization only has a socket. Inside the container this needs no password.
+      test: ["CMD", "psql", "-X", "-h", "127.0.0.1", "-U", "shop_erp_api", "-d", "shop_erp", "-qAtc", "SELECT 1"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -60,11 +62,13 @@ services:
     logging: *logging
 
   # One instance only: rate limits are counted in its memory.
+  # Both of its networks are internal. It calls no other service, and so it cannot reach the metadata
+  # server of Google Cloud either, which hands out the credentials of the VM.
   api:
     image: ${REGISTRY:?}/api:${IMAGE_TAG:?}
     restart: unless-stopped
     env_file: ${ENV_DIR:-/opt/shop-erp/env}/api.env
-    networks: [data, edge]
+    networks: [data, proxy]
     init: true
     mem_limit: 512m
     cap_drop: [ALL]
@@ -98,7 +102,7 @@ services:
       # Certificates. Losing them requests new ones, which is rate limited.
       - caddy_data:/data
       - caddy_config:/config
-    networks: [edge]
+    networks: [proxy, edge]
     mem_limit: 128m
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
@@ -112,6 +116,9 @@ networks:
   # No route to or from outside.
   data:
     internal: true
+  proxy:
+    internal: true
+  # Only for Caddy, which publishes ports and requests certificates.
   edge: {}
 
 volumes:

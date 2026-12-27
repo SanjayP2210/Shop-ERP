@@ -1,6 +1,7 @@
 #!/bin/bash
 # Runs once, when the data volume of PostgreSQL is empty. Creates the roles and the empty database.
 # Tables, grants and Row-Level Security come from the Prisma migrations.
+# If it fails, the database stays "unhealthy". The runbook says how to run it again.
 #
 #   shop_erp_owner   owns the schema: MIGRATION_DATABASE_URL
 #   shop_erp_app     group that the migrations give their grants to
@@ -17,6 +18,12 @@ psql -X -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-postgres}" -d postgres <<'SQL'
 \getenv owner_password OWNER_DB_PASSWORD
 \getenv api_password API_DB_PASSWORD
 
+-- PostgreSQL logs statements that fail, and these contain the passwords.
+SET log_min_error_statement = panic;
+
+-- All roles or none, so that this file can run again after a failure.
+BEGIN;
+
 CREATE ROLE shop_erp_owner LOGIN PASSWORD :'owner_password'
   NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 
@@ -28,6 +35,8 @@ CREATE ROLE shop_erp_api LOGIN PASSWORD :'api_password'
 
 CREATE ROLE shop_erp_backup LOGIN
   NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS IN ROLE pg_read_all_data;
+
+COMMIT;
 
 CREATE DATABASE shop_erp OWNER shop_erp_owner;
 REVOKE ALL ON DATABASE shop_erp FROM PUBLIC;
