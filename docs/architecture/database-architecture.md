@@ -67,7 +67,7 @@ Follow the [migration standards](../DEVELOPMENT_RULES.md#database-migration-stan
 - Mutable tables record created and updated time and user.
 - The `audit` module records who did what, when, in which tenant, on which record, with the request ID and before/after values for sensitive changes. It is written in the same transaction as the change.
 - Never store passwords, tokens or other secrets in audit data.
-- Retention period is Pending confirmation.
+- Retention period is Pending confirmation by an accountant ([AL-08](../audit-log-read-api-scope.md#al-08-retention)). Nothing is deleted until then.
 
 ## Entities needing business confirmation
 

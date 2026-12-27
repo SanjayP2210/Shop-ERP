@@ -129,7 +129,7 @@ It uses `DATABASE_URL`, the restricted role of the application, so Row-Level Sec
 | `business.update`, `business.update-settings`, `business.deactivate`, `business.reactivate` | `business` |
 | `member.add`, `member.change-role`, `member.activate`, `member.deactivate` | `business_membership` |
 
-The application's database role can only add and read records, and only those of the current business. There is no endpoint to read the trail yet.
+The application's database role can only add and read records, and only those of the current business. It is read through the [audit log API](../audit-log-read-api-scope.md), which needs `audit-logs:view`.
 
 ## Not implemented
 

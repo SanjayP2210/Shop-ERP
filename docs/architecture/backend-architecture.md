@@ -23,7 +23,8 @@ A module owns its tables. Only the owner writes them; others go through its expo
 | Cash and bank | `cash-bank` | Cash and bank accounts, their entries, transfers, adjustments, default accounts of payment methods | Separate: the single place that moves money in an account (AD-68) |
 | Expenses | `expenses` | Expense records and categories | Separate. Paid expenses only, so nothing is posted to a party ledger (AD-72) |
 | Reports, dashboard | `reporting` | No tables; read-only queries | Merged: both are read models |
-| Audit logs | `audit` | Audit trail | Separate, used by all |
+| Audit logs | `audit` | Audit trail | Separate, used by all. Only writes |
+| Reading the audit log | `audit-logs` | No tables; read-only queries | Separate from `audit`, on which every module depends, so that no cycle arises (AL-10) |
 
 Dispatches belong to `sales`, as they are part of what becomes of an invoice ([Sales and dispatch](../modules/sales-dispatch-management.md)).
 
@@ -51,6 +52,7 @@ flowchart TD
     inventory --> catalog
     auth --> access
     tenants --> access
+    auditlogs["audit-logs"] --> inventory
 ```
 
 - `sales` and `purchases` never call `payments`. Each document keeps its settled amount, which `payments` updates through an exported method.
@@ -60,6 +62,7 @@ flowchart TD
 - `inventory` reads products, units and the numbers of the documents behind movements, for its lists (AD-37).
 - `payments` reads documents, returns and opening balances for the outstanding lists, and the numbers of what it allocated (AD-63).
 - `settings` reads whether a payment or expense uses a payment method, before it renames the method. It cannot ask `payments` or `expenses`, which depend on it (AD-64, AD-78).
+- `audit-logs` reads the table of `audit`, and asks `inventory` whether the user may see costs (AL-10). No module depends on it.
 - These are the only exceptions to table ownership. None of them writes.
 
 ## Layers

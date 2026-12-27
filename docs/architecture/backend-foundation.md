@@ -15,8 +15,8 @@ backend/src/
 ├── config/                 # Validated environment, logger
 ├── database/               # Prisma Client and tenant transactions
 ├── health/
-├── modules/                # access, accounting, audit, auth, catalog, customers, inventory,
-│                           # parties, payments, purchases, sales, settings, suppliers, tenants
+├── modules/                # access, accounting, audit, audit-logs, auth, cash-bank, catalog, customers, expenses,
+│                           # inventory, parties, payments, purchases, sales, settings, suppliers, tenants
 └── generated/prisma/       # Generated, not committed
 ```
 

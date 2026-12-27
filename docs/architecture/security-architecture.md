@@ -68,6 +68,8 @@ sequenceDiagram
 
 Audit sign-in success and failure, permission and user changes, settings changes, and every confirm, cancel, reverse and stock adjustment. Storage rules are in [Database](database-architecture.md#audit-data).
 
+The log can be read, but not changed, through the [audit log API](../audit-log-read-api-scope.md). It needs `audit-logs:view`, and withholds the values of every record that can hold a cost from users without `inventory:view-cost`. A new audited action is withheld from them until it is [classified](../audit-log-read-api-scope.md#classification).
+
 ## OWASP and delivery
 
 - Review against the OWASP Top 10 and ASVS before production.
