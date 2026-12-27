@@ -1,6 +1,6 @@
 # Audit Log Read API
 
-**Status: IMPLEMENTED (Task 11), in review. Not deployed. The [decisions](#9-decisions) are approved, except for the retention period, which an accountant must confirm.**
+**Status: IMPLEMENTED and merged (Task 11, PR #36). Not deployed. The frontend has no screen for it yet. The [decisions](#9-decisions) are approved, except for the retention period, which an accountant must confirm.**
 
 Two read-only endpoints in the module [audit-logs](../backend/src/modules/audit-logs). Sections 1 to 4 describe what stage 1 found in the code and migrations at `29b4540`.
 
