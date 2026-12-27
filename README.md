@@ -87,6 +87,7 @@ Then follow the [backend README](backend/README.md), which covers the database, 
 - [Frontend architecture](docs/architecture/frontend-architecture.md)
 - [Purchase and inventory screens](docs/modules/purchase-inventory-screens.md)
 - [Cash, bank and expense screens](docs/frontend/cash-bank-expense-screens.md)
+- [Admin, settings and report screens](docs/frontend/admin-settings-reports.md)
 - [Backend environment](docs/architecture/backend-environment.md)
 - [Database design](docs/architecture/database-design.md)
 - [Accounting and financial management](docs/accounting-financial-management.md), with the steps for its deployment

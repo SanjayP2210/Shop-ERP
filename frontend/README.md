@@ -1,8 +1,8 @@
 # Shop ERP Frontend
 
-React application for Shop ERP. It has sign-in, business selection, the dashboard, products, categories, brands, units, suppliers, customers, purchases, inventory, sales, dispatches, returns, accounting, cash and bank accounts, and expenses. The other modules are in the navigation, marked as coming soon.
+React application for Shop ERP. It has sign-in, business selection, the dashboard, products, categories, brands, units, suppliers, customers, purchases, inventory, sales, dispatches, returns, accounting, cash and bank accounts, expenses, business settings, members, roles and reports. Audit logs are in the navigation, marked as coming soon.
 
-The rules behind it are in [Frontend architecture](../docs/architecture/frontend-architecture.md). How purchases and stock work is in [Purchase and inventory screens](../docs/modules/purchase-inventory-screens.md). Money is covered by [Accounting screens](../docs/modules/accounting-screens.md) and [Cash, bank and expense screens](../docs/frontend/cash-bank-expense-screens.md).
+The rules behind it are in [Frontend architecture](../docs/architecture/frontend-architecture.md). How purchases and stock work is in [Purchase and inventory screens](../docs/modules/purchase-inventory-screens.md). Money is covered by [Accounting screens](../docs/modules/accounting-screens.md) and [Cash, bank and expense screens](../docs/frontend/cash-bank-expense-screens.md). The business, its members and the reports are in [Admin, settings and report screens](../docs/frontend/admin-settings-reports.md).
 
 ## Technology
 
@@ -54,7 +54,7 @@ On Windows, if every test file fails with "failed to find the current suite", th
 src/
 ├── app/          # Routes, providers, error pages
 ├── layouts/      # Sidebar, header, global search
-├── features/     # accounting, auth, cash-bank, catalog, customers, dashboard, expenses, inventory, ledger, parties, purchases, sales, suppliers
+├── features/     # accounting, administration, auth, business, cash-bank, catalog, customers, dashboard, expenses, inventory, ledger, members, parties, purchases, reports, sales, suppliers
 ├── components/
 │   ├── ui/       # shadcn/ui, added with its CLI
 │   └── shared/   # Tables, forms, dialogs and states that all modules use
@@ -70,6 +70,7 @@ test/
 - `createResource` in `lib/resource.ts` has the queries and mutations of master data. Saving a record reloads each list that shows it.
 - `createDocuments` in `lib/documents.ts` has those of documents, which are drafted and then confirmed. Creating and confirming send an `Idempotency-Key`.
 - `useRecord` and `useReversal` in the same file have those of money, which is recorded at once and never edited. Recording it sends an `Idempotency-Key`, and nothing is retried.
+- `getWholeList` in `lib/whole-list.ts` reads every page of a list, for what the API cannot add up, search or filter itself. It returns all records or none.
 - Lists keep page, search, sorting and filters in the URL.
 - Amounts and quantities are decimal strings from the API to the screen. Sums use decimal.js.
 
@@ -83,6 +84,7 @@ test/
 | Sales, dispatches, returns, ledger | See [Sales and dispatch screens](../docs/modules/sales-dispatch-screens.md#api-integration)                                                                                                        |
 | Accounting and ledgers             | See [Accounting screens](../docs/modules/accounting-screens.md#api-integration)                                                                                                                    |
 | Cash, bank and expenses            | See [Cash, bank and expense screens](../docs/frontend/cash-bank-expense-screens.md#api-integration)                                                                                                |
+| Business, members, roles, reports  | See [Admin, settings and report screens](../docs/frontend/admin-settings-reports.md#api-integration)                                                                                               |
 | Dashboard                          | The lists above, `sales`, `purchase-bills`, `payments`, `outstanding/customers`, `outstanding/suppliers`, `inventory/stock-status`, `inventory/low-stock`, `inventory/expiry`, `business/settings` |
 
 ## Sign-in and permissions
@@ -100,7 +102,7 @@ There is none. Every figure comes from the API, and a figure that cannot be load
 
 ## What the API does not offer
 
-For purchases and inventory, see [their limitations](../docs/modules/purchase-inventory-screens.md#known-limitations). For sales, dispatches and returns, see [theirs](../docs/modules/sales-dispatch-screens.md#known-limitations). For money, see [accounting](../docs/modules/accounting-screens.md#known-limitations) and [cash, bank and expenses](../docs/frontend/cash-bank-expense-screens.md#known-limitations).
+For purchases and inventory, see [their limitations](../docs/modules/purchase-inventory-screens.md#known-limitations). For sales, dispatches and returns, see [theirs](../docs/modules/sales-dispatch-screens.md#known-limitations). For money, see [accounting](../docs/modules/accounting-screens.md#known-limitations) and [cash, bank and expenses](../docs/frontend/cash-bank-expense-screens.md#known-limitations). For the business, its members and the reports, see [theirs](../docs/frontend/admin-settings-reports.md#known-limitations).
 
 | Missing                                                          | What the application does                                                                                                                                                                                         |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

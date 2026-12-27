@@ -1,7 +1,11 @@
 import { screen, within } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { matchRoutes } from "react-router";
 import { describe, expect, it } from "vitest";
+import { routes } from "@/app/routes";
+import { REPORT_AREAS } from "@/features/reports";
 import { visibleNavigation } from "@/layouts/navigation";
-import { PERMISSION_CODES, isAllowed } from "@/lib/permissions";
+import { PERMISSION_CODES, type Requirement, isAllowed } from "@/lib/permissions";
 import { PERMISSIONS } from "../../backend/src/modules/access/permission-catalogue.ts";
 import { page, permissionsOf } from "./support/api";
 import { openAs } from "./support/render-app";
@@ -27,7 +31,32 @@ describe("permissions", () => {
   });
 });
 
+/** What the guards around a page ask for. */
+const guardsOf = (path: string) =>
+  (matchRoutes(routes, path) ?? []).flatMap(({ route }) => {
+    const element = route.element as ReactElement<{ require?: Requirement }> | undefined;
+    return element?.props.require ? [element.props.require] : [];
+  });
+/** The fewest permissions that meet a requirement, for each way to meet it. */
+const enoughFor = (requirement: Requirement = []): (readonly string[])[] =>
+  "any" in requirement
+    ? requirement.any.map((option) => (typeof option === "string" ? [option] : option))
+    : [requirement];
+
 describe("navigation", () => {
+  it("offers a page only to users for whom it opens, also in the list of reports", () => {
+    const offered = [
+      ...visibleNavigation(PERMISSION_CODES).flatMap(({ items }) => items),
+      ...REPORT_AREAS.flatMap(({ links }) => links),
+    ].flatMap(({ to, require }) => (to ? [{ to, require }] : []));
+    expect(offered.length).toBeGreaterThan(60);
+    const deadEnds = offered.filter(({ to, require }) =>
+      enoughFor(require).some((granted) => !guardsOf(to).every((guard) => isAllowed(granted, guard))),
+    );
+    expect(deadEnds).toEqual([]);
+    expect(offered.filter(({ to }) => to !== "/" && guardsOf(to).length === 0)).toEqual([]);
+  });
+
   it("shows an owner everything", () => {
     expect(labels(permissionsOf("BUSINESS_OWNER"))).toEqual(
       expect.arrayContaining(["Suppliers", "Purchase Bills", "Transfers", "Expenses", "Users & Members", "Audit Logs"]),
@@ -36,7 +65,16 @@ describe("navigation", () => {
 
   it("follows the permissions of staff", () => {
     const staff = labels(permissionsOf("STAFF"));
-    expect(staff).toEqual(expect.arrayContaining(["Products", "Suppliers", "Customers", "Customer Receipts"]));
+    expect(staff).toEqual(
+      expect.arrayContaining([
+        "Products",
+        "Suppliers",
+        "Customers",
+        "Customer Receipts",
+        "All Reports",
+        "Sales Report",
+      ]),
+    );
     for (const hidden of [
       "Purchase Returns",
       "Sales Returns",
@@ -48,7 +86,17 @@ describe("navigation", () => {
       "Adjustments",
       "Expenses",
       "Expense Categories",
+      "Purchase Report",
+      "GST Summary",
+      "Payment Report",
+      "Expense Report",
+      "Stock Value Report",
+      "Admin Overview",
+      "Business Profile",
+      "Business Settings",
+      "Payment Methods",
       "Users & Members",
+      "Roles & Permissions",
       "Audit Logs",
     ]) {
       expect(staff).not.toContain(hidden);
@@ -87,7 +135,27 @@ describe("navigation", () => {
 });
 
 describe("protected pages", () => {
-  it.each(["/suppliers/new", "/products/new", "/products/product-1/edit"])("refuses staff %s", async (path) => {
+  it.each([
+    "/suppliers/new",
+    "/products/new",
+    "/products/product-1/edit",
+    "/administration",
+    "/business-profile",
+    "/business-profile/edit",
+    "/business-settings",
+    "/business-settings/edit",
+    "/payment-methods",
+    "/members",
+    "/members/new",
+    "/members/member-1",
+    "/roles",
+    "/roles/STAFF",
+    "/purchase-report",
+    "/gst-summary",
+    "/payment-report",
+    "/expense-report",
+    "/stock-value-report",
+  ])("refuses staff %s", async (path) => {
     const { api } = await openAs(permissionsOf("STAFF"), path, {});
     expect(await screen.findByText("You do not have access to this")).toBeInTheDocument();
     expect(api.calls.map((call) => call.path)).toEqual(["/auth/refresh"]);

@@ -5,10 +5,16 @@ import { type Membership, useSession } from "./session";
  * backend/src/modules/access/permission-catalogue.ts; a test compares the two.
  */
 export const PERMISSION_CODES = [
+  "ownership:manage-owners",
   "ownership:backdate",
   "business:view",
+  "business:update",
   "settings:view",
+  "settings:update",
   "users:view",
+  "users:create",
+  "users:update",
+  "users:deactivate",
   "roles:view",
   "audit-logs:view",
   "suppliers:view",
@@ -87,6 +93,27 @@ export type Requirement = AllOf | { any: readonly (PermissionCode | AllOf)[] };
 
 /** For balances, statements, transfers and adjustments. They show what suppliers are paid, so the API asks for both. */
 export const VIEW_ACCOUNTS = ["financial-accounts:view", "inventory:view-cost"] as const satisfies Requirement;
+
+export const VIEW_ADMINISTRATION = {
+  any: ["business:view", "settings:view", "users:view", "roles:view", "audit-logs:view"],
+} as const satisfies Requirement;
+
+export const VIEW_REPORTS = {
+  any: ["reports:view-operational", "reports:view-financial"],
+} as const satisfies Requirement;
+
+/**
+ * For each report, its own permission and those for the records it adds up. The API has no endpoint for these reports,
+ * so it only checks the second kind.
+ */
+export const REPORTS = {
+  sales: ["reports:view-operational", "sales:view"],
+  purchases: ["reports:view-financial", "purchases:view", "inventory:view-cost"],
+  gst: ["reports:view-financial", "sales:view", "purchases:view", "inventory:view-cost"],
+  payments: ["reports:view-financial", "payments:view"],
+  expenses: ["reports:view-financial", "expenses:view"],
+  stockValue: ["reports:view-financial", "inventory:view", "inventory:view-cost", "categories:view"],
+} as const satisfies Record<string, Requirement>;
 
 export function isAllowed(granted: readonly string[], requirement: Requirement): boolean {
   if ("any" in requirement) {

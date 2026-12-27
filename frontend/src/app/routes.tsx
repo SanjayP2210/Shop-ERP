@@ -4,7 +4,7 @@ import { PermissionGuard } from "@/components/shared/permission-guard";
 import { ForbiddenState } from "@/components/shared/states";
 import { LoginPage, RequireSession, SelectBusinessPage } from "@/features/auth";
 import { AppLayout } from "@/layouts/app-layout";
-import { type Requirement, VIEW_ACCOUNTS } from "@/lib/permissions";
+import { REPORTS, type Requirement, VIEW_ACCOUNTS, VIEW_ADMINISTRATION, VIEW_REPORTS } from "@/lib/permissions";
 import { NotFoundPage, RouteErrorPage } from "./error-pages";
 
 const guarded = (require: Requirement, children: RouteObject[]): RouteObject => ({
@@ -26,6 +26,10 @@ const ledger = () => import("@/features/ledger");
 const accounting = () => import("@/features/accounting");
 const cashBank = () => import("@/features/cash-bank");
 const expenses = () => import("@/features/expenses");
+const reports = () => import("@/features/reports");
+const administration = () => import("@/features/administration");
+const business = () => import("@/features/business");
+const members = () => import("@/features/members");
 
 /** Every page of the application. A page is downloaded when it is first opened. */
 export const routes: RouteObject[] = [
@@ -542,6 +546,97 @@ export const routes: RouteObject[] = [
                       lazy: async () => ({ Component: (await expenses()).ExpenseCategoriesPage }),
                     },
                   ]),
+                  guarded(VIEW_REPORTS, [
+                    { path: "/reports", lazy: async () => ({ Component: (await reports()).ReportsPage }) },
+                  ]),
+                  guarded(REPORTS.sales, [
+                    { path: "/sales-report", lazy: async () => ({ Component: (await reports()).SalesReportPage }) },
+                  ]),
+                  guarded(REPORTS.purchases, [
+                    {
+                      path: "/purchase-report",
+                      lazy: async () => ({ Component: (await reports()).PurchaseReportPage }),
+                    },
+                  ]),
+                  guarded(REPORTS.gst, [
+                    { path: "/gst-summary", lazy: async () => ({ Component: (await reports()).GstSummaryPage }) },
+                  ]),
+                  guarded(REPORTS.payments, [
+                    { path: "/payment-report", lazy: async () => ({ Component: (await reports()).PaymentReportPage }) },
+                  ]),
+                  guarded(REPORTS.expenses, [
+                    { path: "/expense-report", lazy: async () => ({ Component: (await reports()).ExpenseReportPage }) },
+                  ]),
+                  guarded(REPORTS.stockValue, [
+                    {
+                      path: "/stock-value-report",
+                      lazy: async () => ({ Component: (await reports()).StockValueReportPage }),
+                    },
+                  ]),
+                  guarded(VIEW_ADMINISTRATION, [
+                    {
+                      path: "/administration",
+                      lazy: async () => ({ Component: (await administration()).AdministrationPage }),
+                    },
+                  ]),
+                  guarded(
+                    ["business:view"],
+                    [
+                      {
+                        path: "/business-profile",
+                        lazy: async () => ({ Component: (await business()).BusinessProfilePage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["business:view", "business:update"],
+                    [
+                      {
+                        path: "/business-profile/edit",
+                        lazy: async () => ({ Component: (await business()).EditBusinessProfilePage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["settings:view"],
+                    [
+                      {
+                        path: "/business-settings",
+                        lazy: async () => ({ Component: (await business()).BusinessSettingsPage }),
+                      },
+                      {
+                        path: "/payment-methods",
+                        lazy: async () => ({ Component: (await business()).PaymentMethodsPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["settings:view", "settings:update"],
+                    [
+                      {
+                        path: "/business-settings/edit",
+                        lazy: async () => ({ Component: (await business()).EditBusinessSettingsPage }),
+                      },
+                    ],
+                  ),
+                  guarded(
+                    ["users:view"],
+                    [
+                      { path: "/members", lazy: async () => ({ Component: (await members()).MembersPage }) },
+                      { path: "/members/:id", lazy: async () => ({ Component: (await members()).MemberDetailsPage }) },
+                    ],
+                  ),
+                  guarded(
+                    ["users:view", "users:create"],
+                    [{ path: "/members/new", lazy: async () => ({ Component: (await members()).NewMemberPage }) }],
+                  ),
+                  guarded(
+                    ["roles:view"],
+                    [
+                      { path: "/roles", lazy: async () => ({ Component: (await members()).RolesPage }) },
+                      { path: "/roles/:code", lazy: async () => ({ Component: (await members()).RoleDetailsPage }) },
+                    ],
+                  ),
                   { path: "*", element: <NotFoundPage /> },
                 ],
               },

@@ -124,13 +124,16 @@ class Session {
     }
   }
 
-  /** The server refused something that the page offered, so the permissions here may be outdated. */
-  private reloadProfile(): Promise<void> {
+  /**
+   * Loads the permissions and the names of the businesses again. For when the server refused something that the page
+   * offered, or when they were changed here.
+   */
+  reloadProfile(): Promise<void> {
     this.reloading ??= send("/auth/me", profileSchema, {}, this.accessToken)
       .then(({ data }) => {
         if (this.state.status === "signed-in") this.setProfile(data);
       })
-      .catch(() => undefined) // The refused request already reports a problem.
+      .catch(() => undefined) // Whoever asks for it has already reported what happened.
       .finally(() => {
         this.reloading = undefined;
       });

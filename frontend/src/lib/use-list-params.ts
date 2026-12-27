@@ -83,6 +83,8 @@ export function useListParams<Filter extends string, Sort extends string = never
     setSearch,
     setPageSize: (size: number) => change({ pageSize: String(size) }),
     setFilter: (name: Filter, value: string | undefined) => change({ [name]: value }),
+    /** Several at once, which is one step for the back button. */
+    setFilters: (values: Partial<Record<Filter, string>>) => change(values),
     toggleSort: (by: Sort) =>
       change({
         sortBy: by,
