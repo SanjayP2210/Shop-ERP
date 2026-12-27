@@ -1,0 +1,17 @@
+# Secrets and local settings must never reach an image.
+.env
+.env.*
+**/.env
+**/.env.*
+
+.git
+.gitignore
+.dockerignore
+Dockerfile
+node_modules
+dist
+coverage
+src/generated
+test
+*.md
+*.log

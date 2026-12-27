@@ -1,0 +1,120 @@
+# Staging on one VM. Usage: docs/deployment/staging-runbook.md
+#
+# Only Caddy publishes ports. Docker bypasses host firewalls such as UFW for published ports,
+# so never add "ports" to another service.
+
+name: shop-erp-staging
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    image: postgres:18.7-bookworm@sha256:d010eedf02d9fddccef1645e12d6ea4154b2b412606e130bc2149740613fcbc0
+    restart: unless-stopped
+    env_file: ${ENV_DIR:-/opt/shop-erp/env}/db.env
+    command:
+      - postgres
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=1GB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - max_connections=40
+    volumes:
+      # From version 18 on, the image keeps its data in a directory per version below this one.
+      - pgdata:/var/lib/postgresql
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    networks: [data]
+    shm_size: 256m
+    mem_limit: 1280m
+    stop_grace_period: 60s
+    healthcheck:
+      # Over TCP, because the temporary server of the first initialization only has a socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    logging: *logging
+
+  # Never started by "up". Run it with "docker compose run --rm migrate ...".
+  migrate:
+    image: ${REGISTRY:?}/migrate:${IMAGE_TAG:?}
+    profiles: [tools]
+    env_file: ${ENV_DIR:-/opt/shop-erp/env}/migrate.env
+    networks: [data]
+    init: true
+    mem_limit: 512m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      db:
+        condition: service_healthy
+    logging: *logging
+
+  # One instance only: rate limits are counted in its memory.
+  api:
+    image: ${REGISTRY:?}/api:${IMAGE_TAG:?}
+    restart: unless-stopped
+    env_file: ${ENV_DIR:-/opt/shop-erp/env}/api.env
+    networks: [data, edge]
+    init: true
+    mem_limit: 512m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # Liveness only: a database outage must not mark the process itself as broken.
+      test:
+        - CMD
+        - node
+        - -e
+        - 'fetch("http://127.0.0.1:3000/api/v1/health/live").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))'
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+    logging: *logging
+
+  web:
+    image: ${REGISTRY:?}/web:${IMAGE_TAG:?}
+    restart: unless-stopped
+    environment:
+      SITE_HOST: ${SITE_HOST:?}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates. Losing them requests new ones, which is rate limited.
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [edge]
+    mem_limit: 128m
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      api:
+        condition: service_healthy
+    logging: *logging
+
+networks:
+  # No route to or from outside.
+  data:
+    internal: true
+  edge: {}
+
+volumes:
+  pgdata: {}
+  caddy_data: {}
+  caddy_config: {}

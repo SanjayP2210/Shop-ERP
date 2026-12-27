@@ -1,0 +1,17 @@
+# Local settings must never reach an image. Vite also puts every VITE_ value into the public files.
+.env
+.env.*
+**/.env
+**/.env.*
+
+.git
+.gitignore
+.dockerignore
+Dockerfile
+node_modules
+dist
+coverage
+test
+*.md
+*.log
+*.tsbuildinfo
