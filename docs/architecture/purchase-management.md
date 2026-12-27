@@ -182,7 +182,7 @@ Besides `VALIDATION_FAILED` and the [errors of every business route](authenticat
 
 `purchase.create`, `purchase.update`, `purchase.delete-draft`, `purchase.confirm` for entity type `purchase`, and the same four `purchase-return.*` for `purchase_return`. Confirming also writes [`stock.post`](inventory-management.md#audit-trail).
 
-An update holds only the fields that changed, where all lines count as one. Records are written [in the transaction of the change](business-management.md#audit-trail). They contain costs. A future endpoint for the audit log must leave them out for users without `inventory:view-cost`.
+An update holds only the fields that changed, where all lines count as one. Records are written [in the transaction of the change](business-management.md#audit-trail). They contain costs. The [audit log API](../audit-log-read-api-scope.md#cost-protection) withholds them from users without `inventory:view-cost`.
 
 ## Tenant isolation and locking
 

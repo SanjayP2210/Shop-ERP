@@ -1,6 +1,6 @@
 # Shop ERP Backend
 
-NestJS API for Shop ERP. It currently contains the application foundation, authentication, authorization, business and member management, product management, supplier and customer management, purchases, inventory, sales, dispatches, sales returns, payments, ledgers, outstanding amounts and the database schema. Reports do not exist yet.
+NestJS API for Shop ERP. It currently contains the application foundation, authentication, authorization, business and member management, product management, supplier and customer management, purchases, inventory, sales, dispatches, sales returns, payments, ledgers, outstanding amounts, cash and bank accounts, expenses, [reading the audit log](../docs/audit-log-read-api-scope.md) and the database schema. Reports do not exist yet.
 
 How it works is described in [Backend foundation](../docs/architecture/backend-foundation.md), [Authentication](../docs/architecture/authentication.md), [Business management](../docs/architecture/business-management.md), [Product management](../docs/architecture/product-management.md), [Supplier and customer management](../docs/architecture/supplier-customer-management.md), [Purchase management](../docs/architecture/purchase-management.md), [Inventory management](../docs/architecture/inventory-management.md), [Sales and dispatch](../docs/modules/sales-dispatch-management.md) and [Accounting](../docs/accounting-financial-management.md), and every setting in [Backend environment](../docs/architecture/backend-environment.md).
 

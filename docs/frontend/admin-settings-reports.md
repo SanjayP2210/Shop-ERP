@@ -89,11 +89,11 @@ Each of the six reports can be saved as a CSV file. It has all rows of the repor
 
 ## Audit log
 
-The backend records every change to the business, members, master data, documents, stock and money, but has **no endpoint to read it**. So there is no screen. The menu marks it as coming soon, and the admin overview says why.
+The backend records every change to the business, members, master data, documents, stock and money, and an [API to read it](../audit-log-read-api-scope.md#5-api) exists since Task 11. There is no screen yet, and the menu marks it as coming soon. The admin overview still says that the server has no way to read the log. That is no longer true, and changes together with the screen.
 
 Recorded for each change: the action, for example `member.change-role`, the kind and ID of the record, the values before and after, the user, the business, the request and the time.
 
-Needed for a screen: a read-only endpoint behind `audit-logs:view`, with pages and filters by date, user, action and record. It must leave out anything secret.
+What a screen has to deal with is in the [scope of the API](../audit-log-read-api-scope.md#8-frontend).
 
 ## API integration
 
@@ -118,7 +118,7 @@ After the name of the business changes, the session is loaded again, so that the
 | Search and filters for members | The whole list is read, and searched in the browser |
 | Finding a user before adding them | The API says whether the email or number belongs to an account |
 | Inviting people, or creating accounts | Neither is offered |
-| Changes of a membership over time | Only the dates when it was added and last changed |
+| Only a screen is missing: changes of a membership over time, which the [audit log API](../audit-log-read-api-scope.md) has for users with `audit-logs:view` | Only the dates when it was added and last changed |
 | Contact person, city, PIN code and country of the business | There is one field for the address, and the state |
 | Endpoints for reports | See [above](#whether-a-total-can-be-trusted). A long period takes many requests |
 | GSTIN of the supplier on a purchase return | The column in the download is only filled for bills |

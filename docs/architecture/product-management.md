@@ -171,7 +171,7 @@ The purchase price reveals the margin, so only users with `inventory:view-cost` 
 - Nobody can sort or filter by it.
 - Hiding it never changes the stored value.
 - A role with `products:update-prices` but without this permission can test one guess per product: the response shows whether anything changed. A wrong guess overwrites the price and is audited. No default role has this combination.
-- **The audit log contains it.** A future endpoint for the audit log must leave it out of product records for users without `inventory:view-cost`.
+- **The audit log contains it.** The [audit log API](../audit-log-read-api-scope.md#cost-protection) withholds the values of product records from users without `inventory:view-cost`.
 
 ## Errors
 
@@ -258,7 +258,6 @@ Reads and writes of these tables wait while the indexes are replaced. With 30,00
 | Whether selling prices include GST, and comparing the tax-inclusive price with MRP ([BR-14](../requirements/business-rules.md#pricing-discounts-and-gst)) | [OQ-06](../requirements/open-questions.md#oq-06-gst-inclusive-or-exclusive-pricing) |
 | Refusing inactive products on sales | The `sales` module. Purchases already do |
 | Updating the purchase price after a purchase | A decision on whether a bill should change it |
-| Reading the audit log through the API | An endpoint that protects the [purchase price](#purchase-price) |
 | Importing products | An import feature |
 
 ## Search performance

@@ -148,7 +148,7 @@ All other foreign keys are `ON DELETE RESTRICT`. Role permissions are the only o
 - Party history and statements: `(tenant_id, <party>, <date>)`.
 - Unpaid documents: `(tenant_id, payment_status, <date>)`.
 - Stock history: `(tenant_id, product_id, posting_seq)`, also used by the consistency trigger.
-- Every other foreign key is indexed with its tenant, or covered by a unique constraint, with two exceptions: actor columns, and `batch_id` on document lines, adjustments and movements (their product index narrows the search). Memberships are never deleted, and nothing filters by these columns alone yet.
+- Every other foreign key is indexed with its tenant, or covered by a unique constraint, with two exceptions: actor columns, and `batch_id` on document lines, adjustments and movements (their product index narrows the search). Memberships are never deleted, and only the audit log filters by one of them alone ([how long that takes](../audit-log-read-api-scope.md#6-performance)).
 - `UNIQUE (tenant_id, id)` looks redundant but is required as the target of composite foreign keys.
 - Name search has only a plain index. There is [no trigram index](product-management.md#search-performance).
 

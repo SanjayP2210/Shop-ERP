@@ -109,7 +109,7 @@ While a bill or return is entered, `features/purchases/calculation.ts` shows a p
 | --- | --- |
 | Cancelling a confirmed document | Nothing. There is no such button |
 | Total quantity and the name of the creator in the list of bills | The list has neither. The page of a bill names the user, for users with `users:view` |
-| The history of changes to a document | The page shows who created, last changed and confirmed it |
+| Only a screen is missing: the history of changes to a document, which the [audit log API](../audit-log-read-api-scope.md) has for users with `audit-logs:view` | The page shows who created, last changed and confirmed it |
 | Other units than the one of the product, manufacturing dates, a reorder level besides the minimum, and suggested order quantities | They are not shown |
 | The category in the lists of stock | It can only be filtered by. The page of a product shows it |
 | A list of all products that can be sold | The figure **In stock** has no link |
