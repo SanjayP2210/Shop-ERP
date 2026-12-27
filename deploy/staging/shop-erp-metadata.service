@@ -1,0 +1,19 @@
+# Keeps containers away from the metadata server of Google Cloud, which hands out the credentials of
+# the VM to anyone who asks. The VM itself still reaches it, and so do DNS queries (port 53).
+# It runs before Docker, which starts the containers, so there is no gap after a reboot. Docker keeps a
+# chain DOCKER-USER that exists, with its rules, and evaluates it before its own.
+
+[Unit]
+Description=Block the Google Cloud metadata server for containers
+Before=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# The first two may fail: the chain can exist, and the rule can be missing.
+ExecStartPre=-/usr/sbin/iptables -w -N DOCKER-USER
+ExecStartPre=-/usr/sbin/iptables -w -D DOCKER-USER -d 169.254.169.254/32 -p tcp -m multiport --dports 80,443 -j DROP
+ExecStart=/usr/sbin/iptables -w -I DOCKER-USER -d 169.254.169.254/32 -p tcp -m multiport --dports 80,443 -j DROP
+
+[Install]
+WantedBy=docker.service
