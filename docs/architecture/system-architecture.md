@@ -125,4 +125,4 @@ flowchart TB
 
 A staging environment is recommended before real business data is used (Pending with hosting).
 
-GitHub Actions (Accepted) runs lint, type check, tests and builds on each pull request. Deployment automation is designed with hosting.
+GitHub Actions (Accepted) runs lint, type check, tests and builds on each pull request ([continuous integration](../ci-cd/github-actions-ci.md)). Deployment automation is designed with hosting.
