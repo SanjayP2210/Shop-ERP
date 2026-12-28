@@ -1,0 +1,6 @@
+# Reviewed false positives, by fingerprint. Never add a real secret here: revoke and replace it instead.
+
+# An endpoint table of the accounting documentation, taken for an API key.
+d3f04dfbb6987edf3f05647bc79d6f84f5702092:docs/accounting-financial-management.md:generic-api-key:116
+# The list of common passwords that the application refuses.
+1b867165115b589cd0e23c1f63c818ae9002ffa2:backend/src/modules/auth/password.service.ts:generic-api-key:30

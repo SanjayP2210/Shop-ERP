@@ -36,6 +36,7 @@ NestJS application (modules)
 
 ```text
 .
+├── .github/             # Continuous integration
 ├── CLAUDE.md
 ├── README.md
 ├── backend/
@@ -69,6 +70,10 @@ git clone https://github.com/SanjayP2210/Shop-ERP.git
 ```
 
 Then follow the [backend README](backend/README.md), which covers the database, configuration, commands and tests, and then the [frontend README](frontend/README.md).
+
+## Continuous integration
+
+GitHub Actions checks every pull request to `main`: types, lint, format, tests on PostgreSQL, builds, Docker images and security scans. See [continuous integration](docs/ci-cd/github-actions-ci.md), also for running the same checks locally.
 
 ## Documentation
 

@@ -1,0 +1,296 @@
+# Continuous integration only: nothing here deploys, publishes an image or reads a repository secret.
+# Described in docs/ci-cd/github-actions-ci.md
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  # A newer push to a pull request replaces its run. Runs of main always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The version of the Dockerfiles. The database jobs use the PostgreSQL image of staging.
+  NODE_VERSION: "22.24.0"
+
+jobs:
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      # The whole repository: frontend tests read the permission catalogue of the backend.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - name: Unit and component tests
+        run: npm test -- --reporter=default --reporter=junit --outputFile.junit="$RUNNER_TEMP/frontend-tests.xml"
+      - run: npm run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: frontend-test-report
+          path: ${{ runner.temp }}/frontend-tests.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
+  backend:
+    name: Backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      # The client is not committed, and the type check needs it.
+      - run: npm run db:generate
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - name: Unit tests with coverage
+        run: npm run test:cov
+      - run: npm run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: backend-unit-coverage
+          path: backend/coverage
+          if-no-files-found: ignore
+          retention-days: 14
+
+  database:
+    name: Database
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18.7-bookworm@sha256:d010eedf02d9fddccef1645e12d6ea4154b2b412606e130bc2149740613fcbc0
+        env:
+          # A server that lives as long as this job. The password protects nothing.
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGPASSWORD: ci-only-password
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The history, to compare the migrations with the base branch.
+          fetch-depth: 0
+      - name: Migrations that already exist are unchanged
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed=$(git diff --name-status --no-renames --diff-filter=a "$BASE_SHA...HEAD" -- backend/prisma/migrations)
+          if [ -n "$changed" ]; then
+            echo "::error::A migration that is already on the base branch was changed or removed. Add a new one."
+            echo "$changed"
+            exit 1
+          fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+        working-directory: backend
+      - name: Prisma schema is valid and formatted, and the client generates
+        working-directory: backend
+        run: |
+          npm run db:validate
+          npm run db:format:check
+          npm run db:generate
+      - name: Migrations, roles, tenant isolation and application start
+        env:
+          OWNER_DB_PASSWORD: ci-only-password
+          API_DB_PASSWORD: ci-only-password
+        run: bash .github/scripts/verify-database.sh
+      - name: Database schema tests
+        working-directory: backend
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:ci-only-password@127.0.0.1:5432/postgres
+        run: npm run test:db
+
+  api-tests:
+    name: API tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:18.7-bookworm@sha256:d010eedf02d9fddccef1645e12d6ea4154b2b412606e130bc2149740613fcbc0
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm run db:generate
+      # The data is thrown away, and each test file creates a database, which is slow with fsync.
+      - name: Make the disposable server faster
+        env:
+          PGPASSWORD: ci-only-password
+        run: >-
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1
+          -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"
+      - name: API, authorization and tenant isolation tests
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:ci-only-password@127.0.0.1:5432/postgres
+        run: npm run test:e2e -- --json --outputFile="$RUNNER_TEMP/api-tests.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: api-test-report
+          path: ${{ runner.temp }}/api-tests.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  security:
+    name: Dependencies and secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Secrets stay in the history after a file is deleted.
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Secret scan of the history
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git . --config=.gitleaks.toml --redact=100 --no-banner --verbose
+      # Reads the lock files only: nothing is installed, so no package script runs.
+      - name: Vulnerable dependencies of the backend (fails on high or critical)
+        if: ${{ !cancelled() }}
+        working-directory: backend
+        run: npm audit --audit-level=high
+      - name: Vulnerable dependencies of the frontend (fails on high or critical)
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: npm audit --audit-level=high
+
+  codeql:
+    name: Code scanning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: javascript-typescript,actions
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+
+  docker:
+    name: Docker images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Built and thrown away: nothing is pushed.
+      - name: Build the images
+        run: |
+          docker build --target api --tag ci/api backend
+          docker build --target migrate --tag ci/migrate backend
+          docker build --tag ci/web frontend
+      - name: No environment files in the images
+        run: |
+          for image in api:/app migrate:/app web:/srv; do
+            found=$(docker run --rm --user 0 --entrypoint find "ci/${image%%:*}" "${image#*:}" \
+              -name '.env*' -not -path '*/node_modules/*')
+            if [ -n "$found" ]; then
+              echo "::error::Environment files in the ${image%%:*} image: $found"
+              exit 1
+            fi
+          done
+      - name: The API image has the password hashing library and does not run as root
+        run: |
+          docker run --rm ci/api node -e 'import("@node-rs/argon2").then((m) => m.hash("ci")).catch((e) => { console.error(e); process.exit(1); })'
+          test "$(docker run --rm ci/api id -u)" != 0
+      - name: The Caddyfile is valid for the web image
+        run: >-
+          docker run --rm --env SITE_HOST=ci.example.test
+          --volume "$PWD/deploy/staging/Caddyfile:/etc/caddy/Caddyfile:ro"
+          ci/web caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+  # One check for branch protection to require, so that jobs can change without changing the settings.
+  required:
+    name: CI required
+    if: ${{ always() }}
+    needs: [frontend, backend, database, api-tests, security, codeql, docker]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done

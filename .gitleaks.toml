@@ -1,0 +1,21 @@
+# Secret scanning rules: the defaults of gitleaks, and passwords inside database connection URLs.
+# Known false positives that are not connection URLs are listed in .gitleaksignore.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "database-url-password"
+description = "Database connection URL with a password"
+regex = '''postgres(?:ql)?://[^\s:/@"'`]+:([^\s@"'`]+)@'''
+secretGroup = 1
+keywords = ["postgres://", "postgresql://"]
+
+# Placeholders, shell variables and the throwaway values of tests and CI. Each must match the whole password.
+[[rules.allowlists]]
+regexes = [
+  '''^PASSWORD$''',
+  '''^<[A-Za-z_ ]+>$''',
+  '''^\$\{?[A-Za-z_]+\}?$''',
+  '''^s3cret$''',
+  '''^ci-only-password$''',
+]
