@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import { toCsv } from "@/features/reports/csv";
-import { PRESETS, chosenPeriod, daysOf, intervalFor, slotsOf } from "@/features/reports/period";
+import { chosenPeriod, daysOf, intervalFor, slotsOf } from "@/features/reports/period";
 import { ticksOf } from "@/features/reports/ticks";
 import { groupTotals, totalsOf } from "@/features/reports/totals";
+import { PRESETS } from "@/lib/periods";
 import { MOST_RECORDS, getWholeList } from "@/lib/whole-list";
 import { type Call, mockApi, ok } from "./support/api";
 
@@ -12,6 +13,13 @@ const preset = (value: string, today: string) => PRESETS.find((each) => each.val
 describe("periods", () => {
   it.each([
     ["today", "2026-12-27", "2026-12-27", "2026-12-27"],
+    ["yesterday", "2026-12-27", "2026-12-26", "2026-12-26"],
+    ["yesterday", "2027-01-01", "2026-12-31", "2026-12-31"],
+    ["yesterday", "2028-03-01", "2028-02-29", "2028-02-29"],
+    ["last-7-days", "2026-12-27", "2026-12-21", "2026-12-27"],
+    ["last-7-days", "2027-01-03", "2026-12-28", "2027-01-03"],
+    ["last-15-days", "2026-12-27", "2026-12-13", "2026-12-27"],
+    ["last-15-days", "2027-03-10", "2027-02-24", "2027-03-10"],
     ["this-month", "2026-12-27", "2026-12-01", "2026-12-27"],
     ["last-month", "2026-12-27", "2026-11-01", "2026-11-30"],
     ["last-month", "2027-01-31", "2026-12-01", "2026-12-31"],
@@ -23,6 +31,15 @@ describe("periods", () => {
     ["last-year", "2027-02-10", "2025-04-01", "2026-03-31"],
   ])("%s on %s is %s to %s", (value, today, from, to) => {
     expect(preset(value, today)).toEqual({ from, to });
+  });
+
+  it.each([
+    ["last-7-days", 7],
+    ["last-15-days", 15],
+  ])("%s has %i days with today", (value, days) => {
+    const period = preset(value, "2026-12-27");
+    expect(period && daysOf(period)).toHaveLength(days);
+    expect(period?.to).toBe("2026-12-27");
   });
 
   it("is this month unless something is chosen", () => {

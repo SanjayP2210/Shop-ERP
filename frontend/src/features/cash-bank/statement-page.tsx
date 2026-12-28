@@ -1,11 +1,12 @@
 import { cn } from "cn";
 import { Link } from "react-router";
-import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
+import { PeriodFilter, ReversedDates } from "@/components/shared/period-filter";
 import { SimpleSelect } from "@/components/shared/simple-select";
 import { EmptyState, ErrorState } from "@/components/shared/states";
 import { formatMoney } from "@/lib/format";
+import { isReversed } from "@/lib/periods";
 import { useListParams } from "@/lib/use-list-params";
 import { isBusinessDate } from "@/lib/validation";
 import { useAccounts, useStatement } from "./api";
@@ -100,18 +101,20 @@ export function AccountStatementPage() {
             label: status === "INACTIVE" ? `${name} (inactive)` : name,
           }))}
         />
-        <DateRangeFilter from={dateFrom} to={dateTo} onChange={params.setFilter} />
+        <PeriodFilter from={dateFrom} to={dateTo} onChange={params.setFilters} isOptional />
         {account && (
           <Link to={`/financial-accounts/${account.id}`} className="px-1 text-sm hover:underline">
             Open the account
           </Link>
         )}
       </div>
-      {accountId !== "" ? (
+      {accountId !== "" && !isReversed(dateFrom, dateTo) ? (
         <Statement key={accountId} accountId={accountId} params={params} />
       ) : (
         <div className="rounded-lg border bg-card shadow-xs">
-          {accounts.error && !accounts.data ? (
+          {accountId !== "" ? (
+            <ReversedDates />
+          ) : accounts.error && !accounts.data ? (
             <ErrorState error={accounts.error} onRetry={() => void accounts.refetch()} />
           ) : (
             <EmptyState title="No account chosen">Choose a cash or bank account to see its statement.</EmptyState>

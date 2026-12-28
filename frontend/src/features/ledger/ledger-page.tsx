@@ -1,12 +1,13 @@
 import { Link } from "react-router";
 import { type Column, DataTable } from "@/components/shared/data-table";
-import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
+import { PeriodFilter, ReversedDates } from "@/components/shared/period-filter";
 import { PermissionGuard } from "@/components/shared/permission-guard";
 import { EmptyState } from "@/components/shared/states";
 import { PARTIES, PartyBalances, type PartyKind, PartySelect } from "@/features/accounting";
 import { NO_VALUE, formatAmount, formatDate, formatMoney } from "@/lib/format";
+import { isReversed } from "@/lib/periods";
 import { type Requirement, useAllowed, useCan } from "@/lib/permissions";
 import { useListParams } from "@/lib/use-list-params";
 import { isBusinessDate } from "@/lib/validation";
@@ -153,6 +154,7 @@ function LedgerPage({ kind }: { kind: PartyKind }) {
   const { label, noun, view, ledger } = PARTIES[kind];
   const filter = `${kind}Id` as const;
   const partyId = params.filters[filter] ?? "";
+  const { dateFrom, dateTo } = params.filters;
   // Entries of suppliers are shown to more users than their amounts.
   const mayViewAmounts = can(...ledger);
   return (
@@ -174,7 +176,7 @@ function LedgerPage({ kind }: { kind: PartyKind }) {
             className="w-full sm:w-72"
           />
         </PermissionGuard>
-        <DateRangeFilter from={params.filters.dateFrom} to={params.filters.dateTo} onChange={params.setFilter} />
+        <PeriodFilter from={dateFrom} to={dateTo} onChange={params.setFilters} isOptional />
       </div>
       {partyId === "" ? (
         <div className="rounded-lg border bg-card shadow-xs">
@@ -187,7 +189,13 @@ function LedgerPage({ kind }: { kind: PartyKind }) {
           ) : (
             <p className="mb-4 text-sm text-muted-foreground">Your role does not show amounts of suppliers.</p>
           )}
-          <Statement key={partyId} kind={kind} partyId={partyId} params={params} />
+          {isReversed(dateFrom, dateTo) ? (
+            <div className="rounded-lg border bg-card shadow-xs">
+              <ReversedDates />
+            </div>
+          ) : (
+            <Statement key={partyId} kind={kind} partyId={partyId} params={params} />
+          )}
         </>
       )}
     </>
