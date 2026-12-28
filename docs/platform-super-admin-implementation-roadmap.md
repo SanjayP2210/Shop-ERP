@@ -1,10 +1,15 @@
-# Platform Super Admin: Implementation Roadmap and Testing
+# Platform Super Admin: Implementation Roadmap
 
-**Status: Proposed (2026-12-28). No task has started.** Each task is its own branch and pull request, and needs approval.
+**Status: Proposed (2026-12-28). No task has started.** Each task is its own branch and pull request, and needs approval. Tests and CI: [testing](platform-super-admin-testing.md).
+
+## Before the first task
+
+1. An independent [security review](architecture/platform-super-admin-security-review.md) and approval of the design.
+2. **R-0: CI**, its own pull request: the [recommended jobs](platform-super-admin-testing.md#recommended-pipeline) for the existing application, required on `main`. No platform code.
 
 ## Recommended order
 
-A, B, C, E, F, G, H, D, L1 (the **MVP**), then I, K, L2 (**Phase 2**), and J (**Future**).
+R-0, then A, B, C, E, F, G, H, D, L1 (the **MVP**), then I, K, L2 (**Phase 2**), and J (**Future**).
 
 Changes to the suggested order:
 
@@ -21,73 +26,73 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 
 | | |
 | --- | --- |
-| Scope | Platform tables, `BusinessStatus`, database role, grants, platform audit writer |
-| Depends on | ADR-005, 009, 011, 012 approved; OD-04, 05, 08 |
+| Scope | Platform tables and invitations, `BusinessStatus`, `first_activated_at`, database roles, grants and guards, platform audit writer |
+| Depends on | R-0; ADR-005, 009, 011, 012 approved; OD-04, 05, 08 |
 | Backend | `platform` module skeleton, second connection with the role check; `reactivateBusiness` lifts `INACTIVE` only |
 | Frontend | None |
 | Database | Migration; `01-roles.sh`, `staging.sh`, runbook step for the role |
-| Security | Exact grant list |
-| Testing | Grant matrix, existing isolation tests, migration on a copy with data |
-| Accept | SR-04, 05, 06, 14; current behaviour unchanged |
+| Security | Exact grant list; guards that hold without a tenant setting |
+| Testing | Grant matrix and guards, existing isolation tests, migration on a copy with data |
+| Accept | SR-04, 05, 06, 14, 21; current behaviour unchanged |
 
 ### R-B: Authentication and authorization (MVP)
 
 | | |
 | --- | --- |
-| Scope | Sign-in with TOTP, sessions, guards, permission catalogue, audience on business tokens |
+| Scope | Sign-in with TOTP, setup, authenticator replacement, sessions, guards, permissions, claims of business tokens |
 | Depends on | R-A; ADR-006, 007; OD-01, 06, 09. New TOTP and encryption code or dependency, to be reviewed |
 | Backend | `/platform/auth/*`, guards, lockout, step-up |
 | Frontend | Portal entry, sign-in, set-up, profile, security |
 | Database | None |
 | Security | Separate keys, cookie, host |
 | Testing | Authentication, token confusion both ways, route inventory |
-| Accept | SR-01, 02, 03, 07, 08, 09, 18 |
+| Accept | SR-01, 02, 03, 07, 08, 09, 11, 18 |
 
 ### R-C: Bootstrap and recovery (MVP)
 
 | | |
 | --- | --- |
-| Scope | `platform:bootstrap-admin`, `platform:recover-admin` |
-| Depends on | R-B; ADR-008 |
+| Scope | `platform:bootstrap-admin`, `recover-admin`, `unlock-admin` |
+| Depends on | R-B; ADR-008; OD-14 |
 | Backend | Commands and their `package.json` scripts, runnable from the `migrate` image |
 | Frontend | None |
 | Database | None |
-| Security | Terminal input only, audit, host confirmation |
-| Testing | Empty, existing, concurrent, no terminal, rollback when the audit write fails |
+| Security | Terminal only, no container log, token hashed, host confirmation |
+| Testing | Empty, existing, concurrent, reissue, mistyped email, no terminal, rollback when the audit write fails |
 | Accept | SR-10, 11; runbook section rehearsed |
 
 ### R-E: Business management (MVP)
 
 | | |
 | --- | --- |
-| Scope | List, view, create with owner, suspend, reactivate |
+| Scope | List, view, create with owner and invitation, accept invitation, suspend, reactivate |
 | Depends on | R-B; OD-03, 11 |
-| Backend | Single-business forms of the four seeds; provisioning transaction; endpoints; `POST /auth/set-password`, which creates the credential |
-| Frontend | Businesses and details; set password screen, suspended message and audit labels in the Business Portal |
+| Backend | Single-business forms of the four seeds; provisioning transaction; endpoints; `POST /auth/accept-invitation`, which creates the credential; delivery (email if approved, manual switch) |
+| Frontend | Businesses and details; accept invitation screen, suspended message and audit labels in the Business Portal |
 | Database | None |
 | Security | Both audit logs; platform actions classified for the business log |
 | Testing | All or nothing on each failing step; the new business works end to end; suspension |
-| Accept | SR-12, 14; a new owner can sign in and record a sale without SQL |
+| Accept | SR-12, 13, 14, 19; a new owner can sign in and record a sale without SQL |
 
 ### R-F: Owner management (MVP)
 
 | | |
 | --- | --- |
-| Scope | View, add, disable, enable, new setup link |
-| Depends on | R-E; OD-03, 07 |
+| Scope | View, add, invite and revoke before activation; disable, enable |
+| Depends on | R-E; OD-07 |
 | Backend | Owner endpoints |
 | Frontend | Owners tab |
 | Database | None |
 | Security | No password handled by an administrator; owner rules |
-| Testing | Single use, expiry, last owner, existing account refused |
-| Accept | SR-13, 15 |
+| Testing | Last owner, activated business refused, IDs of another business |
+| Accept | SR-15, 20 |
 
 ### R-G: Platform users (MVP)
 
 | | |
 | --- | --- |
-| Scope | Invite, activate, deactivate, reset, revoke sessions |
-| Depends on | R-B |
+| Scope | Create, disable, enable, reset, unlock, revoke sessions |
+| Depends on | R-B; OD-15 |
 | Backend | `/platform/users` endpoints |
 | Frontend | Platform users page |
 | Database | None |
@@ -114,7 +119,7 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 | --- | --- |
 | Scope | Platform host in Caddy and DNS, secrets, IP restriction (OD-12), review against OWASP ASVS, backup and restore |
 | Depends on | All MVP tasks. Each deployment step needs approval |
-| Accept | Every MVP requirement (SR-01 to 15, 18) passes; restore test passes; independent security review done |
+| Accept | Every MVP requirement (SR-01 to 15 and 18 to 21) passes; restore test passes; independent security review of the code; email delivery in place, or manual links accepted in writing (OD-03) |
 
 ### R-I: Support access (Phase 2)
 
@@ -157,23 +162,6 @@ The checks of R-L1, repeated after R-I and R-K, with SR-16 and 17.
 | Security | Money as exact decimals; who may lift a suspension for non-payment |
 | Testing, acceptance | To be specified with the requirements |
 
-## Testing strategy
+## Testing
 
-| Level | What |
-| --- | --- |
-| Unit | Permission mapping, lockout delays, TOTP windows, grant state, lifecycle transitions |
-| Integration (PostgreSQL) | Grant matrix per role, RLS, constraints, concurrent bootstrap, provisioning rollback |
-| API and end to end | Every route against every kind of caller: anonymous, staff, admin, owner, platform, wrong key, wrong audience, revoked |
-| Audit | One test per changing endpoint, and rollback when the audit write fails |
-| Frontend | Guards, hidden actions, step-up, one-time display of links and codes |
-| Security regression | The five statements below run on every change |
-
-| Must be proven | By |
-| --- | --- |
-| Business users cannot use platform APIs | SR-01 matrix |
-| Platform users cannot use business APIs | SR-02 matrix |
-| No business reads another | Existing isolation tests, unchanged |
-| Support access ends at expiry | Clock-controlled tests of SR-16 |
-| No business record without a grant | SR-04 in the database, SR-17 in the API |
-
-The repository has no CI, so these run on a developer's machine before each pull request. Adding GitHub Actions first is recommended: these guarantees are only as good as the last run.
+See [testing and CI](platform-super-admin-testing.md).

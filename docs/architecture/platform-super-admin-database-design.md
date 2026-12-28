@@ -1,69 +1,50 @@
 # Platform Super Admin: Database Design
 
-**Status: Proposed (2026-12-28). No model or migration exists for anything here.** Context: [architecture](platform-super-admin-architecture.md).
+**Status: Proposed (2026-12-28). No model, migration, role or grant exists for anything here.** Context: [architecture](platform-super-admin-architecture.md), [ADR-011](../decisions/ADR-011-platform-tenant-data-isolation.md).
 
-Conventions as in the [database architecture](database-architecture.md): UUID v7 primary keys, `timestamptz(3)` in UTC, foreign keys with `RESTRICT`, names in `snake_case`.
+Conventions as in the [database architecture](database-architecture.md): UUID v7 primary keys, `timestamptz(3)` in UTC, foreign keys with `RESTRICT`, names in `snake_case`. Everything stays in the one schema, `public`.
 
 ## Summary
 
-| Table | Release |
-| --- | --- |
-| `platform_administrators`, `platform_credentials`, `platform_recovery_codes`, `platform_setup_tokens`, `platform_sessions`, `platform_refresh_tokens`, `platform_audit_logs` | MVP |
-| `support_access_grants`, `support_access_events` | Phase 2 |
-| `subscription_plans`, `business_subscriptions` | Future |
-| Platform permission and role assignment tables | Only when a second platform role is approved ([ADR-007](../decisions/ADR-007-platform-authorization.md)) |
+| Table | Owner module | Life | Release |
+| --- | --- | --- | --- |
+| `platform_administrators` | `platform` | Never deleted | MVP |
+| `platform_credentials`, `platform_recovery_codes`, `platform_setup_tokens` | `platform` | Replaced or deleted on use and reset | MVP |
+| `platform_sessions`, `platform_refresh_tokens` | `platform` | Deleted some time after expiry | MVP |
+| `platform_audit_logs` | `platform` | Append-only | MVP |
+| `owner_invitations` | `platform` creates, `auth` redeems | Kept as history | MVP |
+| `support_access_grants`, `support_access_events` | `platform` | Kept | Phase 2 |
+| `subscription_plans`, `business_subscriptions` | Not designed | | Future |
+| Platform permission tables | | | Only with a second platform role |
 
-Reused: `businesses`, `users`, `business_memberships`, `roles`, `role_permissions`, `permissions`, `password_reset_tokens` (owner setup links), `audit_logs`, and the configuration tables of a new business.
+Reused: `businesses`, `users`, `business_memberships`, `roles`, `role_permissions`, `permissions`, `audit_logs` and the configuration tables of a new business. `password_reset_tokens` is **not** used by the platform.
 
 ## Changes to existing tables
 
 | Change | Detail |
 | --- | --- |
 | `businesses.status` | New enum `BusinessStatus` (`ACTIVE`, `INACTIVE`, `SUSPENDED`). Existing values convert unchanged |
-| `businesses.status_before_suspension` | Nullable `BusinessStatus`. A check keeps it set exactly while `SUSPENDED` |
-| `business_memberships.disabled_by_platform_at` | Nullable. Set when the platform disables an owner, cleared when anyone activates the membership |
-| Indexes | `businesses (status, created_at)` for lists. Name search uses `ILIKE`; the number of businesses is small |
-| `permissions` | One row for `ownership:approve-support-access` (Phase 2), created by the seed |
+| `businesses.status_before_suspension` | Nullable. A check keeps it set exactly while `SUSPENDED` |
+| `businesses.first_activated_at` | When a first owner set a password. **Default `now()`**; only platform provisioning inserts `NULL`. Existing rows get `created_at`. Once set, it never changes |
+| `business_memberships.disabled_by_platform_at` | Nullable. Set when the platform disables an owner, cleared on any activation |
+| `users.email_verified_at` | Nullable. Set when an invitation delivered by email is redeemed. Sign-in of existing users does not depend on it |
+| Index | `businesses (status, created_at)` |
+| `permissions` | `ownership:approve-support-access` (Phase 2), by the seed |
 
-No tenant-owned table changes. Existing rows are not rewritten except for the type of the status column.
+A business created any other way, such as the runbook SQL, counts as activated. So the platform can never add an owner to it.
 
 ## Platform tables
 
-None has `tenant_id`, and none is visible to `shop_erp_app` unless stated.
+None has `tenant_id`.
 
-### platform_administrators
-
-Purpose: who operates the platform.
-
-| Column | Notes |
-| --- | --- |
-| `id` | PK |
-| `name`, `email` | Email in lower case, unique |
-| `role` | Enum `PlatformRole`: `PLATFORM_SUPER_ADMIN` |
-| `status` | `PENDING`, `ACTIVE`, `INACTIVE` |
-| `created_at`, `updated_at`, `created_by_id` | Self-reference; empty for bootstrap |
-
-Index: `(status)`. Never deleted: audit records refer to it. Audit: every insert and change.
-
-### platform_credentials
-
-Purpose: secrets of one administrator, apart from the profile.
-
-`administrator_id` (PK, FK), `password_hash`, `totp_secret_encrypted`, `totp_confirmed_at`, `totp_last_step` (stops reuse of a code), `failed_attempts`, `locked_until`, `updated_at`. No row until setup is complete. Audit: that it changed, never a value.
-
-### platform_recovery_codes
-
-`id` (PK), `administrator_id` (FK, indexed), `code_hash` (unique), `used_at`, `created_at`. Replaced as a set. Audit: use and regeneration.
-
-### platform_setup_tokens
-
-Purpose: the outstanding invitation or reset, at most one per administrator.
-
-`administrator_id` (PK, FK), `totp_secret_encrypted` (the secret being enrolled, set by `setup/start`, moved to the credential on completion), `token_hash` (unique), `purpose` (`INVITE`, `RESET`), `expires_at`, `created_at`, `created_by_id`. Deleted when used.
-
-### platform_sessions and platform_refresh_tokens
-
-As `sessions` and `refresh_tokens`, without a tenant: session with `administrator_id` (FK, index with `expires_at`), `expires_at`, `idle_expires_at`, `revoked_at`, `created_at`; refresh token with `session_id` (FK, indexed), `token_hash` (unique), `used_at`. Audit: sign-in and revocation.
+| Table | Columns | Constraints and indexes |
+| --- | --- | --- |
+| `platform_administrators` | `id`, `name`, `email` (lower case), `role` (`PLATFORM_SUPER_ADMIN`), `status` (`PENDING`, `ACTIVE`, `INACTIVE`), `setup_completed_at` (never cleared), `created_by_id`, `created_at`, `updated_at` | Unique `email`; index `status` |
+| `platform_credentials` | `administrator_id`, `password_hash`, `totp_secret_encrypted`, `totp_confirmed_at`, `totp_last_step`, `failed_attempts`, `locked_until`, `updated_at` | PK and FK `administrator_id`. No row until setup is complete |
+| `platform_recovery_codes` | `id`, `administrator_id`, `code_hash`, `used_at`, `created_at` | Unique `code_hash`; index `administrator_id` |
+| `platform_setup_tokens` | `administrator_id`, `token_hash`, `purpose` (`BOOTSTRAP`, `INVITE`, `RESET`), `totp_secret_encrypted` (pending enrolment), `expires_at`, `created_by_id`, `created_at` | PK `administrator_id`, so at most one; unique `token_hash` |
+| `platform_sessions` | `id`, `administrator_id`, `mfa_method` (`TOTP`, `RECOVERY_CODE`), `mfa_verified_at` (required), `expires_at`, `idle_expires_at`, `revoked_at`, `created_at` | Index `(administrator_id, expires_at)` |
+| `platform_refresh_tokens` | `id`, `session_id`, `token_hash`, `used_at`, `created_at` | Unique `token_hash`; index `session_id` |
 
 ### platform_audit_logs
 
@@ -72,101 +53,147 @@ As `sessions` and `refresh_tokens`, without a tenant: session with `administrato
 | `id`, `created_at` | |
 | `actor_type` | `ADMINISTRATOR`, `OPERATOR`, `ANONYMOUS`; `BUSINESS_USER` from Phase 2 |
 | `administrator_id` | FK; required exactly for `ADMINISTRATOR` |
-| `operator_name` | Required exactly for `OPERATOR` (server commands) |
-| `actor_user_id` | Phase 2; with `business_id`, the owner membership that decided on support access. Required exactly for `BUSINESS_USER` |
-| `action`, `entity_type`, `entity_id` | `entity_id` optional, for a failed sign-in of an unknown account |
+| `operator_name` | Required exactly for `OPERATOR` |
+| `actor_user_id` | Phase 2: the owner who decided on support access. Required exactly for `BUSINESS_USER` |
+| `action`, `entity_type`, `entity_id` | `entity_id` optional |
 | `business_id` | Optional FK |
 | `outcome` | `SUCCESS`, `FAILURE`, `DENIED` |
 | `reason`, `before`, `after`, `request_id`, `ip_address` | No secrets |
 
-Indexes: `(created_at)`, `(business_id, created_at)`, `(administrator_id, created_at)`, `(action, created_at)`. Append-only: select and insert.
+Indexes: `(created_at)`, `(business_id, created_at)`, `(administrator_id, created_at)`, `(action, created_at)`. Insert and read only; a trigger also refuses `UPDATE`, `DELETE` and `TRUNCATE` by any role.
 
-From Phase 2, RLS also lets `shop_erp_app` insert, and nothing else: only `BUSINESS_USER` rows with `business_id` equal to `app.tenant_id` and an action `platform.support-access.*`. A policy for `shop_erp_platform` leaves its access as above.
+### owner_invitations
+
+The only way a platform-created owner gets a password. Separate from password reset, so that it can never change an existing password.
+
+| Column | Notes |
+| --- | --- |
+| `id` | PK |
+| `business_id`, `user_id` | FK to `business_memberships (tenant_id, user_id)` |
+| `token_hash` | Unique. SHA-256; the token is never stored |
+| `delivery` | `EMAIL`, `MANUAL` |
+| `expires_at`, `created_at`, `created_by_id` | `created_by_id` is the administrator |
+| `consumed_at`, `revoked_at` | |
+
+Partial unique index: **one live invitation per business** (`consumed_at` and `revoked_at` empty). It has no RLS, because it is read before the tenant is known; only `platform` and `auth` use it.
 
 ## Support access tables (Phase 2)
-
-One table holds the request and, once approved, the grant: they have one life.
 
 ### support_access_grants
 
 | Column | Notes |
 | --- | --- |
 | `id` | PK |
-| `business_id` | FK to `businesses` |
-| `administrator_id`, `platform_session_id` | FKs |
+| `business_id`, `administrator_id`, `platform_session_id` | FKs |
 | `reason` | Required |
 | `areas` | Non-empty set of `catalog`, `inventory`, `sales`, `purchases`, `parties`, `finance`, `cost` |
 | `duration_minutes` | Check 5 to 240 |
 | `status` | `PENDING`, `APPROVED`, `REFUSED`, `CANCELLED`, `REVOKED`, `EXPIRED` |
-| `requested_at`, `decided_at`, `expires_at`, `revoked_at` | A check keeps `expires_at` at most `duration_minutes` after `decided_at` |
-| `decided_by_user_id` | With `business_id`, FK to `business_memberships (tenant_id, user_id)` |
+| `requested_at`, `decided_at`, `expires_at`, `revoked_at` | `expires_at` at most `duration_minutes` after `decided_at` |
+| `decided_by_user_id` | With `business_id`, FK to `business_memberships` |
 
-- Partial unique index: one `PENDING` or `APPROVED` grant per administrator and business. A lapsed one, including one whose platform session has ended, is marked `EXPIRED` when the next request is made. Access itself never relies on that mark, only on `expires_at`, because nothing runs on a schedule.
-- Forced RLS: `shop_erp_app` sees and decides only rows whose `business_id` equals `app.tenant_id`; `shop_erp_platform` has its own policy.
+- One `PENDING` or `APPROVED` grant per administrator and business (partial unique index). A lapsed one, including one whose session ended, is marked `EXPIRED` when the next request is made. Access never relies on the mark.
 - Pending requests lapse after 24 hours.
+- Forced RLS: the business side sees and decides only its own; the platform role may insert only `PENDING` rows and never sets `APPROVED`.
 
-### support_access_events
-
-`id`, `grant_id` (FK, index with `created_at`), `business_id` (FK, for the same RLS rule), `method`, `route`, `entity_id`, `request_id`, `created_at`. Append-only. No response data.
+`support_access_events`: `id`, `grant_id`, `business_id`, `method`, `route`, `entity_id`, `request_id`, `created_at`. Append-only, no response data.
 
 ## Future: subscriptions
 
-Only to show that the design leaves room; nothing is decided.
+Nothing is decided. A likely shape: `subscription_plans` (unique `code`, `price NUMERIC(18,2)`, `currency`, `billing_period`, `trial_days`) and `business_subscriptions` (`business_id`, `plan_id`, `status`, `starts_on`, `ends_on`; one current per business, history kept).
 
-| Table | Content |
-| --- | --- |
-| `subscription_plans` | `code` (unique), `name`, `price NUMERIC(18,2)`, `currency`, `billing_period`, `trial_days`, `status` |
-| `business_subscriptions` | `business_id`, `plan_id`, `status` (`TRIAL`, `ACTIVE`, `PAST_DUE`, `EXPIRED`, `CANCELLED`), `starts_on`, `ends_on`; at most one current per business; history kept |
+## Database roles
 
-## Database roles and grants
+As today, grants go to a group role and the application signs in as a member.
 
-`S` select, `I` insert, `U` update, `D` delete.
-
-| Tables | `shop_erp_platform` | `shop_erp_app` |
+| Role | Used by | Rights |
 | --- | --- | --- |
-| Platform administrators, credentials | S I U | none |
-| Recovery codes, setup tokens, platform sessions and tokens | S I U D | none |
-| `platform_credentials`, additionally (reset clears it) | D | none |
-| `platform_audit_logs` | S I | none; Phase 2: I of support decisions, under RLS |
-| `businesses` | S I U | unchanged |
+| `shop_erp_owner` (exists) | Migrations and seed, in the `migrate` container | Owns the schema. Never given to the API or the platform commands |
+| `shop_erp_app` with login `shop_erp_api` (exist) | Business connection | As today, plus the columns and tables below |
+| `shop_erp_platform` with login `shop_erp_platform_api` (new) | Platform connection and platform commands | Only the list below |
+| `shop_erp_backup` (exists) | `pg_dump` through the local socket | Reads everything, as today |
+
+Both platform roles are `NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`, own nothing and are members of nothing but that one pair: not of `shop_erp_app`, not of `pg_read_all_data`. They get `CONNECT` and `USAGE` on `public`.
+
+## Grants
+
+`S` select, `I` insert, `U` update, `D` delete. **A table or column not listed has no grant.** New tables of later migrations get none by default.
+
+| Table | `shop_erp_platform` | `shop_erp_app` |
+| --- | --- | --- |
+| `platform_administrators` | S I; U of `name`, `status`, `setup_completed_at`, `updated_at` (never `role`) | none |
+| `platform_credentials`, recovery codes, setup tokens, platform sessions and refresh tokens | S I U D | none |
+| `platform_audit_logs` | S I | none; Phase 2: I of support decisions under RLS |
+| `owner_invitations` | S I; U of `revoked_at` | S; U of `consumed_at`, `revoked_at` |
+| `businesses` | S I; U of `status`, `status_before_suspension`, `updated_at` | unchanged |
 | `users` | S I | unchanged |
-| `business_memberships` | S I; U on `status`, `disabled_by_platform_at`, `updated_at` | U also on the new column |
-| `user_credentials` | S on `user_id` only, to show whether a password is set | unchanged |
-| `sessions` | S on `id`, `user_id`, `tenant_id`, `revoked_at`; U on `revoked_at` | unchanged |
-| `password_reset_tokens` | S I U D | unchanged |
+| `business_memberships` | S I; U of `status`, `disabled_by_platform_at`, `updated_at` | unchanged |
+| `user_credentials` | S of `user_id` only | unchanged |
 | `permissions` | S | unchanged |
-| `roles`, `role_permissions`, `payment_methods`, `payment_method_accounts`, `expense_categories` | S I, under RLS | unchanged |
-| `financial_accounts` | I; S on `id`, `tenant_id`, `kind` only, under RLS | unchanged |
+| `roles` | S I, under RLS | unchanged |
+| `role_permissions`, `payment_methods`, `payment_method_accounts`, `expense_categories` | S I, under RLS, never-activated business only | unchanged |
+| `financial_accounts` | I; S of `id`, `tenant_id`, `kind`; never-activated business only | unchanged |
 | `audit_logs` | I, under RLS | unchanged |
-| `support_access_grants` | S I; U on `status`, `revoked_at` | S U |
-| `support_access_events` | S | S I |
-| Every other table | **none** | unchanged |
+| `support_access_grants`, `support_access_events` | S I, U of `status` and `revoked_at`; events S | S U; events S I |
+| `sessions`, `refresh_tokens`, `password_reset_tokens` | **none** | unchanged |
+| Products, stock, parties, documents, payments, ledgers, account entries, expenses and every other table | **none** | unchanged |
 
-### Guards on the platform role
+## Guards
 
-The platform manages identities, so grants on tables alone do not keep it out of a business. The migration also adds:
+Grants alone are not enough, because this role manages identities and can set `app.tenant_id` to any business. These guards apply to members of `shop_erp_platform` and do not depend on the tenant setting.
 
-| Guard | Stops |
+| Guard | Kind | Stops |
+| --- | --- | --- |
+| Membership insert only while `first_activated_at` is empty | Trigger | Adding itself to a running business |
+| Membership update only `ACTIVE` to `INACTIVE` setting `disabled_by_platform_at`, or back when it was set | Trigger | Re-activating someone the business removed, or faking the mark |
+| Invitation insert only while `first_activated_at` is empty and the user has no password | Trigger | Taking over an account or a running business |
+| Configuration tables except `roles`: any access only while `first_activated_at` is empty; `roles` insert the same | Restrictive RLS policy | Changing permissions or settings of a running business |
+| `audit_logs` insert only with an empty `user_id` and an action `platform.*` | Restrictive RLS policy | Recording an action as a member |
+| `first_activated_at` never changes once set (every role) | Trigger | Reopening a business to the platform |
+| Only the platform sets or lifts `SUSPENDED` (refused to `shop_erp_app`) | Trigger | A business-side fault lifting a suspension |
+| Phase 2: grant insert only as `PENDING`; update never to `APPROVED` | RLS policy | Approving its own request |
+
+The triggers treat a superuser as outside the group, so that migrations and test setup still work. A trigger that cannot read what it needs refuses.
+
+## Views, functions and procedures
+
+- Today: no views, no `SECURITY DEFINER` functions. The functions of the schema run with the rights of the caller, so calling one gives no access.
+- Rule: no `SECURITY DEFINER` function, and any view uses `security_invoker` and gets no platform grant. A schema test enforces both.
+
+## Prisma
+
+- A second `PrismaClient` in the `platform` module, with its own small pool. Its type is narrowed to the granted models, but **the database is the barrier**: raw queries and relation loads are refused by the same grants.
+- Prisma returns every column of a created row unless told otherwise. Where a column is not readable, use `select` or `createMany`.
+- Tenant context is set per transaction, as today, so a pooled connection keeps none.
+- Startup refuses either connection if its role is a superuser, has `BYPASSRLS`, owns tables or is a member of the other group, of `pg_read_all_data` or of the owner.
+
+## What the platform role can still see
+
+- Every business profile, and every account's name, email, phone and memberships, including staff. The API returns owners and administrators only.
+- Role names of every business.
+- The configuration of businesses that no owner has activated.
+
+## Limits of this isolation
+
+The API process holds both connection strings. A fault that controls the process, or code that uses the business connection with another tenant's ID, is not stopped by the platform role. Running the platform as its own process is the next step if that is not acceptable.
+
+## Proof by tests
+
+Against PostgreSQL, signed in as `shop_erp_platform_api`:
+
+| Test | Expects |
 | --- | --- |
-| A trigger refusing a reset token, inserted or updated by this role, for a user who has a password | Taking over an existing account |
-| A trigger refusing an owner membership, inserted or re-activated by this role, while the business has an activated owner | Adding itself to a running business |
-| On `support_access_grants`: update of `status` and `revoked_at` only, and an RLS check that this role never sets `APPROVED` | Approving its own request |
-| No update of `users` | Redirecting an owner's email before a reset |
-
-The writes to `audit_logs` use an insert without returning the row, since the platform role cannot read it.
-
-The configuration tables are readable by the platform role for the business it sets. They hold no balances or amounts: balances are sums of `account_entries`, which it cannot read. Bank name, last digits and notes of accounts are withheld by column, so the single-business seed selects only the granted columns.
-
-## Tenant isolation implications
-
-- RLS policies of existing tables do not change and apply to the new role too.
-- `backend/test/tenancy.test.ts` keeps its rule for `tenant_id` tables. New tests cover the grant matrix and the `business_id` policies.
-- Provisioning sets `app.tenant_id` to the ID of the business being created, inside its transaction.
-- Creating a repeated business fails on the unique `code`, so no idempotency table is needed.
+| Compare every table and column grant with an exact list | No difference, also after a new migration |
+| `SELECT`, `INSERT`, `UPDATE`, `DELETE` on each business table, with no tenant and with a real tenant set | Permission denied |
+| Each guard row above | Refused, also with the tenant setting missing |
+| `SET ROLE` to `shop_erp_app`, the owner or `pg_read_all_data` | Refused |
+| Role attributes and memberships | As listed |
+| `SECURITY DEFINER` functions and views in `public` | None |
+| As `shop_erp_app`: platform tables | Denied |
 
 ## Deploying to an existing installation
 
-1. An operator creates `shop_erp_platform` (`NOSUPERUSER NOBYPASSRLS`) with a password and `CONNECT`: `01-roles.sh` runs only on an empty volume.
-2. The migration fails without changing anything if the role is missing, because the schema owner may not create roles.
-3. `staging.sh` expects the exact list of roles, and its `restore` grants `CONNECT` to named roles only. Both gain the new role in the same release, or a restored database keeps the API down. The restore rehearsal covers it.
-4. Dumps then hold platform password hashes and encrypted TOTP secrets. The MFA key is kept apart, and must survive for a restore to work.
+1. An operator creates both new roles: `01-roles.sh` runs only on an empty volume.
+2. The migration fails without changing anything if they are missing, because the schema owner may not create roles.
+3. `staging.sh` compares the list of roles exactly, and its `restore` grants `CONNECT` to named roles only. Both gain the new roles in the same release, or a restored database keeps the API down.
+4. Dumps then hold platform password hashes and encrypted TOTP secrets. The MFA key is kept apart and must survive for a restore to work.

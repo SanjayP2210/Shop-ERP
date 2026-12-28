@@ -1,6 +1,6 @@
 # Platform Super Admin: Architecture
 
-**Status: Proposed (2026-12-28). Nothing on this page under "Proposed" exists.** [Requirements](../requirements/platform-super-admin-requirements.md) | [Security](platform-super-admin-security-design.md) | [Database](platform-super-admin-database-design.md) | [API](platform-super-admin-api-design.md) | [Screens](../frontend/platform-super-admin-ui-design.md) | [Roadmap](../platform-super-admin-implementation-roadmap.md)
+**Status: Proposed (2026-12-28). Nothing on this page under "Proposed" exists.** [Requirements](../requirements/platform-super-admin-requirements.md) | [Testing and CI](../platform-super-admin-testing.md) | [Security review](platform-super-admin-security-review.md) | [Security](platform-super-admin-security-design.md) | [Database](platform-super-admin-database-design.md) | [API](platform-super-admin-api-design.md) | [Screens](../frontend/platform-super-admin-ui-design.md) | [Roadmap](../platform-super-admin-implementation-roadmap.md)
 
 ## Current implementation
 
@@ -14,7 +14,7 @@ Inspected on `origin/main` at `9a242b8`.
 | Where | `backend/src/modules/auth/`, `prisma/schema/auth.prisma`, [Authentication](authentication.md) |
 | Missing | Second factor, token audience and issuer, account lockout, password reset endpoint and delivery, creating users, stored sign-in events |
 | Reuse | Password hashing and rules, token creation and hashing, refresh rotation logic, origin and CSRF guards, rate limit guard, one-time reset token |
-| Change | Add and check an audience on business tokens. Add an endpoint to redeem a setup link, which must also create a credential: `redeem` only updates one |
+| Change | Set and check issuer, audience and type on business tokens. Add an endpoint to accept an owner invitation, which only creates a credential |
 
 ### Authorization
 
@@ -94,14 +94,15 @@ flowchart LR
 - Platform identity, tokens and permissions are separate ([ADR-005](../decisions/ADR-005-platform-identity.md), [006](../decisions/ADR-006-platform-authentication.md), [007](../decisions/ADR-007-platform-authorization.md)).
 - The platform manages the registry and identities. It has no database right on business records.
 - Creating a business is one platform transaction that sets the new tenant for the tenant-owned configuration rows.
-- Support access is the only way to business records, and reads them with the tenant role inside a read-only transaction ([ADR-010](../decisions/ADR-010-support-access.md)).
+- Once an owner has activated a business, owner management gives the platform no way into it ([ADR-012](../decisions/ADR-012-business-lifecycle-and-owner-provisioning.md)).
+- Support access, in Phase 2, is the only way to business records, and reads them with the tenant role inside a read-only transaction ([ADR-010](../decisions/ADR-010-support-access.md)).
 - The portal is a second Vite entry in `frontend/`, sharing components, with its own routes, session and navigation.
 
 ### Module boundaries
 
 | Module | Owns | Uses |
 | --- | --- | --- |
-| `platform` (new) | Platform identity, sessions, platform audit, later support grants | `auth` helpers, `tenants` (lifecycle, provisioning), `access` (users, memberships, role seed), `settings`, `cash-bank`, `expenses` (their defaults), `audit` |
+| `platform` (new) | Platform identity, sessions, platform audit, owner invitations, later support grants | `auth` helpers, `tenants` (lifecycle, provisioning), `access` (users, memberships, role seed), `settings`, `cash-bank`, `expenses` (their defaults), `audit` |
 | `tenants` (changed) | `businesses`, including suspension and creation | |
 
 Owners of tables stay as they are. **The existing services cannot serve a platform caller as written**, so their modules gain variants that take the business, actor and transaction explicitly:
@@ -128,30 +129,34 @@ No existing user, role or membership is changed. A platform administrator is a n
 
 ## Open decisions
 
-Each needs approval before the task that depends on it.
+Each needs the maintainer's approval before the task that depends on it. Recommendations are not decisions.
 
 | ID | Question | Recommendation | Needed by |
 | --- | --- | --- | --- |
-| OD-01 | Own host name for the Platform Portal, or a path on the business host? | Own host name | Task B |
-| OD-02 | Who approves support access? | An owner of the business; no emergency self-approval | Task I |
-| OD-03 | How are setup and reset links delivered? Email is not configured | Manual handover only for accounts that never had a password. Resets of existing accounts wait for email. Residual risk: the administrator who holds a setup link could use it first | Task F |
-| OD-04 | `SUSPENDED` as a status value, or separate columns? | Status value with its own enum | Task A |
-| OD-05 | Separate database role for the platform? | Yes | Task A |
-| OD-06 | Second factor: TOTP now, security keys later? | TOTP, mandatory | Task B |
-| OD-07 | May the platform restore access to a business whose owners have all lost it, while an owner is still active? | Not in the MVP | Task F |
-| OD-08 | Retention of platform audit records, and storing IP addresses | Keep everything until a period is confirmed; store the IP, after legal advice | Task A |
-| OD-09 | Platform session lifetimes | 10 minute token, 30 minutes idle, 8 hours at most | Task B |
-| OD-10 | Is support access needed for the first release with several businesses? | No: Phase 2 | Planning |
-| OD-11 | What may an owner see about the administrator who acted? | "Platform operator", the reason and the time | Task E |
-| OD-12 | Restrict the platform host to known IP addresses? | Yes, where operators have fixed addresses | Task L |
+| OD-01 | Own host name for the Platform Portal, or a path on the business host? | Own host name | R-B |
+| OD-02 | Who approves support access? | An owner of the business; no emergency override | R-I |
+| OD-03 | How do invitations reach owners? Email needs approval, because messaging is [out of scope](../requirements/business-requirements.md#out-of-scope), and a provider and sending domain | Approve email before production. Allow manual links only in staging with synthetic data | R-E |
+| OD-04 | `SUSPENDED` as a status value, or separate columns? | Status value with its own enum | R-A |
+| OD-05 | Separate database roles for the platform? | Yes | R-A |
+| OD-06 | Second factor: TOTP now, security keys later? | TOTP, mandatory | R-B |
+| OD-07 | How is an activated business recovered when no owner can sign in? | Not from the portal in the MVP; a reviewed manual procedure | Production |
+| OD-08 | Retention of platform audit records, storing IP addresses, and tamper evidence beyond backups | Keep all until a period is set; store IPs after legal advice | R-A |
+| OD-09 | Session lifetimes | 10 minute token, 30 minutes idle, 8 hours | R-B |
+| OD-10 | Is support access needed in the first release? | No: Phase 2 | Planning |
+| OD-11 | What does an owner see about the operator who acted? | "Platform operator", reason and time | R-E |
+| OD-12 | Restrict the platform host to known IP addresses? | Yes, where addresses are fixed | R-L1 |
+| OD-13 | May the platform deactivate a business, besides suspending it? | No: suspension covers it | R-E |
+| OD-14 | Who may run recovery on the server, and who is told? | A named person, with a second one informed | R-C |
+| OD-15 | Is a two-person rule wanted for administrator changes? | Not with fewer than three administrators | R-G |
 
 ## Risks
 
 | Risk | Mitigation | Remains |
 | --- | --- | --- |
 | A platform account is taken over | Second factor, short sessions, step-up, audit, separate host | Phishing of TOTP codes |
-| Operator takes over an owner account through a link | No link for existing passwords without email; audit in both logs | First-time setup by hand (OD-03) |
+| Administrator takes an owner account through a manual link | Off by default; only before first activation, when there is no data; audit in both logs | They could set the password and pass it on (OD-03) |
+| Administrator takes a colleague's new or reset account through its link | Audit records who issued it | Spoilt attribution until email exists |
 | Compromised API process | Restricted database roles, container limits | It holds both connections and can do what either can |
 | Direct database or server access | Outside the application: limit who has it | Not prevented by this design |
-| A missed guard on a new route | Fail-closed guards and route inventory tests | Tests must be run: there is no CI |
+| A missed guard on a new route | Fail-closed guards and route inventory tests | There is [no CI](../platform-super-admin-testing.md#ci-today) yet |
 | Provisioning on the existing staging VM breaks its checks | Update `staging.sh` with the migration, rehearse a restore | Manual role creation step |

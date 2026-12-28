@@ -47,8 +47,9 @@ Task IDs use `<phase>.<sequence>`. Task statuses are `NOT STARTED`, `IN PROGRESS
 
 | Stage | Status |
 | --- | --- |
-| Architecture design | **In Review** (`docs/platform-super-admin-architecture`) |
+| Architecture design | **Under review** (`docs/platform-super-admin-architecture`, PR #41). Independent security review required |
 | Implementation | Not Started |
+| Database changes | Not Started |
 | Testing | Not Started |
 | Deployment | Not Started |
 

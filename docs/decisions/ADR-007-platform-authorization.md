@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-28). Not implemented.
+**Proposed** (2026-12-28). Not implemented. [Revisions](#revisions).
 
 ## Context
 
@@ -12,10 +12,11 @@ Business routes declare `@Permissions`, `@AnyPermission`, `@Roles`, `@Authentica
 
 - A separate catalogue in code, `PLATFORM_PERMISSIONS`, with codes that start with `platform:`. The list is in the [security design](../architecture/platform-super-admin-security-design.md#permission-catalogue).
 - One platform role in the first release. Its permissions are mapped in code. **No permission tables** until a second role is approved.
-- Platform routes are under `/api/v1/platform`, and declare `@PlatformPermissions(...)`. They are never marked `@Public()`, except sign-in, refresh, sign-out and setup.
-- A platform guard refuses any platform route without a declared permission. The business guards do not evaluate platform routes, and the platform guard does not evaluate business routes.
+- Platform routes are under `/api/v1/platform`. Each declares one platform rule: a permission, signed-in, or platform-public (sign-in, refresh, sign-out and setup). The business `@Public()` marker is not used for them.
+- A platform guard refuses any platform route without one of these rules. The business guards do not evaluate platform routes, and the platform guard does not evaluate business routes.
 - Platform endpoints may take a business ID. This does not change AD-22, which is about business endpoints.
-- Sensitive actions require a fresh TOTP code (step-up).
+- Sensitive actions require a new TOTP code with the request (step-up). The list is the [API design](../architecture/platform-super-admin-api-design.md).
+- `platform:owners:invite` replaces the earlier `owners:reset-password`: the platform resets no password.
 
 ## Alternatives considered
 
@@ -41,3 +42,10 @@ Business routes declare `@Permissions`, `@AnyPermission`, `@Roles`, `@Authentica
 ## Open questions
 
 - Which further platform roles will be needed, for example a support agent without rights over administrators?
+
+## Revisions
+
+| Date | Change |
+| --- | --- |
+| 2026-12-28 | First version, then changes from the first security review |
+| 2026-12-28 | Task 1.1: three explicit platform route rules; `owners:invite` |

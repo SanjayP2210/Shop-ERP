@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-28). Not implemented, and not part of the first platform release.
+**Proposed** (2026-12-28). Not implemented, and not part of the first platform release. [Revisions](#revisions).
 
 ## Context
 
@@ -19,6 +19,8 @@ Operators sometimes need to see a business's records to help it. The records inc
 - Every request is recorded before data is returned. If it cannot be recorded, nothing is returned.
 - Cost and margin are a separate area that is never pre-selected. No export or download.
 - The owner or the administrator can revoke at any time.
+- The platform database role can create a grant only as pending, and cannot set it to approved.
+- No emergency override.
 
 ## Alternatives considered
 
@@ -48,3 +50,10 @@ Operators sometimes need to see a business's records to help it. The records inc
 ## Open questions
 
 - Is a break-glass procedure legally or commercially required, for example to investigate a security incident? Terms of service and data protection advice are needed.
+
+## Revisions
+
+| Date | Change |
+| --- | --- |
+| 2026-12-28 | First version, then changes from the first security review |
+| 2026-12-28 | Task 1.1: the database stops the platform from approving a grant |

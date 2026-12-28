@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-28). Not implemented. Details in the [security design](../architecture/platform-super-admin-security-design.md).
+**Proposed** (2026-12-28). Not implemented. Details in the [security design](../architecture/platform-super-admin-security-design.md). [Revisions](#revisions).
 
 ## Context
 
@@ -11,7 +11,8 @@ Access tokens are HS256 JWTs signed with `JWT_ACCESS_SECRET`, with the claims `s
 ## Decision
 
 - Separate endpoints under `/api/v1/platform/auth`.
-- Separate signing key (`PLATFORM_JWT_SECRET`, which must differ from the business key), and an explicit audience: `shop-erp-platform` for platform tokens, `shop-erp-business` for business tokens. Each guard requires its own.
+- Separate signing key (`PLATFORM_JWT_SECRET`, which must differ from the business key). Each guard checks algorithm, signature, issuer, audience, type and expiry, then the session and the account in its own tables ([rules](../architecture/platform-super-admin-security-design.md#tokens)).
+- A sign-in with a recovery code can only replace the authenticator.
 - Separate tables for platform sessions and refresh tokens, so a session ID of one kind is unknown to the other.
 - Separate cookie (`shop_erp_platform_refresh`, path `/api/v1/platform/auth`, `SameSite=Strict`).
 - TOTP as a second factor is mandatory. There is no sign-in with a password alone.
@@ -39,9 +40,16 @@ Access tokens are HS256 JWTs signed with `JWT_ACCESS_SECRET`, with the claims `s
 
 ## Consequences
 
-- Business tokens issued before the audience is added are refused once; the client refreshes and continues.
+- Business tokens issued before the new claims are refused once; the client refreshes and continues.
 - Rate limits stay in the memory of one API process until a shared store exists. The application does not use Redis yet.
 
 ## Open questions
 
 - Is WebAuthn (security keys) wanted later in place of TOTP?
+
+## Revisions
+
+| Date | Change |
+| --- | --- |
+| 2026-12-28 | First version, then changes from the first security review |
+| 2026-12-28 | Task 1.1: issuer and type added to the checks; restricted session after a recovery code |

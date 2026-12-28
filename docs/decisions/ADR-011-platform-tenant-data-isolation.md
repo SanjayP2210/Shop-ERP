@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-28). Not implemented.
+**Proposed** (2026-12-28). Not implemented. [Revisions](#revisions).
 
 ## Context
 
@@ -10,13 +10,13 @@ The API signs in to PostgreSQL with one restricted role (`shop_erp_app`). Tenant
 
 ## Decision
 
-- A second database role, `shop_erp_platform`, used only by the platform module, through its own connection.
-- It has grants on platform tables, on the registry and identity tables it manages, and on the configuration tables a new business needs. It has **no grant** on any table of products, stock, parties, documents, payments, ledgers, accounts entries or expenses.
-- The tenant role has no grant on platform identity tables and cannot read the platform audit log. With support access it may insert one kind of row there: an owner's decision for its own business.
-- Platform-owned tables that refer to a business use `business_id`, not `tenant_id`, which keeps its meaning of "tenant-owned". Where the tenant role must read such a table (support grants), it gets its own RLS policy.
-- Neither role is a superuser, the owner of the schema or has `BYPASSRLS`. The startup check applies to both.
-
-The grants are listed in the [database design](../architecture/platform-super-admin-database-design.md#database-roles-and-grants).
+- A second group role, `shop_erp_platform`, with its login `shop_erp_platform_api`, used only by the platform module and its commands, through their own connection. Neither inherits from the business roles.
+- It has column-level grants on platform tables, on the registry and identity data it manages, and on the configuration of a new business. It has **no grant** on any table of products, stock, parties, documents, payments, ledgers, account entries or expenses, nor on business sessions or password reset tokens.
+- Because it manages identities and can set any tenant, [triggers and restrictive RLS policies](../architecture/platform-super-admin-database-design.md#guards) also close a business to it once an owner has activated it.
+- The business role has no grant on platform identity, and cannot read the platform log. With support access it may insert one kind of row there.
+- Platform-owned tables that refer to a business use `business_id`, not `tenant_id`, which keeps its meaning of "tenant-owned".
+- One schema, `public`. No `SECURITY DEFINER` function and no view without `security_invoker`; tests enforce it.
+- No role is a superuser or has `BYPASSRLS`, and neither application role owns anything. The startup check covers both connections.
 
 ## Alternatives considered
 
@@ -30,7 +30,7 @@ The grants are listed in the [database design](../architecture/platform-super-ad
 ## Advantages
 
 - The platform connection cannot read business records directly: PostgreSQL refuses it.
-- It does not stop platform code from creating a way in, because it manages identities. Column grants and triggers ([database design](../architecture/platform-super-admin-database-design.md#guards-on-the-platform-role)) block the known ways; the rest depends on code and review.
+- Grants alone would not stop it from creating a way in, because it manages identities. The guards block the known ways; a way not thought of depends on code and review.
 
 ## Disadvantages
 
@@ -39,9 +39,16 @@ The grants are listed in the [database design](../architecture/platform-super-ad
 
 ## Consequences
 
-- Existing installations need the role created by an operator before the migration: `01-roles.sh` runs only on an empty volume.
+- Existing installations need both roles created by an operator before the migration: `01-roles.sh` runs only on an empty volume.
 - `staging.sh` compares the list of roles exactly and must be updated in the same release.
 
 ## Open questions
 
 - None beyond [OD-05](../architecture/platform-super-admin-architecture.md#open-decisions).
+
+## Revisions
+
+| Date | Change |
+| --- | --- |
+| 2026-12-28 | First version, then changes from the first security review |
+| 2026-12-28 | Task 1.1: group and login roles; column grants; guards independent of the tenant setting |
