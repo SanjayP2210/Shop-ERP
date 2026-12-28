@@ -71,7 +71,7 @@ Every change and refusal is written to the platform audit log; **B** marks chang
 | `POST /businesses/:businessId/owners/:membershipId/disable` | `owners:update` **S** | `reason` | Owner; open invitation revoked | `404 OWNER_NOT_FOUND`, `409 LAST_OWNER` | **B** |
 | `POST /businesses/:businessId/owners/:membershipId/enable` | `owners:update` **S** | `reason` | Owner | `404`, `409 NOT_DISABLED_BY_PLATFORM` | **B** |
 
-At first activation only the owner who redeemed keeps an active membership; that owner activates any other in the Business Portal. `:membershipId` must be an owner membership of `:businessId`, else `404`. After first activation, `LAST_OWNER` keeps one owner that has an active membership, an active account and a password.
+At first activation only the owner who redeemed keeps an active membership; any other is deactivated and has [no way to a password yet](platform-super-admin-database-design.md#redemption-and-first-activation). `:membershipId` must be an owner membership of `:businessId`, else `404`. After first activation, `LAST_OWNER` keeps one owner that has an active membership, an active account and a password.
 
 ## E. Platform users
 

@@ -67,7 +67,7 @@ They run in a one-off `platform-admin` service on the `migrate` image, with `env
 
 ### Recovery
 
-`recover-admin` deletes the password, factor, recovery codes and sessions of the account, sets it to pending and issues a link. Use it only when no other administrator can act. Who may, and who is told, is [OD-14](../architecture/platform-super-admin-architecture.md#open-decisions).
+`recover-admin` deletes the password, factor, recovery codes and any setup token of the account, ends its sessions, sets it to pending and issues a link. Use it only when no other administrator can act. Who may, and who is told, is [OD-14](../architecture/platform-super-admin-architecture.md#open-decisions).
 
 ## Alternatives considered
 

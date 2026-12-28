@@ -1,6 +1,6 @@
 # Platform Super Admin: Security Review
 
-**Status: the three merge blockers of review 3 were verified as fixed in the design by review 4, at `d9dea00` (approved with conditions). Review 5 verified N-1 and N-3 to N-6, and N-2 for the reported case, at `843616e` (approved with conditions). Its own findings A-1 to A-7 led to the last changes, which no independent reader has checked.**
+**Status: the three merge blockers of review 3 were verified as fixed in the design by review 4, at `d9dea00` (approved with conditions). Review 5 verified N-1 and N-3 to N-6, and N-2 for the reported case, at `843616e` (approved with conditions). Its own findings A-1 to A-7 were changed and verified in review 6, at `aad09f4`; A-6 stays open. After that only the wording that review 6 asked for was changed (B-1 to B-3).**
 
 ## Reviews so far
 
@@ -11,8 +11,9 @@
 | 3 | A separate AI agent (Claude Opus), read-only, without the author's reasoning | `bd8688a` | Approved with conditions: 0 critical, 2 high, 9 medium, 5 low, 1 informational (NF-01 to NF-17) |
 | 4 | A separate AI agent (Claude Opus), read-only, without the author's reasoning. Only NF-01 to NF-03 | `d9dea00` | Approved with conditions: NF-01, 02 and 03 verified fixed in the design. New: 2 medium, 4 low (N-1 to N-6) |
 | 5 | A separate AI agent (Claude Opus), read-only, without the author's reasoning | `843616e` | Approved with conditions: N-1 and N-3 to N-6 fixed, N-2 fixed as reported, NF-01 to 03 hold. New: 1 medium, 5 low, 1 informational (A-1 to A-7) |
+| 6 | The agent of review 5, which therefore knew the design | `aad09f4` | Approved with conditions: A-1 to A-5 and A-7 fixed, A-6 correctly open, earlier results hold. New: 2 low, 1 informational (B-1 to B-3) |
 
-Reviews 1 and 3 to 5 are AI reviews of the same model family, not a human review. Nothing was executed: no code exists to test.
+Reviews 1 and 3 to 6 are AI reviews of the same model family, not a human review. Nothing was executed: no code exists to test.
 
 Review 3 judged the findings of review 1: **verified fixed in the design** 4, 6, 8, 9, 10, 11; **partially addressed** 1, 2 (NF-01, 04), 3 (NF-03), 5 (NF-04, 14), 7 (NF-08). The statuses in the table below are the author's, as they were before that review.
 
@@ -52,7 +53,7 @@ Status `Addressed, unverified` means the design now describes a control; only an
 
 ## Risk register
 
-All findings of reviews 3 to 5, with their severities. NF- is review 3, N- is review 4, A- is review 5. "Task" is where the work belongs. "Blocks task" follows the review. "Blocks production" follows the review for NF-07 to 09; for the others, N- and A- included, it is the author's proposal. **Open** means nothing was changed to remove the risk. **Verified in the design** means that an independent reader confirmed the text; no finding is proven by a test.
+All findings of reviews 3 to 6, with their severities. NF- is review 3, N- is review 4, A- is review 5, B- is review 6. "Task" is where the work belongs. "Blocks task" follows the review. "Blocks production" follows the review for NF-07 to 09; for the others, N-, A- and B- included, it is the author's proposal. **Open** means nothing was changed to remove the risk. **Verified in the design** means that an independent reader confirmed the text; no finding is proven by a test.
 
 | ID | Severity | Finding | Task | Required remediation | Required automated tests | Blocks task | Blocks production | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -74,21 +75,24 @@ All findings of reviews 3 to 5, with their severities. NF- is review 3, N- is re
 | NF-16 | Low | Isolation checks would skip new tables | R-A | Explicit list of all tables and their RLS state | Unknown table fails the check | R-A | Yes | Open |
 | NF-17 | Informational | Email needs outbound access; suspension reason both internal and shown; `setup_completed_at` unguarded | R-A, R-E | Decide and clarify; guard the column | With the features | No | No | Open |
 | N-1 | Medium | A membership planted before activation survives it if its account has, or later gets, a password | R-A, R-E | Sweep every membership except the redeemer's; one consumed invitation required; stricter inserts; no use before activation | Planted with password, with mark, password gained elsewhere; activation with none or two consumed; use before activation | R-A | Yes | Verified in the design (review 5) |
-| N-2 | Medium | A sign-in overlapping an authenticator replacement keeps its session | R-B | Sign-in and every revocation lock the administrator's row until commit | Sign-in by TOTP and by recovery code held open across confirm, password change, reset, disable, sign-out everywhere and revoking | R-B | Yes | Verified as reported (review 5). Extended by A-2; awaiting verification |
+| N-2 | Medium | A sign-in overlapping an authenticator replacement keeps its session | R-B | Sign-in and every revocation lock the administrator's row until commit | Sign-in by TOTP and by recovery code held open across confirm, password change, reset, disable, sign-out everywhere and revoking | R-B | Yes | Verified in the design (reviews 5 and 6), with A-2 |
 | N-3 | Low | Configuration inserts are not serialised with activation | R-A | Locking trigger on these inserts; SR-15 says that earlier configuration stays | Configuration insert held open across activation | R-A | Yes | Verified in the design (review 5) |
 | N-4 | Low | Lock mode of the triggers unstated; a weaker one undoes NF-01 | R-A | `FOR NO KEY UPDATE`, then a new read, everywhere | Each insert waits for an open redemption | R-A | Yes | Verified in the design (review 5) |
 | N-5 | Low | An exposed server labelled `test` issues manual links | R-E | Refuse redemption outside `test`; exact values; `staging.sh` refuses `test`; warning at startup | Unset, misspelt, wrong case, `staging` and `production`, each with the switch on; redemption of a manual link outside `test` | R-E | Yes | Verified in the design (review 5). A mislabelled server outside `staging.sh` stays possible |
-| N-6 | Low | An abandoned pending replacement blocks the session cleanup | R-B | Fixed order of deletion | Cleanup with an abandoned row | R-B | Yes | Verified in the design (review 5) |
-| A-1 | Medium | A disabled or reset administrator who never finished setup can still use the old setup link | R-B, R-G | Disabling and reset delete the token; setup only from `PENDING`, under the lock | Setup after disable and after reset, also overlapping | R-B, R-G | Yes | Design changed; awaiting verification |
-| A-2 | Low | The lock of N-2 left out some revocations, and could read an old status | R-B | One lock on the administrator's row for all; new reads after it | Each operation against an open sign-in; disable, then enable | R-B | Yes | Design changed; awaiting verification |
-| A-3 | Low | Kept support grants would block the session cleanup | R-I | No foreign key to the session | Cleanup with an old grant | R-I | No | Design changed; awaiting verification |
-| A-4 | Low | Redemption did not say that it sets the tenant, so it would always be refused | R-A, R-E | Set it with the lock | Redemption through the public endpoint | R-E | Yes | Design changed; awaiting verification |
-| A-5 | Low | The migration role is not a superuser, so guards could refuse the migration | R-A | Fill existing rows before creating the triggers | Migration as `shop_erp_owner` on a copy with data | R-A | Yes | Design changed; awaiting verification |
+| N-6 | Low | An abandoned pending replacement blocks the session cleanup | R-B | Fixed order of deletion | Cleanup with an abandoned row | R-B | Yes | Verified in the design (review 5), for the MVP. Phase 2: A-3 |
+| A-1 | Medium | A disabled administrator who never finished setup can still use the setup link; after a reset, only a setup that overlaps it | R-B, R-G | Disabling and reset delete the token; setup only from `PENDING`, under the lock | Setup after disable and after reset, also overlapping | R-B, R-G | Yes | Verified in the design (review 6) |
+| A-2 | Low | The lock of N-2 left out some revocations, and could read an old status | R-B | One lock on the administrator's row for all; new reads after it | Each operation against an open sign-in; disable, then enable | R-B | Yes | Verified in the design (review 6) |
+| A-3 | Low | Kept support grants would block the session cleanup | R-I | No foreign key to the session | Cleanup with an old grant | R-I | No | Verified in the design (review 6) |
+| A-4 | Low | Redemption did not say that it sets the tenant, so it would always be refused | R-A, R-E | Set it with the lock | Redemption through the public endpoint | R-E | Yes | Verified in the design (review 6) |
+| A-5 | Low | The migration role is not a superuser, so guards could refuse the migration | R-A | Fill existing rows before creating the triggers | Migration as `shop_erp_owner` on a copy with data | R-A | Yes | Verified in the design (review 6) |
 | A-6 | Low | A second owner added before activation can never get a password | R-E, R-F | With NF-05: a way to a password, or no second owner before activation | Second owner | R-F | No | Open. Limitation documented |
-| A-7 | Informational | Wrong claim about business sign-in; one-hour limit of manual links not in the database design; isolation level assumed | R-A | Corrected; limit stated; trigger refuses other levels | Activation in `REPEATABLE READ` refused; manual link over one hour refused | R-A | No | Design changed; awaiting verification |
+| A-7 | Informational | Wrong claim about business sign-in; one-hour limit of manual links not in the database design; isolation level assumed | R-A | Corrected; limit stated; trigger refuses other levels | Activation in `REPEATABLE READ` refused; manual link over one hour refused | R-A | No | Verified in the design (review 6) |
+| B-1 | Low | Lock rule: isolation level, reissue and unlock not stated; two administrators acting on each other could deadlock | R-B, R-C | State them; commit step-up before the action | Reissue overlapping setup; two administrators revoking each other | R-B, R-C | No | Design changed as proposed |
+| B-2 | Low | Text on a second owner wrong before activation, and missing in the API design | R-E | Corrected | None | No | No | Design changed as proposed |
+| B-3 | Informational | ADR-008 deletes sessions, the security design ends them | R-C | One wording: ended, and deleted by the cleanup | None | No | No | Design changed as proposed |
 
 Found by the author while fixing N-1, and confirmed by review 5: the platform role could insert an invitation already marked as consumed, and so spoil the search for the redeemer. Such inserts are now refused.
 
 ## For the next independent reviewer
 
-Read-only. Verify A-1 to A-7 against the current text, and that N-1 to N-6 and NF-01 to 03 still hold. Try to break them: a membership that survives activation or is used before it, a session that survives a revocation, any way to a manual link in production, a deadlock or lock order that strands an account. Then check that the register is complete and its blocking flags are reasonable.
+Read-only. Check the wording changes for B-1 to B-3, and that the verified findings still hold. Try to break them: a membership that survives activation or is used before it, a session that survives a revocation, any way to a manual link in production, a deadlock or lock order that strands an account. Then check that the register is complete and its blocking flags are reasonable.

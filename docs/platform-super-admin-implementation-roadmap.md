@@ -48,7 +48,7 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 | Security | Separate keys, cookie, host |
 | Testing | Authentication, token confusion both ways, route inventory, sign-in overlapping each revocation, session cleanup |
 | Accept | SR-01, 02, 03, 07, 08, 09, 11, 18, 22 |
-| Open risks | NF-10, 13, 14; N-2, 6; A-1, 2 |
+| Open risks | NF-10, 13, 14; N-2, 6; A-1, 2; B-1 |
 
 ### R-C: Bootstrap and recovery (MVP)
 

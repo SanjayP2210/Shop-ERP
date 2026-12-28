@@ -59,16 +59,18 @@ Each rejection rests on several independent checks (key, audience, issuer, type,
 
 ### Sign-in and revocation at the same moment
 
-A sign-in that checked the old credential must not open a session after a revocation, and a setup link must not outlive one. So each operation below **first locks the administrator's row** in `platform_administrators` with `FOR NO KEY UPDATE`, holds it until it commits, and reads everything it checks in **new statements after it has the lock**. That row always exists, also before setup, when there is no credential.
+A sign-in that checked the old credential must not open a session after a revocation, and a setup link must not outlive one. So each operation below **first locks the row of the administrator whose sign-in, credential or status it concerns** in `platform_administrators` with `FOR NO KEY UPDATE`, in a `READ COMMITTED` transaction, holds it until it commits, and reads everything it checks in **new statements after it has the lock**. That row always exists, also before setup, when there is no credential.
 
 | Operation | Under the lock |
 | --- | --- |
 | Sign-in, with a TOTP or a recovery code | Password hash unchanged since it was verified, account `ACTIVE`, no lockout. Then check the code, mark it used and insert the session. A failure is counted and committed |
-| Step-up | Check the code and mark it used |
+| Step-up | Check the code and mark it used. Committed by itself **before** the action, so that no transaction holds the rows of two administrators and two who act on each other cannot deadlock. A code is spent even if the action then fails |
 | Setup, start and completion | Account `PENDING`, and the token still there, the same and not expired. Completion creates the credential, sets `ACTIVE` and deletes the token |
 | Start and confirmation of a new authenticator, password change, new recovery codes | Session still open. Make the change, then end sessions where the operation does |
 | Sign-out everywhere, revoking sessions | End the sessions |
 | Disabling, reset, enabling, recovery command | Change the status, credential or token, then end the sessions |
+| Reissuing a setup link (bootstrap command) | Account still `PENDING`. Replace the token |
+| Unlocking | Clear the lockout |
 
 Whichever comes second sees what the first committed: a revocation ends the new session, and a sign-in or setup that comes later is refused with its usual answer. Passwords are hashed before the lock is taken, so that slow hashing does not hold it. An operation that also needs the lock for the last administrator takes that one first.
 

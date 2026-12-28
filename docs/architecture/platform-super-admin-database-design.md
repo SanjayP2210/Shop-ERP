@@ -115,7 +115,7 @@ One `READ COMMITTED` transaction on the business connection:
 
 So exactly one person is a member when a business opens. Anyone else whom the platform added, a second intended owner included, has to be activated by that owner.
 
-**A second owner added before activation is of no use today.** Their account has no password, cannot be invited any more, and nothing else gives it one, so they could never sign in even if activated. Solving this belongs to [NF-05](platform-super-admin-security-review.md#risk-register); until then only the invited owner should be created.
+**Before activation**, adding another owner and inviting them is the way past a mistyped email. **After it**, an owner who did not redeem is left behind: the account has no password, can no longer be invited, and nothing else gives it one, so they could not sign in even if activated. Solving this belongs to [NF-05](platform-super-admin-security-review.md#risk-register); until then a business starts with one owner.
 
 **A business that was never activated admits nobody.** Selecting it, and every request in it, also requires `first_activated_at`. Without this rule, a prepared member who got a password through another business could use it while it is still open to the platform.
 
