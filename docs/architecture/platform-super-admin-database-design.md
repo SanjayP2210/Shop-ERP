@@ -35,7 +35,17 @@ Reused: `businesses`, `users`, `business_memberships`, `roles`, `role_permission
 
 Why `status_before_suspension` is needed: `status` holds `SUSPENDED` meanwhile, and without it, lifting could reopen a business that its owner had closed. The audit log also has the earlier status, but the platform role cannot read it.
 
-**Added in R-E, not in R-A** ([OD-18](platform-super-admin-architecture.md#decided), approved): `businesses.sessions_valid_after`, nullable `timestamptz(3)`, set by the database when the status becomes `SUSPENDED`, never cleared or moved back by any role; an unchangeable `sessions.created_at` taken from the database clock; and a record of the latest session time ([rules](platform-super-admin-security-design.md#suspension-and-existing-sessions)). The migration is not written. No business may be suspended before it exists.
+**Added in R-E, not in R-A**, to end business access for good ([rules](platform-super-admin-security-design.md#ending-business-access-of-existing-sessions)):
+
+| Needed | Form |
+| --- | --- |
+| `businesses.sessions_valid_after`, set when the business is suspended, or closed by its owner | Nullable `timestamptz(3)` ([OD-18](platform-super-admin-architecture.md#decided), approved) |
+| The last reactivation of the business, set when it becomes `ACTIVE` again | Open: [OD-19](platform-super-admin-architecture.md#open-decisions) |
+| A time on `business_memberships`, set when a membership is disabled and when it is enabled | Open: OD-19 |
+| A record of the latest session time, for a clock set back | Open: part of the R-E migration design |
+| `sessions.created_at` from the database clock, and unchangeable | Trigger |
+
+All are set by the database with the status change, and never cleared or moved back by any role. Because triggers set them, the platform role needs no further grant. The design is to be validated in PostgreSQL before the migration is written. No business may be suspended before it exists.
 
 A business created any other way, such as the runbook SQL, counts as activated, so the platform role is refused when it tries to add an owner to it.
 

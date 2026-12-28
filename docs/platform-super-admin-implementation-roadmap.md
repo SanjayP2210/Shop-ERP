@@ -103,15 +103,15 @@ Until R-B is built, **no platform administrator can sign in**. R-A adds no tempo
 | | |
 | --- | --- |
 | Scope | List, view, create with owner and invitation, accept invitation, suspend, reactivate |
-| Depends on | R-B; OD-03, 11, 13, 17; OD-18 (approved) |
-| Backend | Single-business forms of the four seeds; provisioning transaction; endpoints; `POST /auth/accept-invitation`, which creates the credential; delivery: email if approved, and the test-only manual switch that startup and redemption refuse elsewhere; no access to a business before its activation; suspension invalidates existing sessions for good (NF-06) |
+| Depends on | R-B; OD-03, 11, 13, 17; OD-18 (approved); OD-19 |
+| Backend | Single-business forms of the four seeds; provisioning transaction; endpoints; `POST /auth/accept-invitation`, which creates the credential; delivery: email if approved, and the test-only manual switch that startup and redemption refuse elsewhere; no access to a business before its activation; suspension, closure and disabling a member end the business access of existing sessions for good (NF-06), also in the existing calls of the Business Portal |
 | Frontend | Businesses and details; accept invitation screen, suspended message and audit labels in the Business Portal |
-| Database | **Migration required** for NF-06: `businesses.sessions_valid_after`, an unchangeable session creation time, and a record of the latest session time ([OD-18](architecture/platform-super-admin-security-design.md#suspension-and-existing-sessions)). Not written |
+| Database | **Migration required** for NF-06: `businesses.sessions_valid_after`, the reactivation time, a time on the membership, an unchangeable session creation time, and a record of the latest session time. The form of the second and third is OD-19 ([OD-18](architecture/platform-super-admin-security-design.md#ending-business-access-of-existing-sessions)). Designed and validated first; not written |
 | Deployment | `staging.sh` writes `DEPLOYMENT_ENVIRONMENT=staging` and refuses `test` and the manual switch; clock controls in the runbook |
 | Security | Both audit logs; platform actions classified for the business log |
-| Testing | All or nothing on each failing step; the new business works end to end; suspension, with the nine [scenarios](architecture/platform-super-admin-security-design.md#acceptance-scenarios-of-sr-24) of SR-24, clock rollback included; repeated and parallel suspend and reactivate |
+| Testing | All or nothing on each failing step; the new business works end to end; suspension, closure and disabling a member, with the eleven [scenarios](architecture/platform-super-admin-security-design.md#acceptance-scenarios-of-sr-24) of SR-24, clock rollback included; repeated and parallel suspend and reactivate |
 | Accept | SR-12, 13, 14, 19, 23, 24; a new owner can sign in and record a sale without SQL |
-| Open risks | NF-02, 05, 06 (its suspension part must be closed here), 17; N-1, 5; A-4, 6; C-1, 2 |
+| Open risks | NF-02, 05, 06 (must be closed here), 17; N-1, 5; A-4, 6; C-1, 2, 9, 10 |
 
 ### R-F: Owner management (MVP)
 

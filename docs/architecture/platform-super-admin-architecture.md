@@ -149,6 +149,7 @@ Each needs the maintainer's approval before the task that depends on it. Recomme
 | OD-15 | Do sensitive administrator operations need a second person's approval? | Notify all administrators now; require approval once there are three | R-G |
 | OD-16 | One API process with two database connections, or a separate platform process? | **Deferred** by the maintainer on 2026-12-28: neither is selected. R-A creates and tests the role and grants, and opens no runtime connection ([wording](#deferred-od-16)) | R-B. Does not block R-A |
 | OD-17 | Are claim-code invitations accepted for owners without email? | Not for the MVP; revisit if real owners lack email | R-E |
+| OD-19 | How are the reactivation time of a business and the membership time stored ([controls 2 and 3](platform-super-admin-security-design.md#controls))? Their behaviour is decided | A separate value for the reactivation, which leaves OD-18 as worded, and one value on the membership. Validate in PostgreSQL first | R-E |
 
 ### Decided
 
@@ -159,7 +160,8 @@ Approved by the maintainer on 2026-12-28.
 | OD-04 | **Resolved** | One status enum: `ACTIVE`, `INACTIVE`, `SUSPENDED` ([ADR-012](../decisions/ADR-012-business-lifecycle-and-owner-provisioning.md#approval)) |
 | OD-05 | **Resolved** | Separate database roles, credentials and connections ([ADR-011](../decisions/ADR-011-platform-tenant-data-isolation.md#approval)) |
 | OD-08 | **Approved with conditions** | Append-only and protected; nothing deleted automatically in R-A. The retention period and IP address collection are deferred to review ([ADR-009](../decisions/ADR-009-platform-audit-logging.md#approval)) |
-| OD-18 | **Approved** | A business-level `sessions_valid_after` time, set atomically with a suspension, permanently invalidates sessions created before it, for that business only. Reactivation does not reset it ([rules](platform-super-admin-security-design.md#suspension-and-existing-sessions)). Built in R-E, with a migration |
+| OD-18 | **Approved** | A business-level `sessions_valid_after` time, set atomically with a suspension, permanently invalidates sessions created before it, for that business only. Reactivation does not reset it ([rules](platform-super-admin-security-design.md#ending-business-access-of-existing-sessions)). Built in R-E, with a migration |
+| NF-06 scope | **Approved** | The same applies when an owner closes the business, and per membership when a member is disabled. A session opened during a suspension does not work after reactivation. Always for that business only ([controls](platform-super-admin-security-design.md#controls)). Storage: OD-19 |
 
 The maintainer also approved ADR-005, 009, 011 and 012. ADR-006, 007, 008 and 010 are still proposed.
 

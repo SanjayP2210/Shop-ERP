@@ -69,9 +69,10 @@ stateDiagram-v2
 | --- | --- | --- |
 | Create | Platform | With its first owner and defaults; awaiting until that owner sets a password |
 | Activate | The invited owner | Permanent. Lifting a suspension of a never-activated business returns it to awaiting |
-| Deactivate | The business's owner | As today |
+| Deactivate (close) | The business's owner | As today, but existing sessions lose this business for good: after reopening, members sign in again |
 | Reactivate | Platform, on the owner's request, with a reason | Changes the status only; gives nobody access |
-| Suspend, lift | Platform, with a reason | Everyone is refused while suspended; data stays. Sessions from before stay refused in this business after lifting: members sign in again. Their other businesses are not affected |
+| Suspend, lift | Platform, with a reason | Everyone is refused while suspended; data stays. Sessions from before or during it stay refused in this business after lifting: members sign in again. Signing in to the account, and their other businesses, are not affected |
+| Disable, enable a member | The business, or the platform for an owner | The member's existing sessions lose this business for good. After enabling, the member signs in again. Other members and businesses are not affected |
 | Owner with an existing account | Not in the MVP | Needs that person's acceptance (AD-23) |
 | Delete | Not designed | |
 
