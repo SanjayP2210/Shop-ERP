@@ -24,7 +24,7 @@
 | Unit | Permission mapping, lockout delays, TOTP windows, invitation and lifecycle states |
 | Database | [Grants, guards and role attributes](architecture/platform-super-admin-database-design.md#proof-by-tests), RLS, constraints, rollback of provisioning |
 | API | Every route against every caller: anonymous, staff, admin, owner, platform, restricted session, wrong key, issuer, audience, type, revoked |
-| Concurrency | Two bootstraps; two administrators disabling each other; two redemptions of one invitation; redemption held open while an invitation, membership or configuration row is inserted, and the reverse; redemption against a revocation, a disabled owner and a suspension; sign-in held open across each revocation; confirming a new authenticator against a second start, a reset and a disable; parallel wrong codes, of which exactly five count |
+| Concurrency | Two bootstraps; two administrators disabling each other; two redemptions of one invitation; redemption held open while an invitation, membership or configuration row is inserted, and the reverse; redemption against a revocation, a disabled owner and a suspension; sign-in held open across each revocation; setup held open across disabling and reset; confirming a new authenticator against a second start, a reset and a disable; parallel wrong codes, of which exactly five count |
 | Configuration | `DEPLOYMENT_ENVIRONMENT` unset, misspelt, in the wrong case, `staging` and `production`, each with the manual switch on |
 | Audit | Each changing endpoint; a failed audit write; a refused action |
 | Frontend | Guards, hidden actions, step-up, one-time display of links and codes |

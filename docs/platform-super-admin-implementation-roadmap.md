@@ -34,7 +34,7 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 | Security | Exact grant list; guards that hold without a tenant setting |
 | Testing | Grant matrix and guards, existing isolation tests, migration on a copy with data |
 | Accept | SR-04, 05, 06, 14, 21; current behaviour unchanged |
-| Open risks | NF-04, 08, 11, 12, 15, 16, 17; N-1, 3, 4 |
+| Open risks | NF-04, 08, 11, 12, 15, 16, 17; N-1, 3, 4; A-4, 5, 7 |
 
 ### R-B: Authentication and authorization (MVP)
 
@@ -48,7 +48,7 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 | Security | Separate keys, cookie, host |
 | Testing | Authentication, token confusion both ways, route inventory, sign-in overlapping each revocation, session cleanup |
 | Accept | SR-01, 02, 03, 07, 08, 09, 11, 18, 22 |
-| Open risks | NF-10, 13, 14; N-2, 6 |
+| Open risks | NF-10, 13, 14; N-2, 6; A-1, 2 |
 
 ### R-C: Bootstrap and recovery (MVP)
 
@@ -77,7 +77,7 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 | Security | Both audit logs; platform actions classified for the business log |
 | Testing | All or nothing on each failing step; the new business works end to end; suspension |
 | Accept | SR-12, 13, 14, 19, 23; a new owner can sign in and record a sale without SQL |
-| Open risks | NF-02, 05, 06, 17; N-1, 5 |
+| Open risks | NF-02, 05, 06, 17; N-1, 5; A-4, 6 |
 
 ### R-F: Owner management (MVP)
 
@@ -91,7 +91,7 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 | Security | No password handled by an administrator; owner rules |
 | Testing | Last owner, activated business refused, IDs of another business |
 | Accept | SR-15, 20 |
-| Open risks | NF-05, 11 |
+| Open risks | NF-05, 11; A-6 |
 
 ### R-G: Platform users (MVP)
 
@@ -105,7 +105,7 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 | Security | Own account and last administrator rules, locked against concurrent changes |
 | Testing | Two administrators removing each other |
 | Accept | SR-09, 12 |
-| Open risks | NF-09 |
+| Open risks | NF-09; A-1 |
 
 ### R-H: Audit log viewing (MVP) and R-D: Dashboard (MVP)
 
@@ -141,6 +141,7 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 | Security | Threat review before code |
 | Testing | Expiry, revocation, sign-out, other business, areas, writes refused |
 | Accept | SR-16, 17 |
+| Open risks | A-3 |
 
 ### R-K: Monitoring (Phase 2)
 

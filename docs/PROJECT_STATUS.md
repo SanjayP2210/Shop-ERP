@@ -48,7 +48,7 @@ Task IDs use `<phase>.<sequence>`. Task statuses are `NOT STARTED`, `IN PROGRESS
 
 | Stage | Status |
 | --- | --- |
-| Architecture design | **Under review** (`docs/platform-super-admin-architecture`, PR #41). The merge blockers are verified as fixed in the design. The changes for N-1 to N-6 await [independent verification](architecture/platform-super-admin-security-review.md) |
+| Architecture design | **Under review** (`docs/platform-super-admin-architecture`, PR #41). The merge blockers are verified as fixed in the design. N-1 to N-6 are closed in the design; the changes for A-1 to A-7 await [independent verification](architecture/platform-super-admin-security-review.md) |
 | Implementation | Not Started |
 | Database changes | Not Started |
 | Testing | Not Started |

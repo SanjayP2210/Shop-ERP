@@ -19,7 +19,7 @@ A business is `ACTIVE` or `INACTIVE`. An owner can deactivate it; `business:reac
 
 - A new business awaits its owner until someone sets a password through its invitation. That moment, `first_activated_at`, is permanent.
 - **Before it** the platform may add an owner and invite. **After it** the platform API and database role are refused when they add a member, invite or change configuration.
-- Activation revokes every other invitation and deactivates every membership except that of the person who redeemed. That owner may activate others. Redemption and the platform's inserts lock the business row, so they cannot pass each other.
+- Activation revokes every other invitation and deactivates every membership except that of the person who redeemed. That owner may activate others, but a second owner prepared earlier has no way to a password yet ([NF-05](../architecture/platform-super-admin-security-review.md#risk-register)). Redemption and the platform's inserts lock the business row, so they cannot pass each other.
 - Until then nobody can use the business.
 - Creating a business creates, in one transaction: the business, roles and permissions, payment methods, accounts, expense categories, the owner's account and membership, the invitation and the audit records.
 - At any time the platform may disable an owner's **membership** (never the account, never the last owner who can sign in) and enable only what it disabled.

@@ -88,7 +88,7 @@ The only way a platform-created owner gets a password. Separate from password re
 
 Partial unique index: **one live invitation per business** (`consumed_at` and `revoked_at` empty). It has no RLS, because it is read before the tenant is known; only `platform` and `auth` use it.
 
-A check keeps `expires_at` after `created_at` and at most 24 hours later, and a trigger sets `created_at` from the database clock, so no row can be made to live longer.
+A check keeps `expires_at` after `created_at` and at most 24 hours later, and a trigger sets `created_at` from the database clock, so no row can be made to live longer. For `MANUAL` delivery the limit is one hour.
 
 ### Invitation lifecycle
 
@@ -104,7 +104,7 @@ A check keeps `expires_at` after `created_at` and at most 24 hours later, and a 
 One `READ COMMITTED` transaction on the business connection:
 
 1. Find the invitation by token hash, only to learn its business.
-2. **Lock the business row** (`FOR NO KEY UPDATE`).
+2. **Lock the business row** (`FOR NO KEY UPDATE`), and set `app.tenant_id` to this business for the transaction. The endpoint is public, so nothing has set it, and without it the owner role and the audit log cannot be read or written.
 3. Read again under the lock and require all of: `first_activated_at` empty; business `ACTIVE`; invitation live by the database clock at this moment (`clock_timestamp()`, so that waiting for the lock cannot outlive it); account `ACTIVE` without a password; membership an active owner without the platform mark.
 4. Insert the password and mark the invitation consumed.
 5. Set `first_activated_at`, only where it is empty. If no row changes, abort.
@@ -115,11 +115,13 @@ One `READ COMMITTED` transaction on the business connection:
 
 So exactly one person is a member when a business opens. Anyone else whom the platform added, a second intended owner included, has to be activated by that owner.
 
+**A second owner added before activation is of no use today.** Their account has no password, cannot be invited any more, and nothing else gives it one, so they could never sign in even if activated. Solving this belongs to [NF-05](platform-super-admin-security-review.md#risk-register); until then only the invited owner should be created.
+
 **A business that was never activated admits nobody.** Selecting it, and every request in it, also requires `first_activated_at`. Without this rule, a prepared member who got a password through another business could use it while it is still open to the platform.
 
 The platform's inserts of invitations, memberships and configuration lock the same business row inside their triggers. So each either finishes before the redemption, or waits for it and sees an activated business. Invitations and memberships that finished before are swept by step 6. Configuration that finished before stays: it is what the business was provisioned with.
 
-**The lock is `FOR NO KEY UPDATE` everywhere**, in the redemption and in each trigger, and the trigger reads `first_activated_at` in a new statement after it holds the lock. `FOR KEY SHARE`, which foreign keys take by themselves, does not conflict with it and would silently undo this. The trigger functions are `VOLATILE`, so that the new statement sees what was committed during the wait. In a `REPEATABLE READ` transaction the lock fails instead, which also refuses.
+**The lock is `FOR NO KEY UPDATE` everywhere**, in the redemption and in each trigger, and the trigger reads `first_activated_at` in a new statement after it holds the lock. `FOR KEY SHARE`, which foreign keys take by themselves, does not conflict with it and would silently undo this. The trigger functions are `VOLATILE`, so that the new statement sees what was committed during the wait. A platform insert in a `REPEATABLE READ` transaction fails at the lock instead. The redemption itself must be `READ COMMITTED`, or its sweep could miss a row committed while it waited, so the activation trigger refuses any other isolation level.
 
 Platform operations on owners take the business lock first, in the application; the trigger lock is the backstop, and a deadlock aborts one transaction without effect. A revocation that commits during a redemption is caught by the trigger on `consumed_at`.
 
@@ -132,7 +134,8 @@ A never-activated account is left in `users` without a password. It cannot sign 
 | Column | Notes |
 | --- | --- |
 | `id` | PK |
-| `business_id`, `administrator_id`, `platform_session_id` | FKs |
+| `business_id`, `administrator_id` | FKs |
+| `platform_session_id` | The requesting session. **No foreign key**: grants are kept and sessions are deleted. A session that is missing counts as ended |
 | `reason` | Required |
 | `areas` | Non-empty set of `catalog`, `inventory`, `sales`, `purchases`, `parties`, `finance`, `cost` |
 | `duration_minutes` | Check 5 to 240 |
@@ -207,7 +210,7 @@ Grants alone are not enough, because this role manages identities and can set `a
 
 "Locking the business row" always means `FOR NO KEY UPDATE` and then a new read ([why](#redemption-and-first-activation)). The platform role can take this lock because it may update columns of `businesses`.
 
-The triggers treat a superuser as outside the group, so that migrations and test setup still work. A trigger that cannot read what it needs refuses.
+The guards for the platform group do not apply to other roles, a superuser included, so test setup still works. Guards marked "every role" also bind `shop_erp_owner`, which runs the migrations and is not a superuser. The migration therefore fills `first_activated_at` of existing businesses **before** it creates the triggers. A trigger that cannot read what it needs refuses.
 
 **What enforces what.** The guards above are database rules. That a password is created only through redemption is **application** logic: the business role can insert credentials. The schema owner and the server operator are restrained by none of this. None of it has been run in PostgreSQL.
 

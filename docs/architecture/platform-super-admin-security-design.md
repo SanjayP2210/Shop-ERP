@@ -59,15 +59,20 @@ Each rejection rests on several independent checks (key, audience, issuer, type,
 
 ### Sign-in and revocation at the same moment
 
-A sign-in that checked the old credential must not open a session after that credential was replaced. Both sides take the same lock, `FOR NO KEY UPDATE` on the row in `platform_credentials`, and hold it until they commit.
+A sign-in that checked the old credential must not open a session after a revocation, and a setup link must not outlive one. So each operation below **first locks the administrator's row** in `platform_administrators` with `FOR NO KEY UPDATE`, holds it until it commits, and reads everything it checks in **new statements after it has the lock**. That row always exists, also before setup, when there is no credential.
 
-| Side | Under the lock |
+| Operation | Under the lock |
 | --- | --- |
-| Sign-in, with a TOTP or a recovery code | Read again: password hash unchanged since it was verified, account `ACTIVE`, no lockout. Then check the code, mark it used and insert the session. A failure is counted and committed |
+| Sign-in, with a TOTP or a recovery code | Password hash unchanged since it was verified, account `ACTIVE`, no lockout. Then check the code, mark it used and insert the session. A failure is counted and committed |
 | Step-up | Check the code and mark it used |
-| Confirming a new authenticator, password change, reset, disabling | Change the credential or status, **then** end the sessions |
+| Setup, start and completion | Account `PENDING`, and the token still there, the same and not expired. Completion creates the credential, sets `ACTIVE` and deletes the token |
+| Start and confirmation of a new authenticator, password change, new recovery codes | Session still open. Make the change, then end sessions where the operation does |
+| Sign-out everywhere, revoking sessions | End the sessions |
+| Disabling, reset, enabling, recovery command | Change the status, credential or token, then end the sessions |
 
-Whichever comes second sees what the first committed: the revocation ends the new session, or the sign-in finds a changed credential, or none, and gets the usual answer for a failure. The password is hashed before the lock is taken, so that slow hashing does not hold it. An operation that also needs the lock for the last administrator takes that one first. Business sign-in already works this way.
+Whichever comes second sees what the first committed: a revocation ends the new session, and a sign-in or setup that comes later is refused with its usual answer. Passwords are hashed before the lock is taken, so that slow hashing does not hold it. An operation that also needs the lock for the last administrator takes that one first.
+
+Business sign-in uses the same idea for password changes only: it locks the credential and does not read the account's status again. That is existing behaviour and not part of this design.
 
 ### Replacing the authenticator
 
@@ -75,8 +80,8 @@ The working authenticator stays in force until the new one is proven. The new se
 
 | Step | Rule |
 | --- | --- |
-| Start | Password, and a current code (a restricted recovery session needs only the password). Locks the credential row, then creates or replaces the one pending secret, bound to this session, for 10 minutes |
-| Confirm | A code of the **new** authenticator, in the same open session. Locks the credential row and checks the pending row again |
+| Start | Password, and a current code (a restricted recovery session needs only the password). Locks the [administrator's row](#sign-in-and-revocation-at-the-same-moment), then creates or replaces the one pending secret, bound to this session, for 10 minutes |
+| Confirm | A code of the **new** authenticator, in the same open session. Takes the same lock and checks the pending row again |
 | Success, one transaction | New secret becomes active, its code marked used, new recovery codes, pending row deleted, **every session ended** including this one, audit record |
 | Wrong code | Counted and committed; after 5 the pending row is deleted. The old authenticator is unchanged |
 | Abandoned | Refused once expired; deleted at the next start or sign-in, and by the [cleanup](platform-super-admin-database-design.md#cleanup-of-platform-sessions) |
@@ -98,11 +103,11 @@ No session comes from setup, password change or refresh without a verified facto
 | Action | Who | Effect |
 | --- | --- | --- |
 | Create | An administrator with step-up, or the bootstrap command | `PENDING`, setup token; no access |
-| Activate after setup | The person, with the token | `ACTIVE` |
-| Disable | Another administrator | `INACTIVE`, all sessions ended |
-| Enable again | Another administrator | `ACTIVE` if it has a password and factor, else `PENDING` |
+| Activate after setup | The person, with the token | `ACTIVE`, only from `PENDING` |
+| Disable | Another administrator | `INACTIVE`, all sessions ended, any setup token deleted |
+| Enable again | Another administrator | `ACTIVE` if it has a password and factor, else `PENDING` without a token: a reset issues a new one |
 | Revoke sessions, unlock | Another administrator | |
-| Reset password and factor | Another administrator, or the server | Credential, codes and sessions deleted; `PENDING`, new token |
+| Reset password and factor | Another administrator, or the server | Credential, codes and earlier token deleted, sessions ended; `PENDING`, new token |
 | Remove | Disable. Records are never deleted | |
 
 - Nobody changes their own status or resets themself. At least one `ACTIVE` administrator remains; concurrent changes are serialised by a lock.
@@ -255,7 +260,7 @@ No emergency override.
 | SR-06 | Tenant isolation is unchanged | The existing isolation tests pass |
 | SR-07 | A second factor is required | No session without a verified factor; a used code is refused; a recovery-code session can only replace the authenticator |
 | SR-08 | Guessing is limited | The sixth failure is delayed; answers do not reveal whether an account exists |
-| SR-09 | Revocation is immediate | The next request after disabling, sign-out or reset is refused, also in a session whose sign-in overlapped it |
+| SR-09 | Revocation is immediate | The next request after disabling, sign-out, revoking or reset is refused, also in a session whose sign-in overlapped it. A setup link of a disabled or reset account is refused |
 | SR-10 | One first administrator | A second or concurrent bootstrap changes nothing; none is possible after any setup completed |
 | SR-11 | No plaintext credentials | No password, code or token in the database, logs, audit values or process arguments |
 | SR-12 | Every change and refusal is audited | A test per endpoint finds the record; a failed audit write leaves no change; a refused action leaves a record |
