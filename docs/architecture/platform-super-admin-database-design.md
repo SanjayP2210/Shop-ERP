@@ -17,6 +17,8 @@ Conventions as in the [database architecture](database-architecture.md): UUID v7
 | `subscription_plans`, `business_subscriptions` | Not designed | | Future |
 | Platform permission tables | | | Only with a second platform role |
 
+R-A creates none of `platform_credentials`, `platform_recovery_codes`, `platform_setup_tokens`, `platform_mfa_replacements`, `platform_sessions` or `platform_refresh_tokens`. Their design depends on ADR-006 and ADR-008, which are still proposed: they, and their grants, come with [R-B](../platform-super-admin-implementation-roadmap.md#r-b-authentication-and-authorization-mvp) after approval. Until then a row in `platform_administrators` cannot sign in, and no other table holds a password or authenticator secret for it.
+
 Reused: `businesses`, `users`, `business_memberships`, `roles`, `role_permissions`, `permissions`, `audit_logs` and the configuration tables of a new business. `password_reset_tokens` is **not** used by the platform.
 
 ## Changes to existing tables
@@ -24,12 +26,26 @@ Reused: `businesses`, `users`, `business_memberships`, `roles`, `role_permission
 | Change | Detail |
 | --- | --- |
 | `businesses.status` | New enum `BusinessStatus` (`ACTIVE`, `INACTIVE`, `SUSPENDED`). Existing values convert unchanged |
-| `businesses.status_before_suspension` | Nullable. A check keeps it set exactly while `SUSPENDED` |
+| `businesses.status_before_suspension` | Nullable `BusinessStatus`. A check keeps it set exactly while `SUSPENDED`, and only to `ACTIVE` or `INACTIVE`. Records what lifting the suspension returns to; no access check reads it |
 | `businesses.first_activated_at` | When a first owner set a password. **Default `now()`**; only platform provisioning inserts `NULL`. Existing rows get `created_at`. Once set, it never changes |
 | `business_memberships.disabled_by_platform_at` | Nullable. Set when the platform disables an owner, cleared on any activation |
 | `users.email_verified_at` | Nullable. Set when an invitation delivered by email is redeemed. Sign-in of existing users does not depend on it |
 | Index | `businesses (status, created_at)` |
 | `permissions` | `ownership:approve-support-access` (Phase 2), by the seed |
+
+Why `status_before_suspension` is needed: `status` holds `SUSPENDED` meanwhile, and without it, lifting could reopen a business that its owner had closed. The audit log also has the earlier status, but the platform role cannot read it.
+
+**Added in R-E, not in R-A**, to end business access for good ([rules](platform-super-admin-security-design.md#ending-business-access-of-existing-sessions)):
+
+| Needed | Form |
+| --- | --- |
+| `businesses.sessions_valid_after`, set when the business is suspended, or closed by its owner | Nullable `timestamptz(3)` ([OD-18](platform-super-admin-architecture.md#decided), approved) |
+| The last reactivation of the business, set when it becomes `ACTIVE` again | Open: [OD-19](platform-super-admin-architecture.md#open-decisions) |
+| A time on `business_memberships`, set when a membership is disabled and when it is enabled | Open: OD-19 |
+| A record of the latest session time, for a clock set back | Open: part of the R-E migration design |
+| `sessions.created_at` from the database clock, and unchangeable | Trigger |
+
+All are set by the database with the status change, and never cleared or moved back by any role. Because triggers set them, the platform role needs no further grant. The design is to be validated in PostgreSQL before the migration is written. No business may be suspended before it exists.
 
 A business created any other way, such as the runbook SQL, counts as activated, so the platform role is refused when it tries to add an owner to it.
 
@@ -69,7 +85,8 @@ An abandoned replacement then never blocks the cleanup. No cascade is used, so n
 | `action`, `entity_type`, `entity_id` | `entity_id` optional |
 | `business_id` | Optional FK |
 | `outcome` | `SUCCESS`, `FAILURE`, `DENIED` |
-| `reason`, `before`, `after`, `request_id`, `ip_address` | No secrets |
+| `reason`, `before`, `after`, `request_id` | No secrets |
+| `ip_address` | Nullable, and left empty until a privacy and legal review allows collection ([OD-08](platform-super-admin-architecture.md#decided)) |
 
 Indexes: `(created_at)`, `(business_id, created_at)`, `(administrator_id, created_at)`, `(action, created_at)`. Insert and read only; a trigger also refuses `UPDATE`, `DELETE` and `TRUNCATE` by any role.
 
@@ -86,9 +103,15 @@ The only way a platform-created owner gets a password. Separate from password re
 | `expires_at`, `created_at`, `created_by_id` | `created_by_id` is the administrator |
 | `consumed_at`, `revoked_at` | |
 
-Partial unique index: **one live invitation per business** (`consumed_at` and `revoked_at` empty). It has no RLS, because it is read before the tenant is known; only `platform` and `auth` use it.
+Index `(business_id, user_id)`. A check allows at most one of `consumed_at` and `revoked_at`. Partial unique index: **one live invitation per business** (both empty). It has no RLS, because it is read before the tenant is known; only `platform` and `auth` use it.
 
 A check keeps `expires_at` after `created_at` and at most 24 hours later, and a trigger sets `created_at` from the database clock, so no row can be made to live longer. For `MANUAL` delivery the limit is one hour.
+
+| Task | Builds |
+| --- | --- |
+| R-A | The table, its constraints, guards and grants, and their database tests. Nothing issues or redeems an invitation |
+| R-B | Platform sign-in, needed before an administrator can issue one |
+| R-E | Issuing, delivery, and redemption by the public endpoint. It creates the owner's **business** password and has nothing to do with platform sign-in |
 
 ### Invitation lifecycle
 
@@ -175,7 +198,7 @@ Both platform roles are `NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`, own n
 | `platform_administrators` | S I; U of `name`, `status`, `setup_completed_at`, `updated_at` (never `role`) | none |
 | `platform_credentials`, recovery codes, setup tokens, MFA replacements, platform sessions and refresh tokens | S I U D | none |
 | `platform_audit_logs` | S I | none; Phase 2: I of support decisions under RLS |
-| `owner_invitations` | S I; U of `revoked_at` | S; U of `consumed_at`, `revoked_at` |
+| `owner_invitations` | S of every column except `token_hash`; I; U of `revoked_at` | S; U of `consumed_at`, `revoked_at` |
 | `businesses` | S I; U of `status`, `status_before_suspension`, `updated_at` | unchanged |
 | `users` | S I | unchanged |
 | `business_memberships` | S I; U of `status`, `disabled_by_platform_at`, `updated_at` | unchanged |
@@ -206,6 +229,7 @@ Grants alone are not enough, because this role manages identities and can set `a
 | `audit_logs` insert only with an empty `user_id` and an action `platform.*` | Restrictive RLS policy | Recording an action as a member |
 | `first_activated_at` never changes once set (every role) | Trigger | Reopening a business to the platform |
 | Only the platform sets or lifts `SUSPENDED` (refused to `shop_erp_app`) | Trigger | A business-side fault lifting a suspension |
+| `SUSPENDED` only from `ACTIVE` or `INACTIVE`, recording it in `status_before_suspension`; out of it only to the recorded status, clearing it (every role) | Trigger | A suspension that returns to the wrong status |
 | Phase 2: grant insert only as `PENDING`; update never to `APPROVED` | RLS policy | Approving its own request |
 
 "Locking the business row" always means `FOR NO KEY UPDATE` and then a new read ([why](#redemption-and-first-activation)). The platform role can take this lock because it may update columns of `businesses`.
@@ -221,7 +245,9 @@ The guards for the platform group do not apply to other roles, a superuser inclu
 
 ## Prisma
 
-- A second `PrismaClient` in the `platform` module, with its own small pool. Its type is narrowed to the granted models, but **the database is the barrier**: raw queries and relation loads are refused by the same grants.
+**Not part of R-A.** Which process holds the platform connection is open ([OD-16](platform-super-admin-architecture.md#open-decisions)). What follows applies wherever it ends up.
+
+- A `PrismaClient` of its own for the platform, with a small pool. Its type is narrowed to the granted models, but **the database is the barrier**: raw queries and relation loads are refused by the same grants.
 - Prisma returns every column of a created row unless told otherwise. Where a column is not readable, use `select` or `createMany`.
 - Tenant context is set per transaction, as today, so a pooled connection keeps none.
 - Startup refuses either connection if its role is a superuser, has `BYPASSRLS`, owns tables or is a member of the other group, of `pg_read_all_data` or of the owner.
@@ -234,7 +260,7 @@ The guards for the platform group do not apply to other roles, a superuser inclu
 
 ## Limits of this isolation
 
-The API process holds both connection strings. A fault that controls the process, or code that uses the business connection with another tenant's ID, is not stopped by the platform role. Running the platform as its own process is the next step if that is not acceptable.
+Code that uses the business connection with another tenant's ID is not stopped by the platform role. If one process held both connections, a fault that controls it would not be stopped either. Whether one does is open ([OD-16](platform-super-admin-architecture.md#open-decisions)).
 
 ## Proof by tests
 
@@ -249,6 +275,7 @@ Against PostgreSQL, signed in as `shop_erp_platform_api`:
 | Membership prepared for an account with a password, with a platform mark, or as `INACTIVE` | Insert refused |
 | Activation with extra memberships, one of which got a password through another business | Only the redeemer is an active member; no platform mark is left |
 | Activation with no consumed invitation, or with two | Refused |
+| Suspending with a wrong or empty earlier status, and lifting to another status than the recorded one | Refused |
 | Membership, invitation and configuration inserts held open across an activation, and the reverse | Swept or refused, never left over; configuration refused if it waits |
 | `SET ROLE` to `shop_erp_app`, the owner or `pg_read_all_data` | Refused |
 | Role attributes and memberships | As listed |
@@ -257,7 +284,7 @@ Against PostgreSQL, signed in as `shop_erp_platform_api`:
 
 ## Deploying to an existing installation
 
-1. An operator creates both new roles: `01-roles.sh` runs only on an empty volume.
+1. An operator creates both new roles: `01-roles.sh` runs only on an empty volume. On a server, the login gets **no password** until OD-16 is decided, so nothing can use it. Tests set one in their own throwaway database.
 2. The migration fails without changing anything if they are missing, because the schema owner may not create roles.
 3. `staging.sh` compares the list of roles exactly, and its `restore` grants `CONNECT` to named roles only. Both gain the new roles in the same release, or a restored database keeps the API down.
 4. Dumps then hold platform password hashes and encrypted TOTP secrets. The MFA key is kept apart and must survive for a restore to work.

@@ -1,10 +1,10 @@
 # Platform Super Admin: Implementation Roadmap
 
-**Status: Proposed (2026-12-28). No task has started.** Each task is its own branch and pull request, and needs approval. Tests and CI: [testing](platform-super-admin-testing.md).
+**Status: Proposed (2026-12-28). Only R-0 (CI) is done; no platform task has started.** Each task is its own branch and pull request, and needs approval. Tests and CI: [testing](platform-super-admin-testing.md).
 
 ## Before the first task
 
-1. An independent [security review](architecture/platform-super-admin-security-review.md) and approval of the design.
+1. An independent [security review](architecture/platform-super-admin-security-review.md), done, and approval of the design. **ADR-005, 009, 011 and 012 and OD-04, 05, 08 and 18 are [approved](architecture/platform-super-admin-architecture.md#decided)**; ADR-006, 007, 008 and 010 are not.
 2. **R-0: CI. Done** (PR #42): the [jobs](platform-super-admin-testing.md#ci-today) for the existing application, required on `main`. No platform code.
 
 ## Recommended order
@@ -13,7 +13,7 @@ Before R-A is deployed, a small release makes `staging.sh` tolerate the new role
 
 Changes to the suggested order:
 
-- The platform audit table and writer belong to **A**: every later task writes to it. H is the reading side.
+- The platform audit table belongs to **A** and its writer to **B**, the first task that has something to write. H is the reading side.
 - The dashboard (**D**) comes after the data it counts.
 - Security validation is split, so that the MVP is validated before it is used.
 - TOTP is built in **B**, before the bootstrap command that enrols it.
@@ -26,25 +26,59 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 
 | | |
 | --- | --- |
-| Scope | Platform tables, including invitations and pending MFA replacements, `BusinessStatus`, `first_activated_at`, database roles, grants and guards, platform audit writer |
-| Depends on | R-0; ADR-005, 009, 011, 012 approved; OD-04, 05, 08 |
-| Backend | `platform` module skeleton, second connection with the role check; `reactivateBusiness` lifts `INACTIVE` only |
+| Scope | `platform_administrators`, `platform_audit_logs`, `owner_invitations`, `BusinessStatus`, `first_activated_at`, database roles, grants and guards. **No runtime platform connection** ([OD-16](architecture/platform-super-admin-architecture.md#deferred-od-16)). **No session, token or authenticator table**: see R-B |
+| Depends on | R-0 (done); ADR-005, 009, 011, 012 and OD-04, 05, 08 (approved). [Prerequisites](#r-a-prerequisites) |
+| Backend | No platform module, connection or setting. Only what the new status needs in existing code: `reactivateBusiness` lifts `INACTIVE` only |
 | Frontend | None |
 | Database | Migration; `01-roles.sh`, `staging.sh`, runbook step for the role |
 | Security | Exact grant list; guards that hold without a tenant setting |
 | Testing | Grant matrix and guards, existing isolation tests, migration on a copy with data |
 | Accept | SR-04, 05, 06, 14, 21; current behaviour unchanged |
-| Open risks | NF-04, 08, 11, 12, 15, 16, 17; N-1, 3, 4; A-4, 5, 7 |
+| Open risks | NF-04, 08, 11, 12, 15, 16, 17; N-1, 3, 4; A-4, 5, 7; C-3, 4, 6, 7 |
+
+#### R-A prerequisites
+
+Approving the ADRs does not start R-A. It is a separate task with its own review, tests and approval.
+
+**Before R-A starts**
+
+- [ ] The maintainer approves R-A as a task.
+- [x] `status_before_suspension` is kept ([ADR-012](decisions/ADR-012-business-lifecycle-and-owner-provisioning.md#settled-on-2026-12-28)).
+- [x] OD-16 is [deferred](architecture/platform-super-admin-architecture.md#deferred-od-16) and does not block R-A: the platform role is used only in controlled tests and database validation.
+
+**R-A delivers**
+
+- [ ] The platform identity table, `platform_administrators`, with no credential.
+- [ ] The separate platform role and login, with least-privilege grants and guards.
+- [ ] `BusinessStatus` and `first_activated_at`.
+- [ ] The platform audit table: append-only, no automatic deletion, no IP address collected.
+- [ ] Owner provisioning data: `owner_invitations` and the membership and user columns.
+
+**R-A does not deliver** `platform_credentials`, `platform_recovery_codes`, `platform_setup_tokens`, `platform_mfa_replacements`, `platform_sessions` or `platform_refresh_tokens`. They are deferred until ADR-006 and ADR-008 are reviewed and approved. An invitation token belongs to owner provisioning (ADR-012, approved) and stays in R-A.
+
+Until R-B is built, **no platform administrator can sign in**. R-A adds no temporary sign-in, does not reuse business sign-in, and stores no password or authenticator secret anywhere. It also adds no `PLATFORM_DATABASE_URL` or other runtime configuration.
+
+**R-A is accepted when**
+
+- [ ] Tests signed in as the restricted PostgreSQL roles, not only a superuser, cover grants, RLS, triggers and cross-tenant isolation, and show that the platform role cannot reach business operational records ([proof by tests](architecture/platform-super-admin-database-design.md#proof-by-tests)).
+- [ ] The migration runs as `shop_erp_owner` on a copy with data, and rollback is rehearsed: restoring the backup taken before the release. The previous version does not run on a migrated database ([runbook](deployment/staging-runbook.md)), so data entered since is lost.
+- [ ] Database-level security tests cover invitation redemption and business activation, replay and parallel attempts included. The public endpoint and its tests come with R-E.
+- [ ] The R-A rows of the [risk register](architecture/platform-super-admin-security-review.md#risk-register) are closed or explicitly deferred.
+
+**Before the new roles are deployed**
+
+- [ ] A release that makes `staging.sh` accept the new roles is deployed first (NF-08).
+- [ ] An operator creates the roles. Each deployment step needs approval.
 
 ### R-B: Authentication and authorization (MVP)
 
 | | |
 | --- | --- |
 | Scope | Sign-in with TOTP, setup, authenticator replacement, sessions, guards, permissions, claims of business tokens |
-| Depends on | R-A, whose tables include `platform_mfa_replacements`; ADR-006, 007; OD-01, 06, 09, 16. New TOTP and encryption code or dependency, to be reviewed |
-| Backend | `/platform/auth/*`, guards, lockout, step-up |
+| Depends on | R-A; ADR-006, 007 and 008 approved; OD-01, 06, 09, 16. New TOTP and encryption code or dependency, to be reviewed |
+| Backend | `platform` module, runtime connection with its startup role check, and audit writer, all after OD-16 is decided; `/platform/auth/*`, guards, lockout, step-up |
 | Frontend | Portal entry, sign-in, set-up, profile, security |
-| Database | No new migration: it uses the R-A tables. A change found necessary is its own migration in this task |
+| Database | Migration: credentials, recovery codes, setup tokens, MFA replacements, sessions and refresh tokens, with their grants |
 | Security | Separate keys, cookie, host |
 | Testing | Authentication, token confusion both ways, route inventory, sign-in overlapping each revocation, session cleanup |
 | Accept | SR-01, 02, 03, 07, 08, 09, 11, 18, 22 |
@@ -69,15 +103,15 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 | | |
 | --- | --- |
 | Scope | List, view, create with owner and invitation, accept invitation, suspend, reactivate |
-| Depends on | R-B; OD-03, 11 |
-| Backend | Single-business forms of the four seeds; provisioning transaction; endpoints; `POST /auth/accept-invitation`, which creates the credential; delivery: email if approved, and the test-only manual switch that startup and redemption refuse elsewhere; no access to a business before its activation |
+| Depends on | R-B; OD-03, 11, 13, 17; OD-18 (approved); OD-19 |
+| Backend | Single-business forms of the four seeds; provisioning transaction; endpoints; `POST /auth/accept-invitation`, which creates the credential; delivery: email if approved, and the test-only manual switch that startup and redemption refuse elsewhere; no access to a business before its activation; suspension, closure and disabling a member end the business access of existing sessions for good (NF-06), also in the existing calls of the Business Portal |
 | Frontend | Businesses and details; accept invitation screen, suspended message and audit labels in the Business Portal |
-| Database | None |
-| Deployment | `staging.sh` writes `DEPLOYMENT_ENVIRONMENT=staging` and refuses `test` and the manual switch |
+| Database | **Migration required** for NF-06: `businesses.sessions_valid_after`, the reactivation time, a time on the membership, an unchangeable session creation time, and a record of the latest session time. The form of the second and third is OD-19 ([OD-18](architecture/platform-super-admin-security-design.md#ending-business-access-of-existing-sessions)). Designed and validated first; not written |
+| Deployment | `staging.sh` writes `DEPLOYMENT_ENVIRONMENT=staging` and refuses `test` and the manual switch; clock controls in the runbook |
 | Security | Both audit logs; platform actions classified for the business log |
-| Testing | All or nothing on each failing step; the new business works end to end; suspension |
-| Accept | SR-12, 13, 14, 19, 23; a new owner can sign in and record a sale without SQL |
-| Open risks | NF-02, 05, 06, 17; N-1, 5; A-4, 6 |
+| Testing | All or nothing on each failing step; the new business works end to end; suspension, closure and disabling a member, with the eleven [scenarios](architecture/platform-super-admin-security-design.md#acceptance-scenarios-of-sr-24) of SR-24, clock rollback included; repeated and parallel suspend and reactivate |
+| Accept | SR-12, 13, 14, 19, 23, 24; a new owner can sign in and record a sale without SQL |
+| Open risks | NF-02, 05, 06 (must be closed here), 17; N-1, 5; A-4, 6; C-1, 2, 9, 10 |
 
 ### R-F: Owner management (MVP)
 
@@ -126,7 +160,7 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 | --- | --- |
 | Scope | Platform host in Caddy and DNS, secrets, IP restriction (OD-12), review against OWASP ASVS, backup and restore |
 | Depends on | All MVP tasks. Each deployment step needs approval |
-| Accept | Every MVP requirement (SR-01 to 15 and 18 to 23) passes; restore test passes; independent security review of the code; an approved delivery method for invitations (OD-03 or OD-17), manual links being no option |
+| Accept | Every MVP requirement (SR-01 to 15 and 18 to 24) passes; restore test passes; independent security review of the code; an approved delivery method for invitations (OD-03 or OD-17), manual links being no option |
 | Open risks | NF-07, 08, and every [register](architecture/platform-super-admin-security-review.md#risk-register) row that blocks production |
 
 ### R-I: Support access (Phase 2)
@@ -141,7 +175,7 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 | Security | Threat review before code |
 | Testing | Expiry, revocation, sign-out, other business, areas, writes refused |
 | Accept | SR-16, 17 |
-| Open risks | A-3 |
+| Open risks | A-3; C-8 |
 
 ### R-K: Monitoring (Phase 2)
 

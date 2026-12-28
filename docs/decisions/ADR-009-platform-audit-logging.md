@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-28). Not implemented. [Revisions](#revisions).
+**Approved** by the maintainer on 2026-12-28. Not implemented. [Approval](#approval), [revisions](#revisions).
 
 ## Context
 
@@ -44,7 +44,28 @@
 
 ## Open questions
 
-- Retention of platform records, and whether storing client IP addresses is acceptable ([OD-08](../architecture/platform-super-admin-architecture.md#open-decisions)).
+Production policies, deferred by [OD-08](../architecture/platform-super-admin-architecture.md#decided). Neither blocks R-A.
+
+- How long platform records are kept. It needs legal and operational review before production.
+- Whether client IP addresses may be stored. It needs privacy and legal review.
+
+## Approval
+
+Approval records the direction. It does not approve implementation: each task needs its own approval. The maintainer's requirements:
+
+- A dedicated platform audit log, separate from business audit logs.
+- Important administrative activity is recorded, with actor, action, target, time and, where applicable, reason: business creation, suspension, reactivation, administrator management, authentication and security-sensitive operations.
+- Existing audit conventions and redaction rules are reused where appropriate.
+- Records are append-only at the application and database permission level.
+- Passwords, tokens, MFA secrets and other authentication secrets are never logged.
+
+Conditions of OD-08:
+
+| Topic | Condition |
+| --- | --- |
+| Retention | The system is ready for a retention policy. R-A deletes no record automatically. Keeping records indefinitely is **not** the final production policy |
+| IP addresses | The model can hold them. **None is collected** until the privacy and legal review is done. No unnecessary personal information is stored |
+| Tamper protection | Append-only records, restricted database permissions, no application endpoint that edits or deletes, protected backups, restricted direct database access. No claim that the log is tamper-proof |
 
 ## Revisions
 
@@ -53,3 +74,4 @@
 | 2026-12-28 | First version, then changes from the first security review |
 | 2026-12-28 | Task 1.1: separate transaction for refusals; protection against change; limits on what the platform role may add |
 | 2026-12-28 | Task 1.2: authenticator replacement events |
+| 2026-12-28 | Approved, with the conditions of OD-08 |

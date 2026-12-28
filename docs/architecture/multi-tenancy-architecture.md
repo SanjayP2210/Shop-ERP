@@ -69,7 +69,7 @@ RLS is recommended from the first tenant-owned table: a financial system's worst
 - Policies define both `USING` and `WITH CHECK`, and compare against `NULLIF(current_setting('app.tenant_id', true), '')::uuid`, so a missing setting denies access instead of erroring.
 - The application role is not the table owner, not a superuser and has no `BYPASSRLS`. Also use `FORCE ROW LEVEL SECURITY`.
 - Views need `security_invoker` (PostgreSQL 15 or later). Materialized views are not protected by RLS.
-- Platform administration across tenants, if needed, uses a separate, audited path and role. [Proposed](platform-super-admin-architecture.md), not implemented: it gets [no grant on business records](platform-super-admin-database-design.md#grants) and does not bypass RLS.
+- Platform administration across tenants, if needed, uses a separate, audited path and role. [Approved](../decisions/ADR-011-platform-tenant-data-isolation.md), not implemented: it gets [no grant on business records](platform-super-admin-database-design.md#grants) and does not bypass RLS.
 
 ## Background jobs
 

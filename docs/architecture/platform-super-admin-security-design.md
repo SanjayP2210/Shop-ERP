@@ -145,6 +145,8 @@ The first activation of a business is recorded once. After it, the platform API 
 
 The business row is locked, activation and the token are checked again under the lock, the password is **inserted**, never updated, and activation revokes every other invitation and deactivates every other membership of that business ([steps](platform-super-admin-database-design.md#redemption-and-first-activation)). No session is issued.
 
+Safeguards of the token: 256 random bits from the existing `createToken`, only its hash stored, and the hash never in a response, log or audit entry. There is no attempt counter on an invitation, because a wrong token matches no row; the rate limit per address protects the public endpoint, and a password is hashed only after a live invitation was found. The request names no business: it comes from the invitation, which can never change its business or user.
+
 ### Manual links are for tests only
 
 A manual link lets whoever holds it set the owner's password, and then hand that password over while still knowing it. Therefore:
@@ -184,6 +186,92 @@ The administrator never receives or chooses the owner's password. Requirements b
 ### What invitations cannot protect against
 
 The administrator who creates a business decides who its first owner is, by any method. What limits it: a business never activated holds no data, and after activation the platform cannot add another. An intended owner who finds the business already taken must report it; reusing their email then needs [NF-05](platform-super-admin-security-review.md#risk-register). Someone who does hold another's password loses it only when that person uses the existing change password, which also ends other sessions.
+
+## Ending business access of existing sessions
+
+**Decided by the maintainer on 2026-12-28. Not built: R-E builds it and so closes [NF-06](platform-super-admin-security-review.md#risk-register).** Suspending a business, closing it (its owner sets it to `INACTIVE`) and disabling a member each end the access of existing sessions **for good**. Reactivating, reopening or enabling again does not bring it back: the person signs in again.
+
+Three things are kept apart:
+
+| | Question | Decided by | Affected by these events |
+| --- | --- | --- | --- |
+| Account-level authentication | Who is it? | The session: open, account active | No. Signing in works, and the session stays open |
+| Business-level authorization | May this person work in this business now? | Business `ACTIVE` and activated, membership `ACTIVE`, role | Yes, while suspended, closed or disabled |
+| Business-specific session validity | Is **this session** new enough for this business? | The controls below | Yes, for good |
+
+A request needs all three. The third is what is missing today.
+
+Today a session belongs to a user. The business is chosen after sign-in and can be switched, and every request reads the session and the membership again. A status check alone refuses a suspended business, and lets the same sessions in again afterwards.
+
+| | A. Revoke the sessions | B1. Generation number stored in the session | B2. `sessions_valid_after` (approved) |
+| --- | --- | --- | --- |
+| How | Suspending sets `revoked_at` | Suspending raises the number of the business; a session with another number is refused | Suspending moves a time on the business; a session **created** at or before it is refused there |
+| Security | Misses sessions that have another business selected, or none, unless every member is signed out everywhere | A number stored when the business is selected lets an old session select again and get the new number. Safe only with one stored per session and business | Covers every session, whatever it has selected. An old one can never qualify, because its creation time never changes |
+| Database | No column, but the platform role needs `UPDATE` on `sessions`, which [ADR-011](../decisions/ADR-011-platform-tenant-data-isolation.md) denies | A column on the business and a new table | One column. `sessions.created_at` exists |
+| Cost per request | None | One more lookup | None: both rows are read already |
+| Sign-in at the same moment | Survives if it commits after the revocation, unless sign-in also locks the business | Depends on when the number is read | Refused by its creation time, whenever it commits |
+| Failure | Safe in one transaction | Safe in one statement | Safe in one statement |
+
+### Controls
+
+| Control | Set when | Refuses in that business | Status |
+| --- | --- | --- | --- |
+| 1. `businesses.sessions_valid_after` | The business is suspended or closed | Sessions created at or before it | Approved: [OD-18](platform-super-admin-architecture.md#decided) for suspension, extended to closure |
+| 2. Reactivation time of the business | The business becomes `ACTIVE` again, from either status and by any way, `business:reactivate` included | Sessions created at or before it, so also those opened **while** it was suspended or closed | Behaviour required by the maintainer. Storage: [OD-19](platform-super-admin-architecture.md#open-decisions) |
+| 3. Membership time | A membership is disabled, and again when it is enabled | Sessions of **that member** created at or before it | Behaviour required by the maintainer. Storage: OD-19 |
+
+Why control 1 is not enough: reactivation does not reset it, so a session opened during a suspension is newer than it and would work after reactivation. And it belongs to the whole business: using it for one member would sign everyone out. OD-18 itself is unchanged.
+
+A session may use a business only if it is newer than **every** time that is set. An empty time means that the event never happened.
+
+### Rules
+
+- The database sets each time in the **same statement** as the status change, after the row is locked. Neither changes without the other, whichever code path makes the change.
+- All times are UTC and come from the database clock (`clock_timestamp()`), never from the API. R-E has to make sure of this for `sessions.created_at`.
+- The creation time of a session never changes. Refreshing keeps the session, so it cannot revive anything. A trigger refuses a change by any role.
+- **Nothing resets a time:** it is never cleared or moved back. Reactivation leaves `sessions_valid_after` as it is.
+- One function decides on session validity: on every request, when selecting or switching a business, and for the list of businesses. It reads rows that each request reads already.
+- Only that business, or that membership, is concerned. The user's other businesses stay open in the same session, and the user is told to sign in again for this one.
+- The moment of an event is its stored time. A sign-in after a stored reactivation time counts as after it. The status change is therefore the last change before the commit.
+- A membership is never deleted, only disabled, or its time would be lost. The application does not delete any today; R-E makes sure that its database role cannot.
+- A request that passed the check before the event committed may finish.
+- Platform sessions belong to no business and are not ended. Support grants of Phase 2 must end too (C-8).
+
+What this does not cover: disabling the whole **account** (`users.status`) and enabling it again. No screen or endpoint does that today. Whoever adds one has to end the sessions of the account.
+
+### Clock rollback
+
+This applies to all three controls. A clock set back after an event changes nothing for old sessions: both times are stored. A clock set back **before** an event is the danger, because the stored time could then lie before the creation of an existing session. Therefore:
+
+- The stored time is the **latest** of the database clock, its own earlier value, and the latest creation time of any session so far. So it is never earlier than an existing session.
+- If that latest time cannot be read, the change of status fails and nothing changes. Whoever asked for it sees the error.
+- **Fail closed:** while the clock is behind the stored time, new sessions are refused in that business, or for that member, too, until the clock has passed it. Access is lost for a while; no old session is let in.
+- The platform role may not read `sessions`, and [ADR-011](../decisions/ADR-011-platform-tenant-data-isolation.md) stays as it is. R-E therefore needs a record of the latest session time that each of these events can read, updated under a lock by each sign-in. Its form is part of the R-E migration design, which is not written.
+
+Operational controls, to be added to the runbook with R-E:
+
+- Time synchronisation on the database host that corrects gradually, with an alert on drift or loss of synchronisation.
+- Nobody sets the clock back while the API runs. After a jump, or after resuming a VM snapshot, check the clock before starting the API.
+- A stored time that lies in the future, from a clock that was ahead, is corrected by a reviewed operator procedure, not by the application.
+- Restoring a dump from before an event also loses the event and its time: that is [NF-07](platform-super-admin-security-review.md#risk-register).
+
+### Acceptance scenarios of SR-24
+
+All are tests of R-E. "Old" means created before the event.
+
+| # | Scenario |
+| --- | --- |
+| 1 | Suspension: an old session is refused during it and after reactivation |
+| 2 | Closure by the owner: an old session, the owner's own included, is refused while closed and after reopening, by the portal and by `business:reactivate` |
+| 3 | Disabling a member: an old session of that member is refused while disabled and after enabling again. Other members of the business are not affected |
+| 4 | Another business of the same user stays accessible in the same session, in 1, 2 and 3 |
+| 5 | A session opened **during** a suspension or closure, or while the member is disabled, works in other active businesses, is refused in this one, and is still refused after reactivation or enabling |
+| 6 | A sign-in after reactivation, reopening or enabling gives access |
+| 7 | Refreshing, during or after the event, does not restore access |
+| 8 | Selecting or switching to the business does not restore access, whatever the session had selected before |
+| 9 | Sign-in, refresh and selecting a business, each held open across each event and across its reversal, leave no old session valid. Two events at the same moment do not either |
+| 10 | With the clock set back before the event, after it, and before its reversal, no old session works |
+| 11 | An event that fails at any step, the audit record included, changes neither status nor time |
 
 ## Browser
 
@@ -227,14 +315,15 @@ The platform log is separate from business audit logs in table, writer, permissi
 | Businesses and owners | Create, suspend, lift, reactivate; owner add, disable, enable; invitation issue and revoke |
 | Support (Phase 2) | Request, approval, refusal, cancel, revoke |
 
-- Each entry: actor, action, target, business, time, outcome, request ID, IP address, reason, and the changed values from an allow-list.
+- Each entry: actor, action, target, business, time, outcome, request ID, reason, and the changed values from an allow-list. An IP address is **not collected** until a privacy and legal review allows it ([OD-08](platform-super-admin-architecture.md#decided)).
+- No record is deleted automatically. The retention period is a production policy still to be set.
 - A change and its record commit together. **Failures and refusals are written in their own transaction**, so a rollback cannot remove them.
 - Never recorded: passwords, codes, tokens, links, hashes, secrets, or what was typed into a failed sign-in.
 - Nobody can change or delete entries through the application. The schema owner and the server operator can; off-host backups are the check. A fault in the platform process could insert false entries.
 
 ## Secrets
 
-- New secrets: `PLATFORM_JWT_SECRET`, `PLATFORM_MFA_KEY`, `PLATFORM_DATABASE_URL`. New settings: `DEPLOYMENT_ENVIRONMENT`, `PLATFORM_MANUAL_INVITATIONS`. All are validated at startup.
+- New secrets: `PLATFORM_JWT_SECRET`, `PLATFORM_MFA_KEY`, `PLATFORM_DATABASE_URL`. New settings: `DEPLOYMENT_ENVIRONMENT`, `PLATFORM_MANUAL_INVITATIONS`. All are validated at startup. None is added in R-A: `PLATFORM_DATABASE_URL` waits for [OD-16](platform-super-admin-architecture.md#open-decisions).
 - Monitoring returns states and versions only.
 
 ## Support access controls (Phase 2, not in the first release)
@@ -268,6 +357,7 @@ No emergency override.
 | SR-12 | Every change and refusal is audited | A test per endpoint finds the record; a failed audit write leaves no change; a refused action leaves a record |
 | SR-13 | No administrator chooses a password for another account through the API | No endpoint accepts one; redemption only inserts |
 | SR-14 | Suspension is effective | Members are refused at once; neither the business role nor `business:reactivate` lifts it |
+| SR-24 | Suspension, closure and disabling a member end business access for good | A session opened before or during one of them is refused in that business, also after it is reversed; a new sign-in is needed. Other businesses are not affected. The eleven [scenarios](#acceptance-scenarios-of-sr-24) pass, clock rollback included. Not built ([NF-06](platform-super-admin-security-review.md#risk-register)) |
 | SR-15 | An activated business is closed to the platform role and API | After first activation, adding a member, inviting and changing its configuration are refused, also when attempted in parallel with activation. Of what the platform prepared before, no invitation and no membership but the redeemer's stays active; the configuration stays. Nobody can use a business that was never activated |
 | SR-16 | Support access expires and is revocable | Refused after expiry, revocation and sign-out |
 | SR-17 | Support access is read-only and recorded | No support route changes data; each request has a record |

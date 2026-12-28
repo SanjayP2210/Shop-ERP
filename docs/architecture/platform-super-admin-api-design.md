@@ -51,13 +51,15 @@ Every change and refusal is written to the platform audit log; **B** marks chang
 | `GET /businesses/:businessId` | `businesses:view` | | Profile, `timezone`, `currency`, `status`, dates, `memberCount` | `404 BUSINESS_NOT_FOUND` | |
 | `POST /businesses` | `businesses:create` and `owners:create` and `owners:invite`, **S** | `code` (1 to 30, `A-Z 0-9 -`), `name`, `timezone`, `currency` (`INR`), optional profile fields; `owner`: `name`, `email` | `201`: business, owner, `invitation` | `409 BUSINESS_CODE_EXISTS`, `409 OWNER_ACCOUNT_EXISTS`, `409 INVITATION_DELIVERY_UNAVAILABLE` | **B** |
 | `POST /businesses/:businessId/suspend` | `businesses:suspend` **S** | `reason` | Business | `404`, `409 ALREADY_SUSPENDED` | **B** |
-| `POST /businesses/:businessId/reactivate` | `businesses:reactivate` **S** | `reason` | Business, with the status it returns to | `404`, `409 ALREADY_ACTIVE` | **B** |
+| `POST /businesses/:businessId/reactivate` | `businesses:reactivate` **S** | `reason`, `expectedStatus` (`SUSPENDED` or `INACTIVE`) | Business, with the status it returns to | `404`, `409 ALREADY_ACTIVE`, `409 STATUS_CHANGED` | **B** |
 
 - `invitation`: `delivery`, `expiresAt`, and `link` **only for `MANUAL` delivery, which exists only in a `test` environment** ([rules](platform-super-admin-security-design.md#manual-links-are-for-tests-only)).
 - [Claim codes](platform-super-admin-security-design.md#claim-codes-a-proposal-not-approved) are not approved, so no endpoint for them is specified.
 - An owner's email is required, so that it can be verified. Phone-only owners are not created by the platform.
 - `OWNER_ACCOUNT_EXISTS`: an existing account is not made owner of another business without its holder's acceptance (AD-23). Not in the MVP.
-- `reactivate` lifts a suspension or undoes the owner's deactivation. It touches no membership.
+- `reactivate` lifts a suspension or undoes the owner's deactivation. It touches no membership. `expectedStatus` is the status the administrator saw: without it, a repeated request could first lift a suspension to `INACTIVE` and then also undo the owner's deactivation.
+- `suspend` also sets `sessions_valid_after`. `reactivate` does not change it, and records the time of the reactivation, so that sessions opened meanwhile stay refused.
+- `suspend` and `reactivate` lock the business row and read the status again. A second suspension answers `409` and leaves `status_before_suspension` as it is.
 - Profile fields are validated as on the business profile endpoints.
 
 ## D. Owners
@@ -132,3 +134,18 @@ The API does not receive its commit today. The public `GET /api/v1/health` stays
 | `POST /api/v1/auth/accept-invitation` | public, same origin, rate limited | `token`, `newPassword` | `null`; no session | `400 INVITATION_INVALID` for every refused token, `VALIDATION_FAILED` |
 
 Its audit record is in the business audit log, as the new owner (`member.accept-invitation`).
+
+### Sessions older than a suspension, closure or disabling
+
+With R-E, business authentication checks whether the session is new enough for the business ([controls](platform-super-admin-security-design.md#ending-business-access-of-existing-sessions)). No request field or token claim can influence this.
+
+The existing calls that close a business and that activate or deactivate a member keep their requests and answers. Their effect becomes permanent for existing sessions.
+
+| Existing call | With a session from before or during the event, also after it is reversed |
+| --- | --- |
+| `POST /api/v1/auth/login` | Works during the event: it is account-level. The new session does not list this business |
+| Any business endpoint | Refused for that business |
+| `POST /api/v1/auth/select-business` | Refused for that business, and works for the user's others |
+| `POST /api/v1/auth/refresh` | May succeed, because the session still serves other businesses. It does not list this business or make it active |
+
+After the reversal the answer has to tell the user to sign in again. Its error code is chosen in R-E; it must not be `401`, which makes the frontend refresh and repeat.
