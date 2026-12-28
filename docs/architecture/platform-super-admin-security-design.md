@@ -269,6 +269,7 @@ No emergency override.
 | SR-12 | Every change and refusal is audited | A test per endpoint finds the record; a failed audit write leaves no change; a refused action leaves a record |
 | SR-13 | No administrator chooses a password for another account through the API | No endpoint accepts one; redemption only inserts |
 | SR-14 | Suspension is effective | Members are refused at once; neither the business role nor `business:reactivate` lifts it |
+| SR-24 | Suspension ends sessions for good | A session opened before a suspension is refused during it and after it is lifted. Re-enabling a business brings back no earlier session ([NF-06](platform-super-admin-security-review.md#risk-register), open) |
 | SR-15 | An activated business is closed to the platform role and API | After first activation, adding a member, inviting and changing its configuration are refused, also when attempted in parallel with activation. Of what the platform prepared before, no invitation and no membership but the redeemer's stays active; the configuration stays. Nobody can use a business that was never activated |
 | SR-16 | Support access expires and is revocable | Refused after expiry, revocation and sign-out |
 | SR-17 | Support access is read-only and recorded | No support route changes data; each request has a record |

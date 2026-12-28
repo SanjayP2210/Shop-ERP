@@ -17,6 +17,8 @@ Conventions as in the [database architecture](database-architecture.md): UUID v7
 | `subscription_plans`, `business_subscriptions` | Not designed | | Future |
 | Platform permission tables | | | Only with a second platform role |
 
+R-A creates none of `platform_credentials`, `platform_recovery_codes`, `platform_setup_tokens`, `platform_mfa_replacements`, `platform_sessions` or `platform_refresh_tokens`. Their design depends on ADR-006 and ADR-008, which are still proposed: they, and their grants, come with [R-B](../platform-super-admin-implementation-roadmap.md#r-b-authentication-and-authorization-mvp) after approval.
+
 Reused: `businesses`, `users`, `business_memberships`, `roles`, `role_permissions`, `permissions`, `audit_logs` and the configuration tables of a new business. `password_reset_tokens` is **not** used by the platform.
 
 ## Changes to existing tables
@@ -24,7 +26,7 @@ Reused: `businesses`, `users`, `business_memberships`, `roles`, `role_permission
 | Change | Detail |
 | --- | --- |
 | `businesses.status` | New enum `BusinessStatus` (`ACTIVE`, `INACTIVE`, `SUSPENDED`). Existing values convert unchanged |
-| `businesses.status_before_suspension` | Nullable. A check keeps it set exactly while `SUSPENDED` |
+| `businesses.status_before_suspension` | Nullable. A check keeps it set exactly while `SUSPENDED`. Records what lifting the suspension returns to; grants no access by itself |
 | `businesses.first_activated_at` | When a first owner set a password. **Default `now()`**; only platform provisioning inserts `NULL`. Existing rows get `created_at`. Once set, it never changes |
 | `business_memberships.disabled_by_platform_at` | Nullable. Set when the platform disables an owner, cleared on any activation |
 | `users.email_verified_at` | Nullable. Set when an invitation delivered by email is redeemed. Sign-in of existing users does not depend on it |

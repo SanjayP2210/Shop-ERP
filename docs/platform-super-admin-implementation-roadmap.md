@@ -26,7 +26,7 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 
 | | |
 | --- | --- |
-| Scope | Platform tables, including invitations and pending MFA replacements, `BusinessStatus`, `first_activated_at`, database roles, grants and guards, platform audit writer |
+| Scope | `platform_administrators`, `platform_audit_logs`, `owner_invitations`, `BusinessStatus`, `first_activated_at`, database roles, grants and guards, platform audit writer. **No session, token or authenticator table**: see R-B |
 | Depends on | R-0 (done); ADR-005, 009, 011, 012 and OD-04, 05, 08 (approved). [Prerequisites](#r-a-prerequisites) |
 | Backend | `platform` module skeleton, second connection with the role check; `reactivateBusiness` lifts `INACTIVE` only |
 | Frontend | None |
@@ -43,16 +43,17 @@ Approving the ADRs does not start R-A. It is a separate task with its own review
 **Before R-A starts**
 
 - [ ] The maintainer approves R-A as a task.
-- [ ] `status_before_suspension` is confirmed or replaced ([ADR-012](decisions/ADR-012-business-lifecycle-and-owner-provisioning.md#to-settle-against-this-approval)).
-- [ ] R-A's session, refresh token, setup token, recovery code and MFA replacement tables follow ADR-006 and ADR-008, which are still proposed: approve both, or move those tables to R-B and R-C.
+- [x] `status_before_suspension` is kept ([ADR-012](decisions/ADR-012-business-lifecycle-and-owner-provisioning.md#settled-on-2026-12-28)).
 
 **R-A delivers**
 
-- [ ] Platform identity tables.
+- [ ] The platform identity table, `platform_administrators`, with no credential.
 - [ ] The separate platform role, login and connection, with least-privilege grants and guards.
 - [ ] `BusinessStatus` and `first_activated_at`.
 - [ ] The platform audit table and writer: append-only, no automatic deletion, no IP address collected.
 - [ ] Owner provisioning data: `owner_invitations` and the membership and user columns.
+
+**R-A does not deliver** `platform_credentials`, `platform_recovery_codes`, `platform_setup_tokens`, `platform_mfa_replacements`, `platform_sessions` or `platform_refresh_tokens`. They are deferred until ADR-006 and ADR-008 are reviewed and approved. An invitation token belongs to owner provisioning (ADR-012, approved) and stays in R-A.
 
 **R-A is accepted when**
 
@@ -71,10 +72,10 @@ Approving the ADRs does not start R-A. It is a separate task with its own review
 | | |
 | --- | --- |
 | Scope | Sign-in with TOTP, setup, authenticator replacement, sessions, guards, permissions, claims of business tokens |
-| Depends on | R-A, whose tables include `platform_mfa_replacements`; ADR-006, 007; OD-01, 06, 09, 16. New TOTP and encryption code or dependency, to be reviewed |
+| Depends on | R-A; ADR-006, 007 and 008 approved; OD-01, 06, 09, 16. New TOTP and encryption code or dependency, to be reviewed |
 | Backend | `/platform/auth/*`, guards, lockout, step-up |
 | Frontend | Portal entry, sign-in, set-up, profile, security |
-| Database | No new migration: it uses the R-A tables. A change found necessary is its own migration in this task |
+| Database | Migration: credentials, recovery codes, setup tokens, MFA replacements, sessions and refresh tokens, with their grants |
 | Security | Separate keys, cookie, host |
 | Testing | Authentication, token confusion both ways, route inventory, sign-in overlapping each revocation, session cleanup |
 | Accept | SR-01, 02, 03, 07, 08, 09, 11, 18, 22 |
@@ -100,14 +101,14 @@ Approving the ADRs does not start R-A. It is a separate task with its own review
 | --- | --- |
 | Scope | List, view, create with owner and invitation, accept invitation, suspend, reactivate |
 | Depends on | R-B; OD-03, 11 |
-| Backend | Single-business forms of the four seeds; provisioning transaction; endpoints; `POST /auth/accept-invitation`, which creates the credential; delivery: email if approved, and the test-only manual switch that startup and redemption refuse elsewhere; no access to a business before its activation |
+| Backend | Single-business forms of the four seeds; provisioning transaction; endpoints; `POST /auth/accept-invitation`, which creates the credential; delivery: email if approved, and the test-only manual switch that startup and redemption refuse elsewhere; no access to a business before its activation; suspension invalidates existing sessions for good (NF-06) |
 | Frontend | Businesses and details; accept invitation screen, suspended message and audit labels in the Business Portal |
-| Database | None |
+| Database | Migration for what NF-06 needs, such as a "sessions valid after" time |
 | Deployment | `staging.sh` writes `DEPLOYMENT_ENVIRONMENT=staging` and refuses `test` and the manual switch |
 | Security | Both audit logs; platform actions classified for the business log |
 | Testing | All or nothing on each failing step; the new business works end to end; suspension |
-| Accept | SR-12, 13, 14, 19, 23; a new owner can sign in and record a sale without SQL |
-| Open risks | NF-02, 05, 06, 17; N-1, 5; A-4, 6 |
+| Accept | SR-12, 13, 14, 19, 23, 24; a new owner can sign in and record a sale without SQL |
+| Open risks | NF-02, 05, 06 (required, must be closed here), 17; N-1, 5; A-4, 6 |
 
 ### R-F: Owner management (MVP)
 
@@ -156,7 +157,7 @@ Approving the ADRs does not start R-A. It is a separate task with its own review
 | --- | --- |
 | Scope | Platform host in Caddy and DNS, secrets, IP restriction (OD-12), review against OWASP ASVS, backup and restore |
 | Depends on | All MVP tasks. Each deployment step needs approval |
-| Accept | Every MVP requirement (SR-01 to 15 and 18 to 23) passes; restore test passes; independent security review of the code; an approved delivery method for invitations (OD-03 or OD-17), manual links being no option |
+| Accept | Every MVP requirement (SR-01 to 15 and 18 to 24) passes; restore test passes; independent security review of the code; an approved delivery method for invitations (OD-03 or OD-17), manual links being no option |
 | Open risks | NF-07, 08, and every [register](architecture/platform-super-admin-security-review.md#risk-register) row that blocks production |
 
 ### R-I: Support access (Phase 2)
