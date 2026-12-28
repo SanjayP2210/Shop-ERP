@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { type Row, assertRejected } from "./support/database.ts";
 import { type Shop, createShop } from "./support/fixtures.ts";
@@ -243,6 +244,29 @@ describe("platform role", () => {
     await link(prepared.tenantId, prepared.roleId);
   });
 
+  it("is held back by Row-Level Security also where no trigger refuses it first", async () => {
+    const t = { tenant_id: shop.tenantId, updated_at: new Date() };
+    const [permission] = await on.sql("INSERT INTO permissions (id, code) VALUES (gen_random_uuid(), 'test:policy') RETURNING id");
+    const inserts: Record<string, Row> = {
+      roles: { ...t, code: "SPY", name: "Spy" },
+      role_permissions: { tenant_id: shop.tenantId, role_id: shop.roleId, permission_id: permission!.id },
+      payment_methods: { ...t, name: "Spy", kind: "UPI" },
+      payment_method_accounts: { ...t, payment_method_id: shop.cashId, financial_account_id: shop.cashAccountId },
+      expense_categories: { ...t, name: "Spy" },
+      financial_accounts: { ...t, name: "Spy", kind: "CASH" },
+    };
+    for (const [table, values] of Object.entries(inserts)) {
+      await assertRejected(on.db.run(shop.tenantId, async (s) => {
+        await s.query("RESET ROLE"); // The change is rolled back with the refused insert.
+        await s.query(`ALTER TABLE ${table} DISABLE TRIGGER ${table}_platform_guard`);
+        await s.query("SET LOCAL ROLE shop_erp_platform");
+        await s.insert(table, values);
+      }), /row-level security policy "platform_unactivated_only"/);
+      // And with the trigger, it is the trigger that refuses.
+      await assertRejected(on.platform.run(shop.tenantId, (s) => s.insert(table, values)), /was activated by its owner/);
+    }
+  });
+
   it("adds to the business log only as the platform, and with the time of the database", async () => {
     const entry = (values: Row) => on.platform.run(shop.tenantId, (s) => s.insert("audit_logs", {
       tenant_id: shop.tenantId, action: "platform.business.suspend", entity_type: "business", entity_id: shop.tenantId, ...values,
@@ -308,6 +332,18 @@ describe("platform schema rules", () => {
     assert.deepEqual(rows.map((row) => row.relname), WITHOUT_RLS);
   });
 
+  it("is what staging.sh checks on the server", () => {
+    // It would notice a table that only this test knows after it has migrated and with the API stopped.
+    const script = readFileSync(new URL("../../deploy/staging/staging.sh", import.meta.url), "utf8");
+    const names = (start: string) => {
+      const list = script.split(start)[1]?.split(")")[0];
+      assert.ok(list, `staging.sh has no list after: ${start}`);
+      return [...list.matchAll(/'([a-z_]+)'/g)].map(([, name]) => name);
+    };
+    assert.deepEqual(names("OR c.relname IN ("), WITHOUT_RLS);
+    assert.deepEqual(names("AND c.relname NOT IN ("), Object.keys(PLATFORM_GRANTS).sort());
+  });
+
   it("has no SECURITY DEFINER function and no view", async () => {
     assert.deepEqual(await on.sql(`SELECT proname FROM pg_proc WHERE prosecdef AND pronamespace = 'public'::regnamespace`), []);
     assert.deepEqual(await on.sql(`SELECT relname FROM pg_class WHERE relkind IN ('v', 'm') AND relnamespace = 'public'::regnamespace`), []);
@@ -331,6 +367,9 @@ describe("platform schema rules", () => {
     const set = (values: Row) => on.platform.run(null, (s) => s.update("platform_administrators", on.administratorId, values));
     await set({ setup_completed_at: new Date(), status: "ACTIVE" });
     await assertRejected(set({ setup_completed_at: null }), /never cleared/);
+    await set({ setup_completed_at: "2001-01-01" });
+    const [row] = await on.sql("SELECT setup_completed_at > now() - interval '1 minute' AS recent FROM platform_administrators WHERE id = $1", [on.administratorId]);
+    assert.equal(row!.recent, true);
   });
 
   it("does not make an administrator a user of any business", async () => {

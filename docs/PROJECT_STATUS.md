@@ -52,7 +52,7 @@ Task IDs use `<phase>.<sequence>`. Task statuses are `NOT STARTED`, `IN PROGRESS
 | Decisions | ADR-005, 009, 011, 012 and OD-04, 05, 08, 18 approved on 2026-12-28 (`docs/platform-super-admin-decision-approvals`). Ending old sessions extended to closure and member disabling; storage open (OD-19). OD-16 deferred: no runtime platform connection in R-A. ADR-006, 007, 008, 010 and the other open decisions await approval |
 | Implementation | R-A, the [database foundation](platform-super-admin-implementation-roadmap.md#r-a-identity-and-database-foundation-mvp): in review (`feature/platform-super-admin-r-a-foundation`). Nobody can sign in to the platform, and the application does not use it |
 | Database changes | One [migration](architecture/platform-super-admin-database-design.md), `platform_foundation`, and the database role `shop_erp_platform` |
-| Testing | Database tests of R-A ([risk register](architecture/platform-super-admin-security-review.md#risk-register)). Not independently reviewed |
+| Testing | Database tests of R-A ([risk register](architecture/platform-super-admin-security-review.md#risk-register)). [Independent AI review](architecture/platform-super-admin-security-review.md#reviews-so-far) of the code: approved with conditions, findings fixed. Open: D-4 |
 | Deployment | Not Started. Needs a [release before it](deployment/staging-runbook.md#add-the-platform-roles) (NF-08), roles created by an operator, and approval |
 
 [Requirements](requirements/platform-super-admin-requirements.md), [architecture](architecture/platform-super-admin-architecture.md) and [roadmap](platform-super-admin-implementation-roadmap.md). Each further task needs its own approval.

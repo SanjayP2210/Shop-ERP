@@ -301,13 +301,13 @@ The application is offline from the backup until the new version answers. What h
 | The migration or the seed | The API stays stopped, and the command to restore the backup is printed |
 | The new version does not start or answer | The same command is printed |
 
-**Go back** with the `restore` command that `release` printed. If the release had no migration, `./staging.sh release <OLD_SHA>` keeps the data entered since. With one it stops, because the old version does not match the database. If the files of the stack changed too, first copy those of the old commit (step 4).
+**Go back** with the `restore` command that `release` printed. If the release had no migration, `./staging.sh release <OLD_SHA>` keeps the data entered since. With one it stops, because the old version does not match the database. If the files of the stack changed too, first copy those of the old commit (step 4), but none from before the [platform roles](#add-the-platform-roles) once these exist.
 
 ### Add the platform roles
 
 Once, on a server from before Platform Super Admin, whose `01-roles.sh` did not create them. Each step needs approval.
 
-1. **Release a version whose `staging.sh` accepts these roles, and which does not need them yet.** In step 3, set `SHA` to that commit instead of `origin/main`. An older `staging.sh` stops at every command once they exist, also when going back.
+1. **Release a version whose `staging.sh` accepts these roles, and which does not need them yet.** That is `99ca3a0fac76547ea6b040e1e5564a29ed9b6efb`: in step 3, set `SHA` to it instead of `git rev-parse origin/main`. An older `staging.sh` stops at every command once they exist, also when going back.
 2. Create the roles, as root on the VM. All or nothing. The login gets **no password**, so nobody can sign in with it over the network:
 
    ```bash
@@ -322,7 +322,7 @@ Once, on a server from before Platform Super Admin, whose `01-roles.sh` did not 
    ./staging.sh check
    ```
 
-3. Release the version that needs them, as above. Its migration gives them their grants. Without the roles, `release` stops before it changes anything.
+3. Release the version that needs them, as above. Its migration gives them their grants. Without the roles, or with wrong ones, `release` stops before it changes anything.
 
 Going back keeps the roles: a `staging.sh` from step 1 or later accepts a database with and without them. Do not copy an older one.
 

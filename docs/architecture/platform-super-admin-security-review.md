@@ -13,8 +13,9 @@
 | 5 | A separate AI agent (Claude Opus), read-only, without the author's reasoning | `843616e` | Approved with conditions: N-1 and N-3 to N-6 fixed, N-2 fixed as reported, NF-01 to 03 hold. New: 1 medium, 5 low, 1 informational (A-1 to A-7) |
 | 6 | The agent of review 5, which therefore knew the design | `aad09f4` | Approved with conditions: A-1 to A-5 and A-7 fixed, A-6 correctly open, earlier results hold. New: 2 low, 1 informational (B-1 to B-3) |
 | 7 | The author (AI), on the maintainer's request, of PR #43 against the existing code. **Not independent** | `3a68b84` | New: 1 high, 4 medium, 3 low (C-1 to C-8). C-9 and C-10, both medium, were found while recording OD-18 and what followed |
+| 8 | Two separate AI agents (Claude Opus), read-only, without the author's reasoning: one attacked the database as the restricted logins, one ran `staging.sh` with Docker replaced by stubs | `b4cdef0`, the code of R-A (PR #44) | Approved with conditions: 0 critical, 0 high, 2 medium, 8 low, 5 informational. No way found into business data, an activated business or a hash. The author reproduced the findings below and fixed them (D-1 to D-8) |
 
-Reviews 1 and 3 to 6 are AI reviews of the same model family, not a human review. Nothing was executed in these reviews: no code existed to test. What R-A tested later is in the [risk register](#risk-register).
+Reviews 1 and 3 to 6 are AI reviews of the same model family, not a human review. Nothing was executed in them: no code existed to test. Review 8 is the first one of code. It is an AI review of the same model family too, and did not see the fixes of its findings.
 
 Review 3 judged the findings of review 1: **verified fixed in the design** 4, 6, 8, 9, 10, 11; **partially addressed** 1, 2 (NF-01, 04), 3 (NF-03), 5 (NF-04, 14), 7 (NF-08). The statuses in the table below are the author's, as they were before that review.
 
@@ -54,7 +55,7 @@ Status `Addressed, unverified` means the design now describes a control; only an
 
 ## Risk register
 
-All findings of reviews 3 to 7, with their severities. NF- is review 3, N- is review 4, A- is review 5, B- is review 6, C- is review 7. "Task" is where the work belongs. "Blocks task" follows the review. "Blocks production" follows the review for NF-07 to 09; for the others, N-, A-, B- and C- included, it is the author's proposal. **Open** means nothing was changed to remove the risk. **Verified in the design** means that an independent reader confirmed the text. **Tested in R-A** means that database tests with restricted roles prove the database part ([proof by tests](platform-super-admin-database-design.md#proof-by-tests)); the code of R-A had no independent review.
+All findings of reviews 3 to 8, with their severities. NF- is review 3, N- is review 4, A- is review 5, B- is review 6, C- is review 7, D- is review 8. "Task" is where the work belongs. "Blocks task" follows the review. "Blocks production" follows the review for NF-07 to 09; for the others, N-, A-, B- and C- included, it is the author's proposal. **Open** means nothing was changed to remove the risk. **Verified in the design** means that an independent reader confirmed the text. **Tested in R-A** means that database tests with restricted roles prove the database part ([proof by tests](platform-super-admin-database-design.md#proof-by-tests)); its code had review 8.
 
 | ID | Severity | Finding | Task | Required remediation | Required automated tests | Blocks task | Blocks production | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -101,9 +102,18 @@ All findings of reviews 3 to 7, with their severities. NF- is review 3, N- is re
 | C-8 | Low | An approved support grant would work again after a suspension is lifted | R-I | End open grants at suspension | Grant refused after lift | R-I | No | Open |
 | C-9 | Medium | A clock set back before a suspension could store a time earlier than an existing session, which would stay valid | R-E | Store the latest of clock, earlier value and latest session time; fail closed; clock controls in the runbook | Scenario 10 of SR-24 | R-E | Yes | Design changed, not verified |
 | C-10 | Medium | With `sessions_valid_after` alone, a session opened during a suspension would work after reactivation, because reactivation does not reset it | R-E | A second control: the reactivation time. OD-18 unchanged | Scenario 5 of SR-24 | R-E | Yes | Behaviour required by the maintainer; storage in OD-19; not verified |
+| D-1 | Medium | The tests passed with several guards removed: the sweep of invitations, the activation check at redemption, the owner role, two locking triggers, a lock, a policy | R-A | A test for each | Remove each guard: a test fails | R-A | No | Fixed and tested in R-A |
+| D-2 | Medium | After an unfinished release, `staging.sh` could name an old dump as the way back. Older than R-A | R-A | Sort the dumps | Several dumps | R-A deployment | Yes | Fixed. Tried outside the VM |
+| D-3 | Low | With an old snapshot, the platform could invite an account that has a password. At the same moment as another redemption it still can | R-A, R-E | Refuse other isolation levels (R-A); check again and only insert at redemption (R-E) | Old snapshot (R-A); account with a password (R-E) | R-E | Yes | R-A part fixed and tested. Open in R-E |
+| D-4 | Low | The database cannot tell who acted: the platform login may name any administrator, and the application role may add `platform.*` entries, also backdated | R-A, R-B | State the limit; refuse `platform.*` to the application role | Entry refused | No | Yes | Limit documented. **The refusal needs a decision**, because it takes a right from the application role |
+| D-5 | Low | A suspended business could be activated if the application did not check | R-A | Refuse it in the trigger | Activation while suspended | No | No | Fixed and tested in R-A |
+| D-6 | Low | Times of invitations, setup and activation could be set freely | R-A | Database time | Supplied time ignored | No | No | Fixed and tested in R-A |
+| D-7 | Low | `staging.sh` accepted a platform login with a password, with replication or without `CONNECT`, wrong grants, and noticed a wrong role only after migrating | R-A | Check all of these, and the roles before the API stops | Each fault | R-A deployment | Yes | Fixed. Tried outside the VM. CI does not run `staging.sh`; a test compares its lists |
+| D-8 | Low | A failed migration hid its cause, and `init` did not check for the platform roles | R-A | No `BEGIN` in the file; check in `init` | Migration without the roles, and one that fails at its end | R-A deployment | No | Fixed. Tried outside the VM |
+| D-9 | Informational | The platform login can hold locks on businesses for as long as it likes | R-B | `idle_in_transaction_session_timeout` and `statement_timeout` with the connection | Open transaction is ended | No | No | Open |
 
 Found by the author while fixing N-1, and confirmed by review 5: the platform role could insert an invitation already marked as consumed, and so spoil the search for the redeemer. Such inserts are now refused.
 
 ## For the next independent reviewer
 
-Read-only. Check the wording changes for B-1 to B-3, and that the verified findings still hold. Try to break them: a membership that survives activation or is used before it, a session that survives a revocation, any way to a manual link in production, a deadlock or lock order that strands an account. Then check that the register is complete and its blocking flags are reasonable.
+Read-only. Check the fixes of D-1 to D-8, the wording changes for B-1 to B-3, and that the verified findings still hold. Try to break them: a membership that survives activation or is used before it, a session that survives a revocation, any way to a manual link in production, a deadlock or lock order that strands an account. Then check that the register is complete and its blocking flags are reasonable.

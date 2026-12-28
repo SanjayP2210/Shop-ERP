@@ -117,6 +117,38 @@ describe("invitation", () => {
     await assertRejected(again({ tokenHash: "the-token-itself" }), /token_hash_check/);
   });
 
+  it("is refused for an account that got its password while the platform looked at an old state", async () => {
+    const [p, elsewhere] = [await prepareBusiness(on), await prepareBusiness(on)];
+    await on.platform.run(null, (s) => s.update("owner_invitations", p.invitationId, { revoked_at: new Date() }));
+    for (const isolation of ["REPEATABLE READ", "SERIALIZABLE"]) {
+      for (const add of [(s: Session) => addMember(s, p, elsewhere.userId), (s: Session) => invite(s, on, p, p.userId)]) {
+        await assertRejected(on.platform.run(p.tenantId, async (s) => {
+          await s.query("SELECT count(user_id) FROM user_credentials");
+          await add(s);
+        }, isolation), /READ COMMITTED/);
+      }
+    }
+  });
+
+  it("records the time of the database when it is used or revoked", async () => {
+    const [used, revoked] = [await prepareBusiness(on), await prepareBusiness(on)];
+    await on.api.run(null, (s) => s.update("owner_invitations", used.invitationId, { consumed_at: "2001-01-01" }));
+    await on.platform.run(null, (s) => s.query("UPDATE owner_invitations SET revoked_at = '-infinity' WHERE id = $1", [revoked.invitationId]));
+    const rows = await on.sql("SELECT coalesce(consumed_at, revoked_at) > now() - interval '1 minute' AS recent FROM owner_invitations WHERE id IN ($1, $2)",
+      [used.invitationId, revoked.invitationId]);
+    assert.deepEqual(rows, [{ recent: true }, { recent: true }]);
+  });
+
+  it("is not used in an activated business, even if the schema owner put it there", async () => {
+    const shop = await createShop(on.db);
+    const { invitationId } = await on.db.run(null, async (s) => {
+      await s.query("RESET ROLE");
+      return invite(s, on, shop, shop.userId);
+    });
+    await assertRejected(
+      on.api.run(null, (s) => s.update("owner_invitations", invitationId, { consumed_at: new Date() })), /was activated by its owner/);
+  });
+
   it("is the only live one of its business", async () => {
     const p = await prepareBusiness(on);
     const second = () => on.platform.run(null, (s) => invite(s, on, p, p.userId));
@@ -253,6 +285,28 @@ describe("first activation", () => {
     await assertRejected(setBusiness(on.api, two.tenantId, first), /and has 2/);
   });
 
+  it("needs the role of an owner, which is not any role", async () => {
+    const p = await prepareBusiness(on);
+    await on.api.run(p.tenantId, (s) => s.update("roles", p.roleId, { code: "STAFF" }));
+    await on.api.run(null, (s) => s.update("owner_invitations", p.invitationId, { consumed_at: new Date() }));
+    await assertRejected(setBusiness(on.api, p.tenantId, { first_activated_at: new Date() }), /only by an active owner/);
+  });
+
+  it("revokes an invitation that is still live, and records the time of the database", async () => {
+    const p = await prepareBusiness(on);
+    await on.api.run(null, (s) => s.update("owner_invitations", p.invitationId, { consumed_at: new Date() }));
+    const second = await on.platform.run(p.tenantId, async (s) => {
+      const user = await addUser(s);
+      await addMember(s, p, user);
+      return invite(s, on, p, user);
+    });
+    await setBusiness(on.api, p.tenantId, { first_activated_at: "2001-01-01" });
+    const [row] = await on.sql(`SELECT i.revoked_at IS NOT NULL AS revoked, b.first_activated_at > now() - interval '1 minute' AS recent
+      FROM owner_invitations i JOIN businesses b ON b.id = i.business_id WHERE i.id = $1`, [second.invitationId]);
+    assert.deepEqual(row, { revoked: true, recent: true });
+    await assert.rejects(on.api.run(null, (s) => redeem(s, second.tokenHash)), /refused/);
+  });
+
   it("is refused in a transaction that could miss what was committed during its wait", async () => {
     const p = await prepareBusiness(on);
     for (const isolation of ["REPEATABLE READ", "SERIALIZABLE"]) {
@@ -265,6 +319,11 @@ describe("first activation", () => {
     const p = await prepareBusiness(on);
     await setBusiness(on.platform, p.tenantId, { status: "SUSPENDED", status_before_suspension: "ACTIVE" });
     await assert.rejects(activate(p), /refused/);
+    // The database refuses it too, for an application that does not check.
+    await assertRejected(on.api.run(p.tenantId, async (s) => {
+      await s.update("owner_invitations", p.invitationId, { consumed_at: new Date() });
+      await s.update("businesses", p.tenantId, { first_activated_at: new Date() });
+    }), /SUSPENDED business cannot be activated/);
     await setBusiness(on.platform, p.tenantId, { status: "ACTIVE", status_before_suspension: null });
     await activate(p);
   });
@@ -301,17 +360,34 @@ describe("first activation", () => {
     ["payment method", (s, p) => s.insert("payment_methods", { tenant_id: p.tenantId, name: "Spy", kind: "UPI", updated_at: new Date() }), /activated|row-level/],
     ["expense category", (s, p) => s.insert("expense_categories", { tenant_id: p.tenantId, name: "Spy", updated_at: new Date() }), /activated|row-level/],
     ["account", (s, p) => s.insert("financial_accounts", { tenant_id: p.tenantId, name: "Spy", kind: "BANK", updated_at: new Date() }), /activated|row-level/],
+    ["permission of a role", async (s, p) => {
+      const [permission] = await s.query("SELECT id FROM permissions WHERE code = 'test:race'");
+      await s.insert("role_permissions", { tenant_id: p.tenantId, role_id: p.roleId, permission_id: permission!.id });
+    }, /activated/],
+    ["default account", async (s, p) => {
+      const [ids] = await s.query(`SELECT m.id AS payment_method_id, a.id AS financial_account_id FROM payment_methods m, financial_accounts a
+        WHERE m.name = 'Without account' AND a.kind = 'CASH'`);
+      await s.insert("payment_method_accounts", { tenant_id: p.tenantId, ...ids, updated_at: new Date() });
+    }, /activated/],
   ];
+  before(() => on.sql("INSERT INTO permissions (id, code) VALUES (gen_random_uuid(), 'test:race')"));
+  const prepareForRace = async () => {
+    const p = await prepareBusiness(on);
+    await on.platform.run(p.tenantId, (s) => s.insert("payment_methods", {
+      tenant_id: p.tenantId, name: "Without account", kind: "CASH", updated_at: new Date(),
+    }));
+    return p;
+  };
   for (const [name, insert, refusal] of inserts) {
     it(`waits for a ${name} that is being added, and refuses one that waits for it`, async () => {
-      const added = await prepareBusiness(on);
+      const added = await prepareForRace();
       const before = outcome(await overlap(
         (hold) => on.platform.run(added.tenantId, async (s) => { await insert(s, added); await hold(); }), () => activate(added)));
       assert.deepEqual(before, ["done", "done"]);
       const active = Object.entries(await members(added)).filter(([, state]) => state === "ACTIVE");
       assert.deepEqual(active, [[added.userId, "ACTIVE"]]);
 
-      const late = await prepareBusiness(on);
+      const late = await prepareForRace();
       const after = outcome(await overlap(
         (hold) => on.api.run(null, (s) => redeem(s, late.tokenHash, hold)),
         () => on.platform.run(late.tenantId, (s) => insert(s, late))));
@@ -339,7 +415,7 @@ describe("first activation", () => {
       await s.query("SELECT count(*) FROM businesses");
       await activate(p);
       await addMember(s, p, await addUser(s));
-    }, "REPEATABLE READ"), /could not serialize access/);
+    }, "REPEATABLE READ"), /READ COMMITTED/);
   });
 });
 
@@ -369,6 +445,17 @@ describe("members, as the platform", () => {
     await assertRejected(set(on.platform, shop, shop.userId, "disabled_by_platform_at = NULL"), /only disables a member/);
     await set(on.platform, shop, shop.userId, ENABLE);
     assert.deepEqual(await members(shop), { [shop.userId]: "ACTIVE" });
+  });
+
+  it("are changed only after a wait for whoever holds the business", async () => {
+    const shop = await createShop(on.db);
+    const results = await overlap((hold) => on.api.run(null, async (s) => {
+      await s.query("SELECT 1 FROM businesses WHERE id = $1 FOR NO KEY UPDATE", [shop.tenantId]);
+      await hold();
+    }), () => set(on.platform, shop, shop.userId, "status = 'INACTIVE', disabled_by_platform_at = '2001-01-01'"));
+    assert.deepEqual(outcome(results), ["done", "done"]);
+    const [row] = await on.sql("SELECT disabled_by_platform_at > now() - interval '1 minute' AS recent FROM business_memberships WHERE tenant_id = $1", [shop.tenantId]);
+    assert.equal(row!.recent, true);
   });
 
   it("are not enabled again after the business decided about them", async () => {

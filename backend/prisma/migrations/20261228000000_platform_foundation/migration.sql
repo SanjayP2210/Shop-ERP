@@ -4,11 +4,12 @@
 --
 -- Nothing signs in as the platform yet, and nothing issues or redeems an invitation.
 --
+-- Prisma runs this file in one transaction, so a failure changes no table. Without BEGIN and COMMIT here, because these
+-- would replace the message of a failure by "current transaction is aborted".
+--
 -- 1. The platform role      4. New tables                 7. Guards on the platform role
 -- 2. Businesses             5. CHECK constraints          8. Grants
 -- 3. Users and memberships  6. Rules for every role       9. Row-Level Security for the platform role
-
-BEGIN;
 
 -- ============================================================================
 -- 1. The platform role
@@ -219,10 +220,14 @@ $$;
 
 -- Locks a business, and refuses if an owner has activated it. FOR NO KEY UPDATE conflicts with itself, unlike the lock
 -- that a foreign key takes. The second statement sees what was committed while the first one waited, for which the
--- function must be VOLATILE. In a REPEATABLE READ transaction the lock fails instead.
+-- function must be VOLATILE. Other isolation levels are refused: they would show the callers an old state of other
+-- tables, such as that an account has no password.
 CREATE FUNCTION public.lock_unactivated_business(business uuid) RETURNS void
 LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'a business is prepared and activated in a READ COMMITTED transaction' USING ERRCODE = 'check_violation';
+  END IF;
   PERFORM 1 FROM public.businesses WHERE id = business FOR NO KEY UPDATE;
   IF NOT EXISTS (SELECT FROM public.businesses WHERE id = business AND first_activated_at IS NULL) THEN
     RAISE EXCEPTION 'business % does not exist or was activated by its owner', business USING ERRCODE = 'check_violation';
@@ -248,6 +253,10 @@ BEGIN
     IF current_setting('transaction_isolation') <> 'read committed' THEN
       RAISE EXCEPTION 'a business is activated in a READ COMMITTED transaction' USING ERRCODE = 'check_violation';
     END IF;
+    IF NEW.status <> 'ACTIVE' THEN
+      RAISE EXCEPTION 'a % business cannot be activated by its owner', NEW.status USING ERRCODE = 'check_violation';
+    END IF;
+    NEW.first_activated_at := clock_timestamp();
   END IF;
 
   IF NEW.status = 'SUSPENDED' AND OLD.status <> 'SUSPENDED' THEN
@@ -339,6 +348,10 @@ BEGIN
     IF OLD.revoked_at IS NOT NULL OR OLD.expires_at <= clock_timestamp() THEN
       RAISE EXCEPTION 'the invitation was revoked or has expired' USING ERRCODE = 'check_violation';
     END IF;
+    NEW.consumed_at := clock_timestamp();
+  END IF;
+  IF OLD.revoked_at IS NULL AND NEW.revoked_at IS NOT NULL THEN
+    NEW.revoked_at := clock_timestamp();
   END IF;
   RETURN NEW;
 END
@@ -346,15 +359,24 @@ $$;
 CREATE TRIGGER "owner_invitations_guard" BEFORE INSERT OR UPDATE ON "owner_invitations"
   FOR EACH ROW EXECUTE FUNCTION public.guard_owner_invitation();
 
-CREATE FUNCTION public.keep_setup_completed() RETURNS trigger
+CREATE FUNCTION public.guard_setup_completed() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-  RAISE EXCEPTION 'the completed setup of an administrator is never cleared' USING ERRCODE = 'check_violation';
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.setup_completed_at IS NOT DISTINCT FROM OLD.setup_completed_at THEN
+      RETURN NEW;
+    ELSIF NEW.setup_completed_at IS NULL THEN
+      RAISE EXCEPTION 'the completed setup of an administrator is never cleared' USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+  IF NEW.setup_completed_at IS NOT NULL THEN
+    NEW.setup_completed_at := clock_timestamp();
+  END IF;
+  RETURN NEW;
 END
 $$;
-CREATE TRIGGER "platform_administrators_setup" BEFORE UPDATE ON "platform_administrators"
-  FOR EACH ROW WHEN (OLD."setup_completed_at" IS NOT NULL AND NEW."setup_completed_at" IS NULL)
-  EXECUTE FUNCTION public.keep_setup_completed();
+CREATE TRIGGER "platform_administrators_setup" BEFORE INSERT OR UPDATE ON "platform_administrators"
+  FOR EACH ROW EXECUTE FUNCTION public.guard_setup_completed();
 
 CREATE FUNCTION public.set_database_time() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
@@ -397,6 +419,9 @@ BEGIN
   IF (OLD.status = 'ACTIVE' AND NEW.status = 'INACTIVE' AND NEW.disabled_by_platform_at IS NOT NULL)
      OR (OLD.status = 'INACTIVE' AND OLD.disabled_by_platform_at IS NOT NULL
          AND NEW.status = 'ACTIVE' AND NEW.disabled_by_platform_at IS NULL) THEN
+    IF NEW.disabled_by_platform_at IS NOT NULL THEN
+      NEW.disabled_by_platform_at := clock_timestamp();
+    END IF;
     RETURN NEW;
   END IF;
   RAISE EXCEPTION 'the platform only disables a member, or enables one that it disabled' USING ERRCODE = 'check_violation';
@@ -510,5 +535,3 @@ CREATE POLICY "platform_unactivated_only" ON "roles" AS RESTRICTIVE FOR INSERT T
 -- Never under the name of a member.
 CREATE POLICY "platform_actions_only" ON "audit_logs" AS RESTRICTIVE FOR INSERT TO shop_erp_platform
   WITH CHECK ("user_id" IS NULL AND "action" LIKE 'platform.%');
-
-COMMIT;
