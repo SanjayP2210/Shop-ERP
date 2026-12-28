@@ -29,6 +29,7 @@ const expenses = () => import("@/features/expenses");
 const reports = () => import("@/features/reports");
 const administration = () => import("@/features/administration");
 const business = () => import("@/features/business");
+const auditLogs = () => import("@/features/audit-logs");
 const members = () => import("@/features/members");
 
 /** Every page of the application. A page is downloaded when it is first opened. */
@@ -635,6 +636,16 @@ export const routes: RouteObject[] = [
                     [
                       { path: "/roles", lazy: async () => ({ Component: (await members()).RolesPage }) },
                       { path: "/roles/:code", lazy: async () => ({ Component: (await members()).RoleDetailsPage }) },
+                    ],
+                  ),
+                  guarded(
+                    ["audit-logs:view"],
+                    [
+                      { path: "/audit-logs", lazy: async () => ({ Component: (await auditLogs()).AuditLogsPage }) },
+                      {
+                        path: "/audit-logs/:id",
+                        lazy: async () => ({ Component: (await auditLogs()).AuditLogDetailsPage }),
+                      },
                     ],
                   ),
                   { path: "*", element: <NotFoundPage /> },

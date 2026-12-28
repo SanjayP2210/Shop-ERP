@@ -237,8 +237,7 @@ const NAVIGATION: readonly NavigationSection[] = [
       { label: "Payment Methods", icon: WalletCards, to: "/payment-methods", require: ["settings:view"] },
       { label: "Users & Members", icon: UserCog, to: "/members", require: ["users:view"] },
       { label: "Roles & Permissions", icon: ShieldCheck, to: "/roles", require: ["roles:view"] },
-      // The API records every change, but has no endpoint to read them.
-      { label: "Audit Logs", icon: ScrollText, require: ["audit-logs:view"] },
+      { label: "Audit Logs", icon: ScrollText, to: "/audit-logs", require: ["audit-logs:view"] },
     ],
   },
 ];

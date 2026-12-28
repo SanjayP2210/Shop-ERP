@@ -1,6 +1,6 @@
 # Shop ERP Frontend
 
-React application for Shop ERP. It has sign-in, business selection, the dashboard, products, categories, brands, units, suppliers, customers, purchases, inventory, sales, dispatches, returns, accounting, cash and bank accounts, expenses, business settings, members, roles and reports. Audit logs are in the navigation, marked as coming soon.
+React application for Shop ERP. It has sign-in, business selection, the dashboard, products, categories, brands, units, suppliers, customers, purchases, inventory, sales, dispatches, returns, accounting, cash and bank accounts, expenses, business settings, members, roles, reports and the audit log.
 
 The rules behind it are in [Frontend architecture](../docs/architecture/frontend-architecture.md). How purchases and stock work is in [Purchase and inventory screens](../docs/modules/purchase-inventory-screens.md). Money is covered by [Accounting screens](../docs/modules/accounting-screens.md) and [Cash, bank and expense screens](../docs/frontend/cash-bank-expense-screens.md). The business, its members and the reports are in [Admin, settings and report screens](../docs/frontend/admin-settings-reports.md).
 
@@ -98,7 +98,7 @@ test/
 
 ## Demo data
 
-There is none. Every figure comes from the API, and a figure that cannot be loaded shows an error. Modules without screens are marked as coming soon and cannot be opened.
+There is none. Every figure comes from the API, and a figure that cannot be loaded shows an error. A module without screens would be marked as coming soon in the navigation; there is none at present.
 
 ## What the API does not offer
 

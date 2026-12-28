@@ -57,17 +57,28 @@ export function useIsTooOld(date: string): boolean {
 
 const memberSchema = z.object({ user: z.object({ id: z.string(), name: z.string() }) });
 
+/** The first 100 members, which is more than a shop has. Only for users who may see them. */
+function useMemberNames() {
+  return useQuery({
+    queryKey: ["/business/members", "names"],
+    queryFn: ({ signal }) => getPage("/business/members", memberSchema, { page: 1, pageSize: 100 }, signal),
+    enabled: useCan()("users:view"),
+  });
+}
+
 /**
  * Names the user who created or confirmed something, for which the API sends only the ID. Undefined for others
  * than oneself without the permission to see users.
  */
 export function useUserName(): (id: string | null) => string | undefined {
   const state = useSession();
-  const { data } = useQuery({
-    queryKey: ["/business/members", "names"],
-    queryFn: ({ signal }) => getPage("/business/members", memberSchema, { page: 1, pageSize: 100 }, signal),
-    enabled: useCan()("users:view"),
-  });
+  const { data } = useMemberNames();
   const own = state.status === "signed-in" ? state.profile.user : undefined;
   return (id) => (id === own?.id ? own?.name : data?.rows.find(({ user }) => user.id === id)?.user.name);
+}
+
+/** To choose a user in a filter. Undefined without the permission to see users, or while they are loading. */
+export function useUserOptions() {
+  const { data } = useMemberNames();
+  return data?.rows.map(({ user }) => ({ value: user.id, label: user.name }));
 }

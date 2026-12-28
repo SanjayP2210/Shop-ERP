@@ -7,6 +7,7 @@ The API decides everything that counts: what is saved, who may do it, and every 
 ## Structure
 
 - `frontend/src/features/administration/`: the admin overview.
+- `frontend/src/features/audit-logs/`: the audit log. `labels.ts` names the actions and record types, which the API sends as codes.
 - `frontend/src/features/business/`: profile, settings and payment methods. `use-reviewed-form.tsx` lists the changes before they are saved.
 - `frontend/src/features/members/`: members, roles, and what each permission means (`permission-catalogue.ts`). A test compares that list with the catalogue of the backend.
 - `frontend/src/features/reports/`: the reports. `catalogue.ts` lists them all, and `api.ts` reads their records.
@@ -19,6 +20,7 @@ The API decides everything that counts: what is saved, who may do it, and every 
 | Admin overview | `/administration` | One of `business:view`, `settings:view`, `users:view`, `roles:view`, `audit-logs:view`. Each part asks for its own |
 | Business profile, edit it | `/business-profile`, `/business-profile/edit` | `business:view`, and `business:update` to edit |
 | Business settings, edit them | `/business-settings`, `/business-settings/edit` | `settings:view`, and `settings:update` to edit |
+| Audit log, one record | `/audit-logs`, `/audit-logs/:id` | `audit-logs:view` |
 | Payment methods | `/payment-methods` | `settings:view`, and `settings:update` to change them |
 | Members, one member | `/members`, `/members/:id` | `users:view` |
 | Add a member | `/members/new` | `users:view`, `users:create` |
@@ -89,11 +91,16 @@ Each of the six reports can be saved as a CSV file. It has all rows of the repor
 
 ## Audit log
 
-The backend records every change to the business, members, master data, documents, stock and money, and an [API to read it](../audit-log-read-api-scope.md#5-api) exists since Task 11. There is no screen yet, and the menu marks it as coming soon. The admin overview still says that the server has no way to read the log. That is no longer true, and changes together with the screen.
+The backend records every change to the business, members, master data, documents, stock and money. The screen reads it through the [audit log API](../audit-log-read-api-scope.md#5-api), and needs `audit-logs:view`, which owners and admins have by default. It is read-only: there is nothing to edit, delete, restore or undo.
 
 Recorded for each change: the action, for example `member.change-role`, the kind and ID of the record, the values before and after, the user, the business, the request and the time.
 
-What a screen has to deal with is in the [scope of the API](../audit-log-read-api-scope.md#8-frontend).
+- **List:** the newest first, with pages from the server. It starts with the last 30 days (AL-04). Removing both dates shows all of them, and so does the history of one record.
+- **Filters:** dates, user, record type, action, and the whole ID of a record once its type is chosen. They apply together and are kept in the address. There is no text search and no filter by module, because the API has neither (AL-03). The module column is derived from the action.
+- **Users:** the API sends IDs. Names need `users:view`, and so does the user filter. Without it, other users are shown by the end of their ID. A record that an operator made has no user.
+- **Record:** the values before and after side by side, with what changed marked. The API withholds them without `inventory:view-cost` if they can hold a cost, and the page says so. Fields that are named like passwords or tokens are never displayed, although the API should not send any. Text is shown as it was entered. Only the lines of a purchase return, which are stored as JSON text, are laid out as a list.
+- **Not shown:** a name or number of the record, and a link to its page, because a record of the log has only the type and ID. Times are in the time zone of the device, while the date filter uses the days of the business.
+- **A new audited action** needs a label in `labels.ts`. Without one it is shown as its code, and the action filter does not offer it.
 
 ## API integration
 
@@ -118,7 +125,7 @@ After the name of the business changes, the session is loaded again, so that the
 | Search and filters for members | The whole list is read, and searched in the browser |
 | Finding a user before adding them | The API says whether the email or number belongs to an account |
 | Inviting people, or creating accounts | Neither is offered |
-| Only a screen is missing: changes of a membership over time, which the [audit log API](../audit-log-read-api-scope.md) has for users with `audit-logs:view` | Only the dates when it was added and last changed |
+| Changes of a membership over time, on its own page | They are in the [audit log](#audit-log), for users with `audit-logs:view`. The member page has the dates when it was added and last changed |
 | Contact person, city, PIN code and country of the business | There is one field for the address, and the state |
 | Endpoints for reports | See [above](#whether-a-total-can-be-trusted). A long period takes many requests |
 | GSTIN of the supplier on a purchase return | The column in the download is only filled for bills |
@@ -132,6 +139,7 @@ Setup and commands are in the [frontend README](../../frontend/README.md#setup).
 
 | Tests in `frontend/test/` | Cover |
 | --- | --- |
+| `audit-logs.test.tsx` | The list, its filters and pages, one record, permissions, withheld values and secrets |
 | `administration.test.tsx` | The overview, and what each permission shows and requests |
 | `business.test.tsx`, `payment-methods.test.tsx` | Profile, settings and payment methods, their review and refusals |
 | `members.test.tsx`, `roles.test.tsx` | Members, role changes, status, and the roles and their permissions |

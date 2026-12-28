@@ -227,8 +227,11 @@ export function AdministrationPage() {
           <DetailsCard title="Audit log">
             <p className="text-sm text-muted-foreground">
               Changes to the business, its members, records, documents and money are recorded, with who made them and
-              when. They cannot be shown here yet, because the server has no way to read them.
+              when.
             </p>
+            <Links>
+              <MoreLink to="/audit-logs">Audit log</MoreLink>
+            </Links>
           </DetailsCard>
         </PermissionGuard>
       </div>
