@@ -3,15 +3,16 @@ import { Link, useParams } from "react-router";
 import { Detail, DetailsCard, DetailsList } from "@/components/shared/details";
 import { PageHeader } from "@/components/shared/page-header";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
-import { formatTimestamp } from "@/lib/format";
+import { ApiError } from "@/lib/api-client";
 import { useActorName } from "./actor";
 import { type AuditRecordDetails, useAuditLog } from "./api";
+import { formatWhen, isId } from "./checks";
 import { historyPath } from "./history-path";
 import { actionLabel, moduleOf, recordTypeLabel } from "./labels";
 import { ValueComparison } from "./value-comparison";
 import { isValues } from "./values";
 
-function RecordedValues({ record: { valuesWithheld, before, after } }: { record: AuditRecordDetails }) {
+function RecordedValues({ record: { entityType, valuesWithheld, before, after } }: { record: AuditRecordDetails }) {
   if (valuesWithheld) {
     return (
       <p className="flex gap-2 px-6 py-5 text-sm text-muted-foreground">
@@ -21,16 +22,32 @@ function RecordedValues({ record: { valuesWithheld, before, after } }: { record:
       </p>
     );
   }
+  // Anything but an object cannot be compared, and must not look as if nothing had been recorded.
+  if ([before, after].some((values) => values !== null && values !== undefined && !isValues(values))) {
+    return <p className="px-6 py-5 text-sm text-muted-foreground">The values of this record cannot be read.</p>;
+  }
   const [old, changed] = [before, after].map((values) => (isValues(values) ? values : null));
   if (!old && !changed) return <p className="px-6 py-5 text-sm text-muted-foreground">No values were recorded.</p>;
-  return <ValueComparison before={old ?? null} after={changed ?? null} />;
+  return <ValueComparison entityType={entityType} before={old ?? null} after={changed ?? null} />;
 }
 
+const parents = [{ label: "Audit log", to: "/audit-logs" }];
+
+/** An ID that no record can have is not sent to the API. */
 export function AuditLogDetailsPage() {
   const { id = "" } = useParams();
+  if (isId(id)) return <RecordPage id={id} />;
+  return (
+    <>
+      <PageHeader title="Audit record" parents={parents} />
+      <ErrorState error={new ApiError(404, "AUDIT_LOG_NOT_FOUND", "Audit log not found")} />
+    </>
+  );
+}
+
+function RecordPage({ id }: { id: string }) {
   const { data: record, error, refetch } = useAuditLog(id);
   const nameOf = useActorName();
-  const parents = [{ label: "Audit log", to: "/audit-logs" }];
 
   if (!record) {
     return (
@@ -43,12 +60,12 @@ export function AuditLogDetailsPage() {
   const { action, entityType, entityId, userId, createdAt, requestId } = record;
   return (
     <>
-      <PageHeader title={actionLabel(action)} parents={parents} description={formatTimestamp(createdAt)} />
+      <PageHeader title={actionLabel(action)} parents={parents} description={formatWhen(createdAt)} />
       <div className="space-y-4">
         <DetailsCard title="Change">
           <DetailsList>
             <Detail label="User">{nameOf(userId)}</Detail>
-            <Detail label="Date and time">{formatTimestamp(createdAt)}</Detail>
+            <Detail label="Date and time">{formatWhen(createdAt)}</Detail>
             <Detail label="Action">
               {actionLabel(action)} <span className="font-mono text-xs text-muted-foreground">{action}</span>
             </Detail>

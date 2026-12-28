@@ -1,13 +1,12 @@
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { type Values, fieldLabel, isSame, isSecret, isValues, parsed } from "./values";
+import { type Values, fieldLabel, isSame, isSecret, isValues, storedValue } from "./values";
 
 function Muted({ children }: { children: string }) {
   return <span className="text-muted-foreground italic">{children}</span>;
 }
 
-function ValueView({ value }: { value: unknown }) {
-  const shown = parsed(value);
+function ValueView({ value: shown }: { value: unknown }) {
   if (shown === null) return <Muted>None</Muted>;
   if (shown === "") return <Muted>Empty</Muted>;
   if (typeof shown === "boolean") return shown ? "Yes" : "No";
@@ -49,7 +48,15 @@ function FieldValue({ field, value }: { field: string; value: unknown }) {
 const cell = "px-3 py-2.5 align-top whitespace-pre-wrap break-words first:pl-4 last:pr-4";
 
 /** The values of a change side by side, or those of a record that was only created or only deleted. */
-export function ValueComparison({ before, after }: { before: Values | null; after: Values | null }) {
+export function ValueComparison({
+  entityType,
+  before,
+  after,
+}: {
+  entityType: string;
+  before: Values | null;
+  after: Values | null;
+}) {
   const fields = [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])];
   const sides = [
     ...(before ? [{ title: "Before", values: before }] : []),
@@ -69,7 +76,13 @@ export function ValueComparison({ before, after }: { before: Values | null; afte
       </TableHeader>
       <TableBody>
         {fields.map((field) => {
-          const isChanged = before && after && !isSame(before[field], after[field]);
+          // A field that was recorded on one side only says nothing about whether it changed.
+          const isChanged =
+            before &&
+            after &&
+            Object.hasOwn(before, field) &&
+            Object.hasOwn(after, field) &&
+            !isSame(before[field], after[field]);
           return (
             <TableRow key={field}>
               <TableHead scope="row" className={`${cell} h-auto font-medium`}>
@@ -83,7 +96,7 @@ export function ValueComparison({ before, after }: { before: Values | null; afte
               {sides.map(({ title, values }) => (
                 <TableCell key={title} className={cell}>
                   {Object.hasOwn(values, field) ? (
-                    <FieldValue field={field} value={values[field]} />
+                    <FieldValue field={field} value={storedValue(entityType, field, values[field])} />
                   ) : (
                     <Muted>Not recorded</Muted>
                   )}

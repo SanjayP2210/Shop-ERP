@@ -123,16 +123,23 @@ const VERBS: Readonly<Record<string, string>> = {
   "set-default": "set as default",
 };
 
+/** A code such as "constructor" must not find what every object inherits. */
+const own = <T>(table: Readonly<Record<string, T>>, key: string): T | undefined =>
+  Object.hasOwn(table, key) ? table[key] : undefined;
+
 export function actionLabel(action: string): string {
   const [subject = "", verb = ""] = action.split(".");
-  const name = SUBJECTS[subject]?.[0];
-  const done = VERBS[verb];
+  const name = own(SUBJECTS, subject)?.[0];
+  const done = own(VERBS, verb);
   return name && done ? `${name} ${done}` : action;
 }
 
-export const moduleOf = (action: string): string | undefined => SUBJECTS[action.split(".")[0] ?? ""]?.[1];
+export const moduleOf = (action: string): string | undefined => own(SUBJECTS, action.split(".")[0] ?? "")?.[1];
 
-export const recordTypeLabel = (entityType: string): string => RECORD_TYPES[entityType]?.label ?? entityType;
+/** The actions of a record type. None for a type that is not known. */
+export const actionsOf = (entityType: string): readonly string[] => own(RECORD_TYPES, entityType)?.actions ?? [];
+
+export const recordTypeLabel = (entityType: string): string => own(RECORD_TYPES, entityType)?.label ?? entityType;
 
 const byLabel = (first: Option, second: Option) => first.label.localeCompare(second.label);
 
@@ -142,7 +149,8 @@ export const RECORD_TYPE_OPTIONS: readonly Option[] = Object.entries(RECORD_TYPE
 
 /** Every action, or only those of one record type. */
 export function actionOptions(entityType?: string): Option[] {
-  const types = entityType === undefined ? Object.values(RECORD_TYPES) : [RECORD_TYPES[entityType]];
-  const actions = new Set(types.flatMap((type) => type?.actions ?? []));
+  const actions = new Set(
+    entityType === undefined ? Object.values(RECORD_TYPES).flatMap((type) => type.actions) : actionsOf(entityType),
+  );
   return [...actions].map((value) => ({ value, label: actionLabel(value), detail: value })).sort(byLabel);
 }

@@ -10,16 +10,13 @@ import { EmptyState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToday, useUserOptions } from "@/lib/business";
-import { formatTimestamp } from "@/lib/format";
 import { useListParams } from "@/lib/use-list-params";
 import { isBusinessDate } from "@/lib/validation";
 import { useActorName } from "./actor";
 import { type AuditRecord, useAuditLogs } from "./api";
+import { formatWhen, isId } from "./checks";
 import { historyPath } from "./history-path";
-import { RECORD_TYPES, RECORD_TYPE_OPTIONS, actionLabel, actionOptions, moduleOf, recordTypeLabel } from "./labels";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const isId = (value: string) => UUID.test(value);
+import { RECORD_TYPE_OPTIONS, actionLabel, actionOptions, actionsOf, moduleOf, recordTypeLabel } from "./labels";
 
 /** Values that the API would refuse are ignored, so that an edited link still shows a list. */
 const FILTERS = {
@@ -121,7 +118,7 @@ export function AuditLogsPage() {
       header: "Date and time",
       cell: (row) => (
         <Link to={`/audit-logs/${row.id}`} className="font-medium whitespace-nowrap hover:underline">
-          {formatTimestamp(row.createdAt)}
+          {formatWhen(row.createdAt)}
         </Link>
       ),
     },
@@ -160,14 +157,16 @@ export function AuditLogsPage() {
         filters={
           <>
             <DateRangeFilter from={from} to={dateTo} onChange={setDate} />
-            {users && (
+            {/* Also for a filter from a link, so that a partial list never looks like the whole one. */}
+            {(users || userId) && (
               <Combobox
                 label="User"
                 className="w-full sm:w-52"
                 value={userId ?? ""}
+                selectedLabel={userId && nameOf(userId)}
                 placeholder="All users"
                 noneLabel="All users"
-                options={users}
+                options={users ?? []}
                 onChange={(value) => params.setFilter("userId", value || undefined)}
               />
             )}
@@ -181,7 +180,7 @@ export function AuditLogsPage() {
                   entityType: value,
                   // An ID belongs to one type, and most actions too.
                   entityId: undefined,
-                  action: value && action && !RECORD_TYPES[value]?.actions.includes(action) ? undefined : action,
+                  action: value && action && !actionsOf(value).includes(action) ? undefined : action,
                 })
               }
             />

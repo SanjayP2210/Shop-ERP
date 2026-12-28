@@ -23,11 +23,15 @@ export function fieldLabel(field: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** Some modules store a list as JSON in a text. Any other text stays as it is. */
-export function parsed(value: unknown): unknown {
-  if (typeof value !== "string" || !/^\s*[[{]/.test(value)) return value;
+/**
+ * The lines of a purchase return are the one value that is stored as JSON in a text. Every other text is evidence
+ * as it was entered, also if it looks like JSON, and stays as it is.
+ */
+export function storedValue(entityType: string, field: string, value: unknown): unknown {
+  if (entityType !== "purchase_return" || field !== "items" || typeof value !== "string") return value;
   try {
-    return JSON.parse(value) as unknown;
+    const lines: unknown = JSON.parse(value);
+    return Array.isArray(lines) ? lines : value;
   } catch {
     return value;
   }

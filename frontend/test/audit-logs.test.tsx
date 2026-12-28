@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { RECORD_TYPES, actionLabel, actionOptions, moduleOf } from "@/features/audit-logs/labels";
+import { RECORD_TYPES, actionLabel, actionOptions, moduleOf, recordTypeLabel } from "@/features/audit-logs/labels";
 import { today } from "@/lib/format";
 import { fail, ok, page, permissionsOf } from "./support/api";
 import { openAs } from "./support/render-app";
@@ -11,6 +11,8 @@ const ONE = "GET /audit-logs/:id";
 const VIEW = ["audit-logs:view"];
 const SALE = "0193f39e-2222-7000-8000-000000000002";
 const OTHER = "0193f39e-3333-7000-8000-000000000003";
+/** The ID of the record that is opened. */
+const LOG = "0193f3a2-6c1e-7b52-9d0f-3f1c8f2a7b10";
 
 const record = (id: string, values: Record<string, unknown> = {}) => ({
   id,
@@ -22,7 +24,7 @@ const record = (id: string, values: Record<string, unknown> = {}) => ({
   ...values,
 });
 const details = (values: Record<string, unknown> = {}) => ({
-  ...record("log-1"),
+  ...record(LOG),
   requestId: "request-7",
   valuesWithheld: false,
   before: { status: "CONFIRMED" },
@@ -72,6 +74,30 @@ describe("audit log list", () => {
     await user.click(screen.getByRole("combobox", { name: "User" }));
     await user.click(await screen.findByRole("option", { name: "Asha Mehta" }));
     await waitFor(() => expect(lastQuery(api)?.userId).toBe("0193e0aa-1111-7000-8000-000000000001"));
+  });
+
+  it.each<[string, readonly string[], string]>([
+    ["without the permission to see users", VIEW, "User 00000009"],
+    ["for a user who is not among the loaded members", ["audit-logs:view", "users:view"], "User 00000009"],
+  ])("shows the user filter of a link %s, and can remove it", async (_case, permissions, label) => {
+    const userId = "0193e0aa-1111-7000-8000-000000000009";
+    const { api, user, location } = await openAs(permissions, `${PATH}?userId=${userId}`, {
+      ...listOf(record("log-1", { userId })),
+      "GET /business/members": () =>
+        page([{ user: { id: "0193e0aa-1111-7000-8000-000000000001", name: "Asha Mehta" } }]),
+    });
+    await table();
+    expect(lastQuery(api)?.userId).toBe(userId);
+    const filter = screen.getByRole("combobox", { name: `User: ${label}` });
+    expect(filter).not.toHaveTextContent("All users");
+    await user.click(filter);
+    await user.click(await screen.findByRole("option", { name: "All users" }));
+    await waitFor(() => expect(location()).toBe(PATH));
+  });
+
+  it("opens the list although a time cannot be read", async () => {
+    await openAs(VIEW, PATH, listOf(record("log-1", { createdAt: "" })));
+    expect(within(await table()).getByRole("link", { name: "Unknown time" })).toBeInTheDocument();
   });
 
   it("combines the filters of record type, action and record ID", async () => {
@@ -204,7 +230,7 @@ describe("audit log list", () => {
 
   it.each([
     ["staff", PATH],
-    ["staff, on one record", `${PATH}/log-1`],
+    ["staff, on one record", `${PATH}/${LOG}`],
   ])("refuses %s, and requests nothing", async (_who, path) => {
     const { api } = await openAs(permissionsOf("STAFF"), path, {});
     expect(await screen.findByText("You do not have access to this")).toBeInTheDocument();
@@ -215,10 +241,10 @@ describe("audit log list", () => {
 
 describe("audit record", () => {
   const open = (values_: Record<string, unknown> = {}, permissions: readonly string[] = VIEW) =>
-    openAs(permissions, `${PATH}/log-1`, { [ONE]: () => ok(details(values_)) });
+    openAs(permissions, `${PATH}/${LOG}`, { [ONE]: () => ok(details(values_)) });
 
   it("is opened from the list, and can only be read", async () => {
-    const { user } = await openAs(VIEW, PATH, { ...listOf(record("log-1")), [ONE]: () => ok(details()) });
+    const { user } = await openAs(VIEW, PATH, { ...listOf(record(LOG)), [ONE]: () => ok(details()) });
     await user.click(within(await table()).getAllByRole("link")[0]!);
     const comparison = await values();
     expect(screen.getByRole("heading", { level: 1, name: "Sales bill cancelled" })).toBeInTheDocument();
@@ -242,8 +268,10 @@ describe("audit record", () => {
 
   it("shows nested values, lists, nothing and what was not recorded", async () => {
     await open({
-      before: { notes: null, tags: [], lines: '[{"quantity":"2"}]', isActive: true },
-      after: { notes: "", tags: ["a", "b"], lines: '[{"quantity":"3"}]', isActive: true, address: { city: "Surat" } },
+      entityType: "purchase_return",
+      action: "purchase-return.update",
+      before: { notes: null, tags: [], items: '[{"quantity":"2"}]', isActive: true },
+      after: { notes: "", tags: ["a", "b"], items: '[{"quantity":"3"}]', isActive: true, address: { city: "Surat" } },
     });
     const comparison = await values();
     const cells = (field: string) =>
@@ -252,10 +280,67 @@ describe("audit record", () => {
         .map((cell) => cell.textContent);
     expect(cells("Notes")).toEqual(["None", "Empty"]);
     expect(cells("Tags")).toEqual(["Empty list", "ab"]);
-    expect(cells("Lines")).toEqual(["Quantity:2", "Quantity:3"]);
+    expect(cells("Items")).toEqual(["Quantity:2", "Quantity:3"]);
     expect(cells("Address")).toEqual(["Not recorded", "City:Surat"]);
     expect(cells("Is active")).toEqual(["Yes", "Yes"]);
     expect(rowOf(comparison, "Is active")).not.toHaveTextContent("Changed");
+  });
+
+  it("shows text that looks like JSON as it was entered", async () => {
+    const texts = {
+      notes: "[12345678901234567890]",
+      reason: '{"paid":"no","paid":"yes"}',
+      // Only a purchase return stores its lines as text.
+      items: '[{"quantity":"2"}]',
+    };
+    await open({ before: null, after: texts });
+    const comparison = await values();
+    for (const [field, text] of [
+      ["Notes", texts.notes],
+      ["Reason", texts.reason],
+      ["Items", texts.items],
+    ] as const) {
+      expect(within(rowOf(comparison, field)).getByRole("cell").textContent).toBe(text);
+    }
+  });
+
+  it("parses nothing but the lines of a purchase return, and keeps lines that it cannot read", async () => {
+    await open({
+      entityType: "purchase_return",
+      action: "purchase-return.update",
+      before: { items: "[not json", notes: "[7]" },
+      after: { items: '{"quantity":"1"}', notes: "[7]" },
+    });
+    const comparison = await values();
+    const cells = (field: string) =>
+      within(rowOf(comparison, field))
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent);
+    expect(cells("Items")).toEqual(["[not json", '{"quantity":"1"}']);
+    expect(cells("Notes")).toEqual(["[7]", "[7]"]);
+  });
+
+  it("marks only a field that was recorded on both sides as changed", async () => {
+    await open({
+      before: { status: "DRAFT", updatedAt: "2026-12-27T09:00:00.000Z" },
+      after: { status: "CONFIRMED", invoiceNumber: "INV-1" },
+    });
+    const comparison = await values();
+    expect(rowOf(comparison, "Status")).toHaveTextContent("Changed");
+    expect(rowOf(comparison, "Updated at")).not.toHaveTextContent("Changed");
+    expect(rowOf(comparison, "Invoice number")).not.toHaveTextContent("Changed");
+  });
+
+  it.each(["log-1", "00000000-0000-0000-0000-000000000001"])("does not ask the API for the ID %s", async (id) => {
+    const { api } = await openAs(VIEW, `${PATH}/${id}`, {});
+    expect(await screen.findByText("Audit log not found")).toBeInTheDocument();
+    expect(api.calls.map((call) => call.path)).toEqual(["/auth/refresh"]);
+  });
+
+  it("opens a record with a time and values that cannot be read", async () => {
+    await open({ createdAt: "soon", before: ["a"], after: "b" });
+    expect(await screen.findByText("The values of this record cannot be read.")).toBeInTheDocument();
+    expect(screen.getAllByText("Unknown time")).toHaveLength(2);
   });
 
   it("shows only the new values of a creation", async () => {
@@ -283,7 +368,7 @@ describe("audit record", () => {
 
   it("never shows passwords, tokens or secrets, however deep", async () => {
     await open({
-      before: { password: "pw-1", user: { passwordHash: "hash-1" }, sent: '{"refreshToken":"token-9"}' },
+      before: { password: "pw-1", user: { passwordHash: "hash-1" }, sent: { refreshToken: "token-9" } },
       after: { apiKey: "key-1", list: [{ client_secret: "secret-1" }], accountNumberLast4: "1234" },
     });
     await values();
@@ -294,7 +379,7 @@ describe("audit record", () => {
   });
 
   it("says that a record was not found, also one of another business", async () => {
-    await openAs(VIEW, `${PATH}/log-1`, {
+    await openAs(VIEW, `${PATH}/${LOG}`, {
       [ONE]: () => fail(404, "AUDIT_LOG_NOT_FOUND", "Audit log not found"),
     });
     expect(await screen.findByText("Audit log not found")).toBeInTheDocument();
@@ -309,8 +394,16 @@ describe("audit log labels", () => {
     expect(actions.filter(({ value, label }) => label === value || moduleOf(value) === undefined)).toEqual([]);
   });
 
-  it("shows a code that it does not know as it is", () => {
-    expect(actionLabel("salary.create")).toBe("salary.create");
-    expect(moduleOf("salary.create")).toBeUndefined();
+  it.each(["salary.create", "business.constructor", "constructor.create", "toString.valueOf", ""])(
+    "shows the unknown code %j as it is",
+    (code) => {
+      expect(actionLabel(code)).toBe(code);
+    },
+  );
+
+  it("finds no module, type or action for a name that every object has", () => {
+    expect(moduleOf("constructor.create")).toBeUndefined();
+    expect(recordTypeLabel("constructor")).toBe("constructor");
+    expect(actionOptions("constructor")).toEqual([]);
   });
 });
