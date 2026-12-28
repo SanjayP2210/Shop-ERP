@@ -41,7 +41,19 @@ Task IDs use `<phase>.<sequence>`. Task statuses are `NOT STARTED`, `IN PROGRESS
 | F4 | Accounting and financial management screens | `feature/frontend-accounting-management` | DONE | F3, 9 | [Screens](modules/accounting-screens.md) for receipts, supplier payments, refunds, advances, allocations, outstanding balances, ledgers and opening balances, on the existing API. No backend change and no demo data. Merged (PR #29, `2072658`). **Not deployed.** Open: [known limitations](modules/accounting-screens.md#known-limitations). |
 | F5 | Cash, bank and expense screens | `feature/frontend-cash-bank-expenses` | DONE | F4, 10 | [Screens](frontend/cash-bank-expense-screens.md) for cash and bank accounts, statements, default accounts, transfers, adjustments, expense categories and expenses with GST details, on the existing API. No backend change and no demo data. Merged (PR #32, `719c828`). **Not deployed.** Open: [known limitations](frontend/cash-bank-expense-screens.md#known-limitations). |
 | F6 | Admin, settings and report screens | `feature/frontend-admin-settings-reports` | DONE | F5, 4 | [Screens](frontend/admin-settings-reports.md) for the business profile, settings, payment methods, members, roles, and reports on sales, purchases, GST, payments, expenses and stock value, on the existing API. No backend change and no demo data. Merged (PR #34, `0591ceb`). **Not deployed.** Open: [known limitations](frontend/admin-settings-reports.md#known-limitations). The screen for the audit log is task F7. |
-| F7 | Audit log screen | `feature/audit-log-frontend` | IN REVIEW | F6, 11 | [List and detail pages](frontend/admin-settings-reports.md#audit-log) for the audit log, read-only, with `audit-logs:view`, on the existing API. No backend change. **Not deployed.** |
+| F7 | Audit log screen | `feature/audit-log-frontend` | DONE | F6, 11 | [List and detail pages](frontend/admin-settings-reports.md#audit-log) for the audit log, read-only, with `audit-logs:view`, on the existing API. No backend change. Merged (PR #39, `4176b0d`). **Not deployed.** Open: [follow-ups of its security review](#task-f7-security-follow-ups). |
+
+## Task F7: security follow-ups
+
+The security review of [PR #39](https://github.com/SanjayP2210/Shop-ERP/pull/39) found nothing that blocked the merge. These items are older than the audit log screen or go beyond it, and are not fixed. The IDs are those of the review.
+
+| ID | Severity | Item | Where |
+| --- | --- | --- | --- |
+| F-01 | Medium | A reload of the profile that answers late can show the previous business again after a switch. The API still checks every request | `frontend/src/lib/session.ts` |
+| F-02 | Low | Data already loaded stays in the browser's cache when a permission is withdrawn during a session | `frontend/src/app/query-client.ts`, `frontend/src/lib/business.ts` |
+| F-07 | Informational | Audit log answers do not set `Cache-Control: no-store`, like most of the API. A possible risk on a shared computer | Backend |
+
+F-01 and F-02 change session handling for the whole application, so they need a security review of their own.
 
 ## Task 9: accounting and financial management
 
