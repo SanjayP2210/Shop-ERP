@@ -63,8 +63,8 @@ const saleItemSchema = z.object({
   lineDiscountAmount: z.string(),
   invoiceDiscountShare: z.string(),
   gstRate: z.string(),
-  /** The rate was entered for this line, and is not that of the product. */
-  gstRateEntered: z.boolean(),
+  /** That of the product when the line was saved. Null on older lines, which have the rate of their product. */
+  listGstRate: z.string().nullable(),
   lineTotal: z.string(),
   returnedQuantity: z.string(),
   dispatchableQuantity: z.string(),

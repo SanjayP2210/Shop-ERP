@@ -84,7 +84,7 @@ const ITEM = {
   lineDiscountAmount: true,
   invoiceDiscountShare: true,
   gstRate: true,
-  gstRateEntered: true,
+  listGstRate: true,
   taxableAmount: true,
   cgstAmount: true,
   sgstAmount: true,
@@ -144,7 +144,7 @@ const VALUES = {
       unitPrice: true,
       lineDiscountAmount: true,
       gstRate: true,
-      gstRateEntered: true,
+      listGstRate: true,
     },
     orderBy: { lineNumber: "asc" },
   },
@@ -501,9 +501,7 @@ export class SalesService {
     this.dates.assertNotInFuture(timezone, { invoiceDate });
     if (stateCode === null) throw stateRequired();
     const rateKey = (productId: string, rate: Decimal) => `${productId}/${rate.toFixed()}`;
-    const enteredRates = new Set(
-      draft?.items.filter((item) => item.gstRateEntered).map((item) => rateKey(item.productId, item.gstRate)),
-    );
+    const enteredRates = new Set(draft?.items.filter(hasOwnRate).map((item) => rateKey(item.productId, item.gstRate)));
     const customer = await this.customers.findActive(tx, tenantId, customerId);
     if (!customer) {
       throw invalid("CUSTOMER_NOT_AVAILABLE", "customerId", "The business has no such active debtor");
@@ -541,9 +539,8 @@ export class SalesService {
       }
 
       const gstRate = exact(item.gstRate ?? product.gstRate);
-      const gstRateEntered = !gstRate.equals(product.gstRate);
       if (
-        gstRateEntered &&
+        !gstRate.equals(product.gstRate) &&
         !enteredRates.has(rateKey(product.id, gstRate)) &&
         !requireTenant().permissions.has(ENTER_GST_RATE)
       ) {
@@ -575,7 +572,7 @@ export class SalesService {
         unitPrice,
         lineDiscountAmount: exact(item.discountAmount ?? 0),
         gstRate,
-        gstRateEntered,
+        listGstRate: exact(product.gstRate),
       };
     });
 
@@ -721,6 +718,10 @@ export class SalesService {
   }
 }
 
+/** Whether a rate was entered for the line that is not that of its product. */
+const hasOwnRate = ({ gstRate, listGstRate }: { gstRate: Decimal; listGstRate: Decimal | null }): boolean =>
+  listGstRate !== null && !exact(gstRate).equals(listGstRate);
+
 /** A saved draft in the form of a request, to be checked and calculated like a new one. */
 const asRequest = ({
   customerId,
@@ -740,7 +741,7 @@ const asRequest = ({
     unitPrice: item.unitPrice.toFixed(),
     discountAmount: item.lineDiscountAmount.toFixed(),
     // Otherwise the rate of the product counts, also after it changed.
-    ...(item.gstRateEntered && { gstRate: item.gstRate.toFixed() }),
+    ...(hasOwnRate(item) && { gstRate: item.gstRate.toFixed() }),
   })),
 });
 

@@ -28,7 +28,7 @@ export interface LineProduct {
   expiryDate?: string | null;
   /** Of the product, for a batch without its own. */
   mrp?: string;
-  /** Of the product. Empty for a line that was saved with another one. */
+  /** Of the product. The line can have another one. */
   gstRate?: string;
   /** A line of a saved draft. Its list price can be older than the selling price of the product now. */
   isSaved?: boolean;

@@ -113,8 +113,9 @@ model SaleItem {
   /// This line's share of the invoice-level discount.
   invoiceDiscountShare Decimal       @default(0) @map("invoice_discount_share") @db.Decimal(18, 2)
   gstRate              Decimal       @map("gst_rate") @db.Decimal(7, 4)
-  /// The rate was entered for this line. Otherwise it is that of the product.
-  gstRateEntered       Boolean       @default(false) @map("gst_rate_entered")
+  /// That of the product when the line was saved, which its list price can include. Null if it is the same: on
+  /// lines from before another rate could be entered.
+  listGstRate          Decimal?      @map("list_gst_rate") @db.Decimal(7, 4)
   taxableAmount        Decimal       @map("taxable_amount") @db.Decimal(18, 2)
   cgstAmount           Decimal       @default(0) @map("cgst_amount") @db.Decimal(18, 2)
   sgstAmount           Decimal       @default(0) @map("sgst_amount") @db.Decimal(18, 2)

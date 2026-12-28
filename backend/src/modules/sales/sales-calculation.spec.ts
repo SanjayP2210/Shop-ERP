@@ -12,6 +12,7 @@ const line = (quantity: string, unitPrice: string, gstRate = "18", values: Parti
   listPrice: exact(values.listPrice ?? unitPrice),
   lineDiscountAmount: exact(values.discount ?? "0"),
   gstRate: exact(gstRate),
+  listGstRate: exact(values.listGstRate ?? gstRate),
 });
 
 const text = (amounts: object) =>
@@ -135,6 +136,18 @@ describe("the discount of a sale", () => {
   it("is nothing when the goods are sold above their list prices or have none", () => {
     expect(percent([line("1", "110", "18", { listPrice: "100" })])).toBe("0");
     expect(percent([line("1", "10", "18", { listPrice: "0" })])).toBe("0");
+  });
+
+  it("takes the GST of the product out of the list price, and that of the line out of its price", () => {
+    // Both are 100.00 without GST, so nothing is given away.
+    expect(percent([line("1", "105", "5", { listPrice: "118", listGstRate: "18" })])).toBe("0");
+    // The customer pays the same, and the shop keeps more of it.
+    expect(percent([line("1", "118", "5", { listPrice: "118", listGstRate: "18" })])).toBe("0");
+    // 99.75 with 18% is 84.53 without GST, against 100.00. Only the prices with GST are 5 percent apart.
+    expect(percent([line("1", "99.75", "18", { listPrice: "105", listGstRate: "5" })])).toBe("15.4662");
+    // Prices without GST are compared as they are.
+    const { totals } = sale([line("1", "95", "18", { listPrice: "100", listGstRate: "5" })], { inclusive: false });
+    expect(totals.effectiveDiscountPercent.toFixed()).toBe("5");
   });
 
   it("is not hidden by goods that have no list price", () => {

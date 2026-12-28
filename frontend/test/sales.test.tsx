@@ -101,6 +101,16 @@ describe("preview of a sale", () => {
     expect(previewSale([line({})], "1.01", true, undefined)).toBeUndefined();
   });
 
+  it("measures a discount without GST, at the rate of the product for its list price", () => {
+    const percent = (values: object, inclusive = true) =>
+      previewSale([line(values)], "", inclusive, "INTRA_STATE")?.effectiveDiscountPercent;
+    // The figures of backend/src/modules/sales/sales-calculation.spec.ts.
+    expect(percent({ unitPrice: "105", gstRate: "5", listPrice: "118", product: { gstRate: "18" } })).toBe("0");
+    expect(percent({ unitPrice: "118", gstRate: "5", listPrice: "118", product: { gstRate: "18" } })).toBe("0");
+    expect(percent({ unitPrice: "99.75", gstRate: "18", listPrice: "105", product: { gstRate: "5" } })).toBe("15.4662");
+    expect(percent({ unitPrice: "95", gstRate: "18", listPrice: "100", product: { gstRate: "5" } }, false)).toBe("5");
+  });
+
   it("compares prices with the MRP, which includes GST", () => {
     expect(exceedsMrp("300", "12", true, "320")).toBe(false);
     expect(exceedsMrp("300", "12", false, "320")).toBe(true);

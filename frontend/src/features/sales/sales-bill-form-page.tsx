@@ -51,7 +51,7 @@ const initialValues = (today: string, sale?: SaleDetails): SaleForm => ({
         hsnCode: item.hsnCode,
         batchNumber: item.batchNumber,
         expiryDate: item.expiryDate,
-        gstRate: item.gstRateEntered ? "" : item.gstRate,
+        gstRate: item.listGstRate ?? item.gstRate,
       },
       batchId: item.batchId ?? "",
       mrp: item.mrp ?? "",
