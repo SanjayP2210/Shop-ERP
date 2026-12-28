@@ -85,12 +85,10 @@ describe("admin overview", () => {
     expect(links.map((link) => link.getAttribute("href"))).toEqual(["/sales-report", "/reports"]);
   });
 
-  it("says that the audit log cannot be shown, and offers nothing to open", async () => {
+  it("leads to the audit log, without reading it", async () => {
     const { api } = await openAs(["audit-logs:view"], PATH, {});
-    expect(await screen.findByText(/They cannot be shown here yet/)).toBeInTheDocument();
-    const audit = part("Audit log");
-    expect(audit.queryByRole("link")).not.toBeInTheDocument();
-    expect(audit.queryByRole("button")).not.toBeInTheDocument();
+    await screen.findByRole("heading", { level: 2, name: "Audit log" });
+    expect(part("Audit log").getByRole("link", { name: "Audit log" })).toHaveAttribute("href", "/audit-logs");
     expect(paths(api)).toEqual([]);
   });
 

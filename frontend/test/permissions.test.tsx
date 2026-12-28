@@ -103,13 +103,12 @@ describe("navigation", () => {
     }
   });
 
-  it("marks modules without screens as coming soon, and does not link them", async () => {
+  it("links every module, the audit log too", async () => {
     await openAs(undefined, "/categories", { "GET /product-categories": () => page([category]) });
     const main = await screen.findByRole("navigation", { name: "Main" });
     expect(within(main).getByRole("link", { name: "Categories" })).toHaveAttribute("aria-current", "page");
-    expect(within(main).queryByRole("link", { name: /Audit Logs/ })).not.toBeInTheDocument();
-    expect(within(main).getByText("Audit Logs").closest("[aria-disabled=true]")).toHaveTextContent(/soon/i);
-    expect(within(main).getByRole("link", { name: "Sales Bills" })).toHaveAttribute("href", "/sales-bills");
+    expect(within(main).getByRole("link", { name: "Audit Logs" })).toHaveAttribute("href", "/audit-logs");
+    expect(within(main).queryByText(/soon/i)).not.toBeInTheDocument();
   });
 
   it("collapses the sidebar and remembers it", async () => {

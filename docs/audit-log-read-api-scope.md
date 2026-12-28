@@ -1,6 +1,6 @@
 # Audit Log Read API
 
-**Status: IMPLEMENTED and merged (Task 11, PR #36). Not deployed. The frontend has no screen for it yet. The [decisions](#9-decisions) are approved, except for the retention period, which an accountant must confirm.**
+**Status: IMPLEMENTED and merged (Task 11, PR #36). Not deployed. The [screen](frontend/admin-settings-reports.md#audit-log) is task F7. The [decisions](#9-decisions) are approved, except for the retention period, which an accountant must confirm.**
 
 Two read-only endpoints in the module [audit-logs](../backend/src/modules/audit-logs). Sections 1 to 4 describe what stage 1 found in the code and migrations at `29b4540`.
 
@@ -265,7 +265,7 @@ The endpoints are in a module of their own, `audit-logs`, which only reads ([AL-
 
 ## 8. Frontend
 
-Nothing was changed. The screen is a separate task.
+This task changed nothing in the frontend. The [screen](frontend/admin-settings-reports.md#audit-log) followed in task F7. What it had to deal with:
 
 | Existing | Consequence |
 | --- | --- |
