@@ -24,7 +24,7 @@
 | Unit | Permission mapping, lockout delays, TOTP windows, invitation and lifecycle states |
 | Database | [Grants, guards and role attributes](architecture/platform-super-admin-database-design.md#proof-by-tests), RLS, constraints, rollback of provisioning |
 | API | Every route against every caller: anonymous, staff, admin, owner, platform, restricted session, wrong key, issuer, audience, type, revoked |
-| Concurrency | Two bootstraps; two administrators disabling each other; two redemptions of one invitation; redemption held open while an invitation, membership or configuration row is inserted, and the reverse; redemption against a revocation, a disabled owner and a suspension; sign-in held open across each revocation; setup held open across disabling and reset; confirming a new authenticator against a second start, a reset and a disable; parallel wrong codes, of which exactly five count |
+| Concurrency | Two bootstraps; two administrators disabling each other; two redemptions of one invitation; redemption held open while an invitation, membership or configuration row is inserted, and the reverse; redemption against a revocation, a disabled owner and a suspension; sign-in, refresh and selecting a business held open across a suspension and a reactivation; two suspensions, and two reactivations; sign-in held open across each revocation; setup held open across disabling and reset; confirming a new authenticator against a second start, a reset and a disable; parallel wrong codes, of which exactly five count |
 | Configuration | `DEPLOYMENT_ENVIRONMENT` unset, misspelt, in the wrong case, `staging` and `production`, each with the manual switch on |
 | Audit | Each changing endpoint; a failed audit write; a refused action |
 | Frontend | Guards, hidden actions, step-up, one-time display of links and codes |
@@ -39,6 +39,7 @@
 | Only the redeemer is a member after activation, and nobody uses a business before it | SR-15 |
 | Replacing an authenticator never strands or weakens an account | SR-22 |
 | No session survives a revocation that overlapped its sign-in | SR-09, SR-22 |
+| No session from before a suspension works after it | SR-24, six scenarios |
 | Manual links cannot run in production | SR-23, as a configuration test |
 | Support access ends at expiry (Phase 2) | SR-16 |
 

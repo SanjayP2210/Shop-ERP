@@ -1,6 +1,6 @@
 # Platform Super Admin: Implementation Roadmap
 
-**Status: Proposed (2026-12-28). No task has started.** Each task is its own branch and pull request, and needs approval. Tests and CI: [testing](platform-super-admin-testing.md).
+**Status: Proposed (2026-12-28). Only R-0 (CI) is done; no platform task has started.** Each task is its own branch and pull request, and needs approval. Tests and CI: [testing](platform-super-admin-testing.md).
 
 ## Before the first task
 
@@ -34,7 +34,7 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 | Security | Exact grant list; guards that hold without a tenant setting |
 | Testing | Grant matrix and guards, existing isolation tests, migration on a copy with data |
 | Accept | SR-04, 05, 06, 14, 21; current behaviour unchanged |
-| Open risks | NF-04, 08, 11, 12, 15, 16, 17; N-1, 3, 4; A-4, 5, 7 |
+| Open risks | NF-04, 08, 11, 12, 15, 16, 17; N-1, 3, 4; A-4, 5, 7; C-3, 4, 6, 7 |
 
 #### R-A prerequisites
 
@@ -44,6 +44,7 @@ Approving the ADRs does not start R-A. It is a separate task with its own review
 
 - [ ] The maintainer approves R-A as a task.
 - [x] `status_before_suspension` is kept ([ADR-012](decisions/ADR-012-business-lifecycle-and-owner-provisioning.md#settled-on-2026-12-28)).
+- [ ] The maintainer decides which process gets the platform connection ([OD-16](architecture/platform-super-admin-architecture.md#open-decisions)), or that R-A uses it only in tests until then.
 
 **R-A delivers**
 
@@ -55,10 +56,12 @@ Approving the ADRs does not start R-A. It is a separate task with its own review
 
 **R-A does not deliver** `platform_credentials`, `platform_recovery_codes`, `platform_setup_tokens`, `platform_mfa_replacements`, `platform_sessions` or `platform_refresh_tokens`. They are deferred until ADR-006 and ADR-008 are reviewed and approved. An invitation token belongs to owner provisioning (ADR-012, approved) and stays in R-A.
 
+Until R-B is built, **no platform administrator can sign in**. R-A adds no temporary sign-in, does not reuse business sign-in, and stores no password or authenticator secret anywhere.
+
 **R-A is accepted when**
 
 - [ ] Tests signed in as the restricted PostgreSQL roles, not only a superuser, cover grants, RLS, triggers and cross-tenant isolation ([proof by tests](architecture/platform-super-admin-database-design.md#proof-by-tests)).
-- [ ] The migration runs as `shop_erp_owner` on a copy with data, and rollback is rehearsed: the previous release, or a restore.
+- [ ] The migration runs as `shop_erp_owner` on a copy with data, and rollback is rehearsed: restoring the backup taken before the release. The previous version does not run on a migrated database ([runbook](deployment/staging-runbook.md)), so data entered since is lost.
 - [ ] Database-level security tests cover invitation redemption and business activation, replay and parallel attempts included. The public endpoint and its tests come with R-E.
 - [ ] The R-A rows of the [risk register](architecture/platform-super-admin-security-review.md#risk-register) are closed or explicitly deferred.
 
@@ -100,15 +103,15 @@ Approving the ADRs does not start R-A. It is a separate task with its own review
 | | |
 | --- | --- |
 | Scope | List, view, create with owner and invitation, accept invitation, suspend, reactivate |
-| Depends on | R-B; OD-03, 11 |
+| Depends on | R-B; OD-03, 11, 13, 17, 18 |
 | Backend | Single-business forms of the four seeds; provisioning transaction; endpoints; `POST /auth/accept-invitation`, which creates the credential; delivery: email if approved, and the test-only manual switch that startup and redemption refuse elsewhere; no access to a business before its activation; suspension invalidates existing sessions for good (NF-06) |
 | Frontend | Businesses and details; accept invitation screen, suspended message and audit labels in the Business Portal |
-| Database | Migration for what NF-06 needs, such as a "sessions valid after" time |
+| Database | **A migration is needed for NF-06**, specified after OD-18. [Recommended](architecture/platform-super-admin-security-design.md#suspension-and-existing-sessions): one time on the business and one on the membership |
 | Deployment | `staging.sh` writes `DEPLOYMENT_ENVIRONMENT=staging` and refuses `test` and the manual switch |
 | Security | Both audit logs; platform actions classified for the business log |
-| Testing | All or nothing on each failing step; the new business works end to end; suspension |
+| Testing | All or nothing on each failing step; the new business works end to end; suspension, with the six [scenarios](architecture/platform-super-admin-security-design.md#suspension-and-existing-sessions) of SR-24; repeated and parallel suspend and reactivate |
 | Accept | SR-12, 13, 14, 19, 23, 24; a new owner can sign in and record a sale without SQL |
-| Open risks | NF-02, 05, 06 (required, must be closed here), 17; N-1, 5; A-4, 6 |
+| Open risks | NF-02, 05, 06 (required, must be closed here), 17; N-1, 5; A-4, 6; C-1, 2 |
 
 ### R-F: Owner management (MVP)
 
@@ -172,7 +175,7 @@ Approving the ADRs does not start R-A. It is a separate task with its own review
 | Security | Threat review before code |
 | Testing | Expiry, revocation, sign-out, other business, areas, writes refused |
 | Accept | SR-16, 17 |
-| Open risks | A-3 |
+| Open risks | A-3; C-8 |
 
 ### R-K: Monitoring (Phase 2)
 

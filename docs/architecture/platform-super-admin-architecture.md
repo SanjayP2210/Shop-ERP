@@ -145,8 +145,9 @@ Each needs the maintainer's approval before the task that depends on it. Recomme
 | OD-13 | May the platform deactivate a business, besides suspending it? | No: suspension covers it | R-E |
 | OD-14 | Who may run recovery on the server, and who is told? | A named person, with a second one informed | R-C |
 | OD-15 | Do sensitive administrator operations need a second person's approval? | Notify all administrators now; require approval once there are three | R-G |
-| OD-16 | One API process with two database connections, or a separate platform process? | A separate service from the same image, holding only platform secrets | R-B |
+| OD-16 | One API process with two database connections, or a separate platform process? | A separate service from the same image, holding only platform secrets | R-B, and before R-A gives any deployed process the platform connection (C-4) |
 | OD-17 | Are claim-code invitations accepted for owners without email? | Not for the MVP; revisit if real owners lack email | R-E |
+| OD-18 | How does a suspension end existing sessions for good (NF-06), and only for that business? | A "sessions valid after" time on the business, for that business only ([comparison](platform-super-admin-security-design.md#suspension-and-existing-sessions)) | R-E |
 
 ### Decided
 

@@ -17,7 +17,7 @@ Conventions as in the [database architecture](database-architecture.md): UUID v7
 | `subscription_plans`, `business_subscriptions` | Not designed | | Future |
 | Platform permission tables | | | Only with a second platform role |
 
-R-A creates none of `platform_credentials`, `platform_recovery_codes`, `platform_setup_tokens`, `platform_mfa_replacements`, `platform_sessions` or `platform_refresh_tokens`. Their design depends on ADR-006 and ADR-008, which are still proposed: they, and their grants, come with [R-B](../platform-super-admin-implementation-roadmap.md#r-b-authentication-and-authorization-mvp) after approval.
+R-A creates none of `platform_credentials`, `platform_recovery_codes`, `platform_setup_tokens`, `platform_mfa_replacements`, `platform_sessions` or `platform_refresh_tokens`. Their design depends on ADR-006 and ADR-008, which are still proposed: they, and their grants, come with [R-B](../platform-super-admin-implementation-roadmap.md#r-b-authentication-and-authorization-mvp) after approval. Until then a row in `platform_administrators` cannot sign in, and no other table holds a password or authenticator secret for it.
 
 Reused: `businesses`, `users`, `business_memberships`, `roles`, `role_permissions`, `permissions`, `audit_logs` and the configuration tables of a new business. `password_reset_tokens` is **not** used by the platform.
 
@@ -26,12 +26,16 @@ Reused: `businesses`, `users`, `business_memberships`, `roles`, `role_permission
 | Change | Detail |
 | --- | --- |
 | `businesses.status` | New enum `BusinessStatus` (`ACTIVE`, `INACTIVE`, `SUSPENDED`). Existing values convert unchanged |
-| `businesses.status_before_suspension` | Nullable. A check keeps it set exactly while `SUSPENDED`. Records what lifting the suspension returns to; grants no access by itself |
+| `businesses.status_before_suspension` | Nullable `BusinessStatus`. A check keeps it set exactly while `SUSPENDED`, and only to `ACTIVE` or `INACTIVE`. Records what lifting the suspension returns to; no access check reads it |
 | `businesses.first_activated_at` | When a first owner set a password. **Default `now()`**; only platform provisioning inserts `NULL`. Existing rows get `created_at`. Once set, it never changes |
 | `business_memberships.disabled_by_platform_at` | Nullable. Set when the platform disables an owner, cleared on any activation |
 | `users.email_verified_at` | Nullable. Set when an invitation delivered by email is redeemed. Sign-in of existing users does not depend on it |
 | Index | `businesses (status, created_at)` |
 | `permissions` | `ownership:approve-support-access` (Phase 2), by the seed |
+
+Why `status_before_suspension` is needed: `status` holds `SUSPENDED` meanwhile, and without it, lifting could reopen a business that its owner had closed. The audit log also has the earlier status, but the platform role cannot read it.
+
+What ends sessions at a suspension needs a further change in R-E, once [OD-18](platform-super-admin-architecture.md#open-decisions) is decided. No migration is specified yet.
 
 A business created any other way, such as the runbook SQL, counts as activated, so the platform role is refused when it tries to add an owner to it.
 
@@ -89,9 +93,15 @@ The only way a platform-created owner gets a password. Separate from password re
 | `expires_at`, `created_at`, `created_by_id` | `created_by_id` is the administrator |
 | `consumed_at`, `revoked_at` | |
 
-Partial unique index: **one live invitation per business** (`consumed_at` and `revoked_at` empty). It has no RLS, because it is read before the tenant is known; only `platform` and `auth` use it.
+Index `(business_id, user_id)`. A check allows at most one of `consumed_at` and `revoked_at`. Partial unique index: **one live invitation per business** (both empty). It has no RLS, because it is read before the tenant is known; only `platform` and `auth` use it.
 
 A check keeps `expires_at` after `created_at` and at most 24 hours later, and a trigger sets `created_at` from the database clock, so no row can be made to live longer. For `MANUAL` delivery the limit is one hour.
+
+| Task | Builds |
+| --- | --- |
+| R-A | The table, its constraints, guards and grants, and their database tests. Nothing issues or redeems an invitation |
+| R-B | Platform sign-in, needed before an administrator can issue one |
+| R-E | Issuing, delivery, and redemption by the public endpoint. It creates the owner's **business** password and has nothing to do with platform sign-in |
 
 ### Invitation lifecycle
 
@@ -178,7 +188,7 @@ Both platform roles are `NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`, own n
 | `platform_administrators` | S I; U of `name`, `status`, `setup_completed_at`, `updated_at` (never `role`) | none |
 | `platform_credentials`, recovery codes, setup tokens, MFA replacements, platform sessions and refresh tokens | S I U D | none |
 | `platform_audit_logs` | S I | none; Phase 2: I of support decisions under RLS |
-| `owner_invitations` | S I; U of `revoked_at` | S; U of `consumed_at`, `revoked_at` |
+| `owner_invitations` | S of every column except `token_hash`; I; U of `revoked_at` | S; U of `consumed_at`, `revoked_at` |
 | `businesses` | S I; U of `status`, `status_before_suspension`, `updated_at` | unchanged |
 | `users` | S I | unchanged |
 | `business_memberships` | S I; U of `status`, `disabled_by_platform_at`, `updated_at` | unchanged |
@@ -209,6 +219,7 @@ Grants alone are not enough, because this role manages identities and can set `a
 | `audit_logs` insert only with an empty `user_id` and an action `platform.*` | Restrictive RLS policy | Recording an action as a member |
 | `first_activated_at` never changes once set (every role) | Trigger | Reopening a business to the platform |
 | Only the platform sets or lifts `SUSPENDED` (refused to `shop_erp_app`) | Trigger | A business-side fault lifting a suspension |
+| `SUSPENDED` only from `ACTIVE` or `INACTIVE`, recording it in `status_before_suspension`; out of it only to the recorded status, clearing it (every role) | Trigger | A suspension that returns to the wrong status |
 | Phase 2: grant insert only as `PENDING`; update never to `APPROVED` | RLS policy | Approving its own request |
 
 "Locking the business row" always means `FOR NO KEY UPDATE` and then a new read ([why](#redemption-and-first-activation)). The platform role can take this lock because it may update columns of `businesses`.
@@ -252,6 +263,7 @@ Against PostgreSQL, signed in as `shop_erp_platform_api`:
 | Membership prepared for an account with a password, with a platform mark, or as `INACTIVE` | Insert refused |
 | Activation with extra memberships, one of which got a password through another business | Only the redeemer is an active member; no platform mark is left |
 | Activation with no consumed invitation, or with two | Refused |
+| Suspending with a wrong or empty earlier status, and lifting to another status than the recorded one | Refused |
 | Membership, invitation and configuration inserts held open across an activation, and the reverse | Swept or refused, never left over; configuration refused if it waits |
 | `SET ROLE` to `shop_erp_app`, the owner or `pg_read_all_data` | Refused |
 | Role attributes and memberships | As listed |

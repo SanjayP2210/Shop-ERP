@@ -62,6 +62,7 @@ stateDiagram-v2
     WAIT --> SUSPENDED: platform suspends
     SUSPENDED --> ACTIVE: platform lifts, if it was active
     SUSPENDED --> INACTIVE: platform lifts, if it was inactive
+    SUSPENDED --> WAIT: platform lifts, if never activated
 ```
 
 | Operation | Who | Rule |
@@ -70,7 +71,7 @@ stateDiagram-v2
 | Activate | The invited owner | Permanent. Lifting a suspension of a never-activated business returns it to awaiting |
 | Deactivate | The business's owner | As today |
 | Reactivate | Platform, on the owner's request, with a reason | Changes the status only; gives nobody access |
-| Suspend, lift | Platform, with a reason | Everyone is refused while suspended; data stays |
+| Suspend, lift | Platform, with a reason | Everyone is refused while suspended; data stays. Sessions from before stay refused after lifting: members sign in again |
 | Owner with an existing account | Not in the MVP | Needs that person's acceptance (AD-23) |
 | Delete | Not designed | |
 

@@ -145,6 +145,8 @@ The first activation of a business is recorded once. After it, the platform API 
 
 The business row is locked, activation and the token are checked again under the lock, the password is **inserted**, never updated, and activation revokes every other invitation and deactivates every other membership of that business ([steps](platform-super-admin-database-design.md#redemption-and-first-activation)). No session is issued.
 
+Safeguards of the token: 256 random bits from the existing `createToken`, only its hash stored, and the hash never in a response, log or audit entry. There is no attempt counter on an invitation, because a wrong token matches no row; the rate limit per address protects the public endpoint, and a password is hashed only after a live invitation was found. The request names no business: it comes from the invitation, which can never change its business or user.
+
 ### Manual links are for tests only
 
 A manual link lets whoever holds it set the owner's password, and then hand that password over while still knowing it. Therefore:
@@ -184,6 +186,40 @@ The administrator never receives or chooses the owner's password. Requirements b
 ### What invitations cannot protect against
 
 The administrator who creates a business decides who its first owner is, by any method. What limits it: a business never activated holds no data, and after activation the platform cannot add another. An intended owner who finds the business already taken must report it; reusing their email then needs [NF-05](platform-super-admin-security-review.md#risk-register). Someone who does hold another's password loses it only when that person uses the existing change password, which also ends other sessions.
+
+## Suspension and existing sessions
+
+Closes [NF-06](platform-super-admin-security-review.md#risk-register) in R-E. **Recommended, not decided: [OD-18](platform-super-admin-architecture.md#open-decisions).**
+
+Today a session belongs to a user. The business is chosen after sign-in and can be switched, and every request reads the session and the membership again. A status check alone refuses a suspended business, and lets the same sessions in again afterwards.
+
+| | A. Revoke the sessions | B1. Generation number stored in the session | B2. "Sessions valid after" time (recommended) |
+| --- | --- | --- | --- |
+| How | Suspending sets `revoked_at` | Suspending raises the number of the business; a session with another number is refused | Suspending moves a time on the business; a session **created** at or before it is refused there |
+| Security | Misses sessions that have another business selected, or none, unless every member is signed out everywhere | A number stored when the business is selected lets an old session select again and get the new number. Safe only with one stored per session and business | Covers every session, whatever it has selected. An old one can never qualify, because its creation time never changes |
+| Database | No column, but the platform role needs `UPDATE` on `sessions`, which [ADR-011](../decisions/ADR-011-platform-tenant-data-isolation.md) denies | A column on the business and a new table | One column. `sessions.created_at` exists |
+| Cost per request | None | One more lookup | None: both rows are read already |
+| Sign-in at the same moment | Survives if it commits after the revocation, unless sign-in also locks the business | Depends on when the number is read | Refused by its creation time, whenever it commits |
+| Failure | Safe in one transaction | Safe in one statement | Safe in one statement |
+
+Rules of B2:
+
+- The time is set in the **same statement** as the status, when a business is suspended **and** when it becomes active again, also after the owner's own deactivation and by `business:reactivate`. So a session opened during the suspension is refused as well.
+- It never moves back. It and the creation time of a session come from the database clock; R-E has to make sure of the second. What remains is a clock set back by more than the time since the sign-in.
+- One function decides whether a session may use a business, for every request, for selecting a business and for the profile. Refreshing keeps the session and its creation time, so it cannot revive anything.
+- Recommended scope: the session ends **for that business**. A user who also works in another one stays signed in there. The user is told to sign in again; the error code is specified in R-E.
+- NF-06 also names a membership that is disabled and enabled again. The same time on the membership closes it.
+- A request that passed the check before the suspension committed may finish. `AccessService.changeBusiness` checks again under the lock.
+- Platform sessions belong to no business and are not ended. Support grants of Phase 2 must end too (C-8).
+
+| # | Acceptance scenario (SR-24) |
+| --- | --- |
+| 1 | A session created before the suspension is refused during it |
+| 2 | The same session is still refused after reactivation, also when it had another business or none selected, and when it selects the business again |
+| 3 | A sign-in after reactivation works |
+| 4 | Refreshing an invalidated session, during or after the suspension, gives no access to the business |
+| 5 | Sign-in, refresh and selecting a business, each held open across the suspension and across the reactivation, leave no old session valid |
+| 6 | A suspension that fails at any step, the audit record included, changes neither status nor time. No state exists with one and not the other |
 
 ## Browser
 
