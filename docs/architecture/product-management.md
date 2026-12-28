@@ -1,5 +1,7 @@
 # Product Management
 
+The screens no longer show `barcode` and `minimumStockLevel` of a product. The API still has both ([why](../modules/business-owner-requirements.md#products)).
+
 What Task 5 implemented: the products of a business, with their categories, brands and units. Signing in, selecting a business, roles and permissions are in [Authentication](authentication.md).
 
 | Module | Owns | Uses |

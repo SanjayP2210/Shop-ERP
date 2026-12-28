@@ -28,7 +28,7 @@ Movements follow the order of posting, not the date of the document. A backdated
 [Decided](../requirements/open-questions.md#oq-13-inventory-valuation): moving weighted average per product, over all its batches.
 
 - **In:** new average = (stock × old average + quantity × unit cost) ÷ new stock, with 4 decimals. The unit cost of a purchase is its taxable amount after both discounts ÷ quantity, without GST and round-off.
-- **Out:** at the average, which stays the same. This includes returns to a supplier, who credits the price paid instead. The difference is not posted anywhere yet.
+- **Out:** at the average, which stays the same. The only exception is the reversal of a [corrected purchase](../modules/business-owner-requirements.md#editing-for-30-days), whose goods leave at the cost they came in at (AD-92). This includes returns to a supplier, who credits the price paid instead. The difference is not posted anywhere yet.
 - **No stock left:** the next receipt starts a new average.
 - **Stored on every movement** as `average_cost`. The current average is the one of the latest movement, so nothing can drift, and replaying the ledger gives the same values. The tests do that.
 - **Rounded.** Stock value is quantity × average, rounded per product. It can differ by paise from the sum of the bills.
@@ -45,7 +45,8 @@ All under `/api/v1`. They work on the business selected in the session and accep
 | `GET /inventory/low-stock` | `inventory:view` | The same, only what is low |
 | `GET /inventory/reorder` | `inventory:view` | [What is missing to the minimum](#low-stock-and-reorder) |
 | `GET /inventory/valuation` | `inventory:view` and `inventory:view-cost` | Stock value per product, `meta.totalValue` for all |
-| `GET /inventory/products/:productId/movements` | `inventory:view` | History of a product, latest first |
+| `GET /inventory/products/:productId/details` | `inventory:view` | [Details of a stock item](../modules/business-owner-requirements.md#stock) |
+| `GET /inventory/products/:productId/movements` | `inventory:view` | History of a product, latest first, with documents and [parties](../modules/business-owner-requirements.md#stock) |
 | `GET /inventory/batches`, `GET /inventory/batches/:id` | `inventory:view` | [Batches](#batches-and-expiry) with their stock |
 | `GET /inventory/expiry` | `inventory:view` | Batches with stock that have expired or soon will |
 | `POST /inventory/batches` | `inventory:adjust` | New batch (`201`) |

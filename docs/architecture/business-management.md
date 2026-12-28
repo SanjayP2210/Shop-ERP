@@ -15,7 +15,8 @@ All under `/api/v1/business`. **"The business" is always the one selected in the
 | Endpoint | Permission | Body | `data` |
 | --- | --- | --- | --- |
 | `GET /` | `business:view` | | Profile |
-| `PATCH /` | `business:update` | Any of `name`, `gstin`, `stateCode`, `email`, `phone`, `address` | Profile |
+| `PATCH /` | `business:update` | Any of `name`, `ownerName`, `gstin`, `pan`, `drugLicenceNumbers`, `stateCode`, `email`, `phone`, `address` | Profile |
+| `/bank-details` and `/bank-details/qr-image` | `business:view` or `business:update` | | [Bank details and payment QR code](../modules/business-owner-requirements.md#business-profile) |
 | `GET /settings` | `settings:view` | | `timezone`, `currency`, `salesPricesIncludeTax` |
 | `PATCH /settings` | `settings:update` | `timezone`, [`salesPricesIncludeTax`](../modules/sales-dispatch-management.md#prices-and-tax), each optional | `timezone`, `currency`, `salesPricesIncludeTax` |
 | `POST /deactivate` | `business:deactivate` | None. Any field is rejected | `null` |

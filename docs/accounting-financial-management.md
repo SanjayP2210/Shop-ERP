@@ -126,8 +126,8 @@ All paths start with `/api/v1`. Amounts are decimal strings.
 | `GET /opening-balances`, `GET /opening-balances/:id` | `opening-balances:create` or `opening-balances:reverse` |
 | `POST /opening-balances` | `opening-balances:create` ¹ |
 | `POST /opening-balances/:id/reverse` | `opening-balances:reverse` ¹ |
-| `GET /customer-ledgers/:customerId` | `customer-ledgers:view` |
-| `GET /supplier-ledgers/:supplierId` | `supplier-ledgers:view` |
+| `GET /customer-ledgers` ([all or one](modules/business-owner-requirements.md#ledgers)), `GET /customer-ledgers/:customerId` | `customer-ledgers:view` |
+| `GET /supplier-ledgers`, `GET /supplier-ledgers/:supplierId` | `supplier-ledgers:view` |
 | `GET /outstanding/customers` | `reports:view-operational` |
 | `GET /outstanding/customers/:id` | `customer-ledgers:view` |
 | `GET /outstanding/suppliers` | `reports:view-financial` and `inventory:view-cost` |

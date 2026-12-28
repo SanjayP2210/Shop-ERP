@@ -16,13 +16,15 @@ stateDiagram-v2
     DRAFT --> DRAFT: change
     DRAFT --> [*]: delete
     DRAFT --> CONFIRMED: confirm
+    CONFIRMED --> CANCELLED: amend, within 30 days
+    CANCELLED --> [*]
     CONFIRMED --> [*]
 ```
 
 - **A draft** changes no stock, ledger or number. It can be changed and deleted.
-- **A confirmed document** can no longer be changed or deleted, which PostgreSQL enforces. Goods that go back are a [return](#purchase-returns). Wrong stock is corrected with an [adjustment](inventory-management.md#stock-adjustments).
+- **A confirmed document** can no longer be changed or deleted, which PostgreSQL enforces. For 30 days, a bill can be [replaced by a corrected one](../modules/business-owner-requirements.md#editing-for-30-days). Goods that go back are a [return](#purchase-returns). Wrong stock is corrected with an [adjustment](inventory-management.md#stock-adjustments).
 - There is no approval step: confirming is the approval ([OQ-04](../requirements/open-questions.md#oq-04-transaction-approval)).
-- Confirmed documents cannot be cancelled yet. The rules are not decided ([OQ-16](../requirements/open-questions.md#oq-16-cancellation-rules)).
+- A bill is cancelled only by correcting it, and a return cannot be cancelled. Other rules are not decided ([OQ-16](../requirements/open-questions.md#oq-16-cancellation-rules)).
 
 ## Endpoints
 
@@ -36,8 +38,9 @@ All under `/api/v1`. They work on the business selected in the session and accep
 | `PATCH /purchase-bills/:id` | `purchases:update` | Draft |
 | `DELETE /purchase-bills/:id` | `purchases:delete-draft` | `null` |
 | `POST /purchase-bills/:id/confirm` | `purchases:confirm` | Confirmed bill |
+| `POST /purchase-bills/:id/amend` | `purchases:update`, `purchases:cancel` and `purchases:confirm` | [Corrected bill](../modules/business-owner-requirements.md#editing-for-30-days) (`201`) |
 
-`/purchase-returns` has the same six endpoints with `purchase-returns:*` permissions. By default owners and admins have all of them, and staff only `purchases:view` ([matrix](../requirements/business-requirements.md#permission-matrix)).
+`/purchase-returns` has the first six endpoints as well, with `purchase-returns:*` permissions. By default owners and admins have all of them, and staff only `purchases:view` ([matrix](../requirements/business-requirements.md#permission-matrix)).
 
 **Amounts need `inventory:view-cost` as well.** Without it, every price, discount, tax amount and total is absent from every response, not `null`, including the response to a draft the user just entered. The columns are not even read.
 
@@ -69,7 +72,7 @@ All under `/api/v1`. They work on the business selected in the session and accep
 | `notes` | At most 2,000 characters |
 | `items` | 1 to 200 lines. In `PATCH`, they replace all lines |
 | `items[].productId`, `quantity`, `unitPrice` | Required. An active product, more than 0 with the decimals of its unit, and the price without GST |
-| `items[].discountAmount` | Optional amount for the whole line |
+| `items[].discountAmount` | Optional amount for the whole line. No longer entered on the screens |
 | `items[].gstRate` | That of the product if left out. Required if the supplier has no GSTIN |
 | `items[].batchNumber`, `expiryDate`, `mrp` | [Batch](inventory-management.md#batches-and-expiry). The number is required for a product with batch tracking, and refused for any other |
 
@@ -180,7 +183,7 @@ Besides `VALIDATION_FAILED` and the [errors of every business route](authenticat
 
 ## Audit trail
 
-`purchase.create`, `purchase.update`, `purchase.delete-draft`, `purchase.confirm` for entity type `purchase`, and the same four `purchase-return.*` for `purchase_return`. Confirming also writes [`stock.post`](inventory-management.md#audit-trail).
+`purchase.create`, `purchase.update`, `purchase.delete-draft`, `purchase.confirm` and `purchase.amend` for entity type `purchase`, and the first four as `purchase-return.*` for `purchase_return`. Confirming also writes [`stock.post`](inventory-management.md#audit-trail).
 
 An update holds only the fields that changed, where all lines count as one. Records are written [in the transaction of the change](business-management.md#audit-trail). They contain costs. The [audit log API](../audit-log-read-api-scope.md#cost-protection) withholds them from users without `inventory:view-cost`.
 
@@ -191,7 +194,7 @@ Every query runs through `TenantDatabase`, filters by the business of the sessio
 ## For the next tasks
 
 - **Payments, balances and statements** exist since Task 9: [Accounting and financial management](../accounting-financial-management.md).
-- **Cancellation** needs the rules of OQ-16. The permissions, statuses and reversal columns exist.
+- **Cancellation** without a corrected bill, and of returns, needs the rules of OQ-16. The permissions, statuses and reversal columns exist.
 
 ## To confirm
 
@@ -204,7 +207,7 @@ Every query runs through `TenantDatabase`, filters by the business of the sessio
 
 ## Known limitations
 
-- No cancellation of confirmed documents, and no payment together with a bill.
+- No cancellation without a corrected bill, and no payment together with a bill.
 - No freight or other charges, reverse charge, composition scheme or import.
 - The credit note number of a supplier cannot be added after the return is confirmed.
 - Confirming a bill does not change the purchase price of the product.

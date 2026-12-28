@@ -25,6 +25,7 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | `DocumentType` | `PURCHASE`, `PURCHASE_RETURN`, `SALE`, `SALES_RETURN`, `CUSTOMER_RECEIPT`, `SUPPLIER_PAYMENT`, `CUSTOMER_REFUND`, `SUPPLIER_REFUND`, `STOCK_ADJUSTMENT`, `DISPATCH`, `EXPENSE`, `ACCOUNT_TRANSFER`, `ACCOUNT_ADJUSTMENT` |
 | `PaymentMethodKind` | `CASH`, `UPI`, `BANK_TRANSFER`, `CHEQUE`, `OTHER` |
 | `SupplierType` | `COMPANY`, `INDIVIDUAL` |
+| `TradeType` | `WHOLESALER`, `RETAILER` |
 | `CustomerType` | `INDIVIDUAL`, `BUSINESS`, `HOSPITAL`, `CLINIC`, `DOCTOR` |
 | `StockMovementType` | `OPENING_STOCK`, `PURCHASE`, `SALE`, `PURCHASE_RETURN`, `SALES_RETURN`, `ADJUSTMENT`, `REVERSAL` |
 | `StockAdjustmentType` | `OPENING_STOCK`, `ADJUSTMENT` |
@@ -50,7 +51,10 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | --- | --- | --- | --- |
 | `code` | varchar(30) | No | |
 | `name` | varchar(200) | No | |
+| `owner_name` | varchar(200) | Yes | |
 | `gstin` | varchar(15) | Yes | |
+| `pan` | varchar(10) | Yes | |
+| `drug_licence_numbers` | varchar(500) | Yes | Separated by commas |
 | `state_code` | char(2) | Yes | Two-digit GST state code. Compared with the place of supply to choose the supply type |
 | `email` | varchar(254) | Yes | |
 | `phone` | varchar(20) | Yes | |
@@ -61,6 +65,21 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | `status` | RecordStatus | No | Default `ACTIVE` |
 
 - **Unique:** `code`
+
+### BusinessBankDetails
+
+`business_bank_details`. Where customers of the business pay to, for its documents. One row for each business, with Row-Level Security.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `account_holder`, `bank_name`, `branch` | varchar(200) | Yes | |
+| `account_number` | varchar(18) | Yes | 6 to 18 digits |
+| `ifsc` | char(11) | Yes | |
+| `qr_image` | bytea | Yes | PNG or JPEG, at most 512 KB. A `CHECK` compares the first bytes with the type |
+| `qr_image_type` | varchar(20) | Yes | `image/png` or `image/jpeg` |
+
+- **Unique:** `tenant_id`
+- **Actors:** `updated_by_id`?
 
 ## Access
 
@@ -250,7 +269,11 @@ These tables have no RLS policy, because they are read before the tenant is know
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `supplier_code` | varchar(50) | No | |
-| `supplier_type` | SupplierType | No | |
+| `supplier_type` | SupplierType | Yes | No longer entered |
+| `trade_type` | TradeType | Yes | |
+| `pan` | varchar(10) | Yes | |
+| `drug_licence_numbers` | varchar(500) | Yes | Separated by commas |
+| `food_licence_number` | varchar(14) | Yes | |
 | `name` | varchar(200) | No | |
 | `contact_person` | varchar(200) | Yes | |
 | `phone` | varchar(20) | Yes | |
@@ -280,7 +303,11 @@ These tables have no RLS policy, because they are read before the tenant is know
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `customer_code` | varchar(50) | No | |
-| `customer_type` | CustomerType | No | |
+| `customer_type` | CustomerType | Yes | No longer entered |
+| `trade_type` | TradeType | Yes | |
+| `pan` | varchar(10) | Yes | |
+| `drug_licence_numbers` | varchar(500) | Yes | Separated by commas |
+| `food_licence_number` | varchar(14) | Yes | |
 | `name` | varchar(200) | No | |
 | `contact_person` | varchar(200) | Yes | |
 | `phone` | varchar(20) | Yes | |
@@ -512,7 +539,8 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `cancelled_at` | timestamptz(3) | Yes | |
 | `cancellation_reason` | text | Yes | |
 
-- **Unique:** `purchase_number`; `supplier_id, financial_year_id, lower(btrim(supplier_invoice_number))` where `CONFIRMED`
+- **Correction:** `amends_purchase_id` names the cancelled bill that this one replaces, and `first_entered_at` when the first one was entered
+- **Unique:** `purchase_number`; `amends_purchase_id`; `supplier_id, financial_year_id, lower(btrim(supplier_invoice_number))` where `CONFIRMED`
 - **Indexes:** `financial_year_id`; `purchase_date`; `supplier_id, purchase_date`; `payment_status, purchase_date`
 - **Actors:** `confirmed_by_id`?, `cancelled_by_id`?, `created_by_id`, `updated_by_id`?
 - **Referenced by:** `payment_allocations`, `purchase_items`, `purchase_returns`, `supplier_ledger_entries`
@@ -678,6 +706,7 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `line_discount_amount` | numeric(18,2) | No | Default `0` |
 | `invoice_discount_share` | numeric(18,2) | No | Default `0`. This line's share of the invoice-level discount |
 | `gst_rate` | numeric(7,4) | No | |
+| `gst_rate_entered` | boolean | No | Default `false`. The rate was entered for this line, and is not that of the product |
 | `taxable_amount` | numeric(18,2) | No | |
 | `cgst_amount` | numeric(18,2) | No | Default `0` |
 | `sgst_amount` | numeric(18,2) | No | Default `0` |

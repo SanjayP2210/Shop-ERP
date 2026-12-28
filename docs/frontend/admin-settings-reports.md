@@ -19,6 +19,7 @@ The API decides everything that counts: what is saved, who may do it, and every 
 | --- | --- | --- |
 | Admin overview | `/administration` | One of `business:view`, `settings:view`, `users:view`, `roles:view`, `audit-logs:view`. Each part asks for its own |
 | Business profile, edit it | `/business-profile`, `/business-profile/edit` | `business:view`, and `business:update` to edit |
+| [Bank details and payment QR code](../modules/business-owner-requirements.md#business-profile) | `/business-profile/bank-details` | `business:view`, `business:update` |
 | Business settings, edit them | `/business-settings`, `/business-settings/edit` | `settings:view`, and `settings:update` to edit |
 | Audit log, one record | `/audit-logs`, `/audit-logs/:id` | `audit-logs:view` |
 | Payment methods | `/payment-methods` | `settings:view`, and `settings:update` to change them |
