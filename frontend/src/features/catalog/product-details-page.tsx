@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
-import { formatPercent, formatQuantity, formatTimestamp, formatUnitPrice } from "@/lib/format";
+import { formatPercent, formatTimestamp, formatUnitPrice } from "@/lib/format";
 import { products } from "./api";
 import { useProductActions } from "./use-product-actions";
 import { PRODUCTS_CRUMB } from "./crumb";
@@ -52,7 +52,7 @@ export function ProductDetailsPage() {
             <Detail label="Unit">
               {inactive(product.unit)} ({product.unit.symbol})
             </Detail>
-            <Detail label="Barcode">{product.barcode ?? undefined}</Detail>
+            <Detail label="Batches and expiry dates">{product.trackBatches ? "Tracked" : "Not tracked"}</Detail>
             <Detail label="Description" wide>
               {product.description ?? undefined}
             </Detail>
@@ -67,16 +67,6 @@ export function ProductDetailsPage() {
             )}
             <Detail label="GST rate">{formatPercent(product.gstRate)}</Detail>
             <Detail label="HSN code">{product.hsnCode ?? undefined}</Detail>
-          </DetailsList>
-        </DetailsCard>
-        <DetailsCard title="Stock rules">
-          <DetailsList>
-            <Detail label="Minimum stock level">
-              {product.minimumStockLevel === null
-                ? undefined
-                : `${formatQuantity(product.minimumStockLevel)} ${product.unit.symbol}`}
-            </Detail>
-            <Detail label="Batches and expiry dates">{product.trackBatches ? "Tracked" : "Not tracked"}</Detail>
           </DetailsList>
         </DetailsCard>
         <DetailsCard title="Record">

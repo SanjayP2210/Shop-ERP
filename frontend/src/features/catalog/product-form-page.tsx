@@ -1,3 +1,4 @@
+import { type ComponentType, useState } from "react";
 import { Controller } from "react-hook-form";
 import { useParams } from "react-router";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,12 +12,12 @@ import { useCan } from "@/lib/permissions";
 import { useRecordForm } from "@/lib/use-record-form";
 import { type Product, brands, categories, products, units } from "./api";
 import { PRODUCTS_CRUMB } from "./crumb";
+import { BrandForm, CategoryForm, type MasterDataFormProps, UnitForm } from "./master-data-forms";
 import { type ProductForm as ProductValues, hiddenCostProductSchema, productSchema } from "./schemas";
 
 const initialValues = (product?: Product): ProductValues => ({
   productCode: product?.productCode ?? "",
   name: product?.name ?? "",
-  barcode: product?.barcode ?? "",
   description: product?.description ?? "",
   categoryId: product?.category.id ?? "",
   brandId: product?.brand?.id ?? "",
@@ -26,9 +27,16 @@ const initialValues = (product?: Product): ProductValues => ({
   purchasePrice: product?.purchasePrice ?? "",
   sellingPrice: product?.sellingPrice ?? "",
   mrp: product?.mrp ?? "",
-  minimumStockLevel: product?.minimumStockLevel ?? "",
   trackBatches: product?.trackBatches ?? false,
 });
+
+type Reference = "categoryId" | "brandId" | "unitId";
+
+/** To add a category, brand or unit that is missing, without leaving the product. */
+const REFERENCE_FORMS: Record<
+  Reference,
+  ComponentType<Pick<MasterDataFormProps<never>, "name" | "onClose" | "onCreated">>
+> = { categoryId: CategoryForm, brandId: BrandForm, unitId: UnitForm };
 
 function ProductForm({ product }: { product?: Product }) {
   const can = useCan();
@@ -48,7 +56,11 @@ function ProductForm({ product }: { product?: Product }) {
   const { errors } = formState;
   const { leave, dialog } = useUnsavedChanges(formState.isDirty);
 
-  const reference = (name: "categoryId" | "brandId" | "unitId") => {
+  const [adding, setAdding] = useState<{ field: Reference; name: string }>();
+  const mayAdd = can("categories:create") && !lockDetails;
+  const AddForm = adding && REFERENCE_FORMS[adding.field];
+
+  const reference = (name: Reference) => {
     const kinds = {
       categoryId: { label: "Category", resource: categories, current: product?.category, required: true },
       brandId: { label: "Brand", resource: brands, current: product?.brand, required: false },
@@ -72,6 +84,14 @@ function ProductForm({ product }: { product?: Product }) {
                 selectedLabel={current?.id === field.value ? current.name : undefined}
                 onChange={field.onChange}
                 disabled={lockDetails}
+                onAdd={
+                  mayAdd
+                    ? {
+                        label: `Add new ${label.toLowerCase()}`,
+                        onSelect: (text) => setAdding({ field: name, name: text }),
+                      }
+                    : undefined
+                }
               />
             )}
           />
@@ -111,7 +131,28 @@ function ProductForm({ product }: { product?: Product }) {
           {reference("categoryId")}
           {reference("brandId")}
           {reference("unitId")}
-          <TextField label="Barcode" readOnly={lockDetails} error={errors.barcode?.message} {...register("barcode")} />
+          <FormField
+            label="Track batches and expiry dates"
+            error={errors.trackBatches?.message}
+            hint="Needed to enter expiry dates on purchase bills. This and the unit are fixed once the product has stock movements"
+          >
+            {(props) => (
+              <Controller
+                control={control}
+                name="trackBatches"
+                render={({ field }) => (
+                  <Checkbox
+                    {...props}
+                    className="block"
+                    checked={field.value}
+                    disabled={lockDetails}
+                    onBlur={field.onBlur}
+                    onCheckedChange={(checked) => field.onChange(checked === true)}
+                  />
+                )}
+              />
+            )}
+          </FormField>
           <TextAreaField
             label="Description"
             readOnly={lockDetails}
@@ -167,40 +208,16 @@ function ProductForm({ product }: { product?: Product }) {
             {...register("hsnCode")}
           />
         </FormSection>
-
-        <FormSection title="Stock rules">
-          <DecimalField
-            label="Minimum stock level"
-            readOnly={lockDetails}
-            hint="The product counts as low at or below this"
-            error={errors.minimumStockLevel?.message}
-            {...register("minimumStockLevel")}
-          />
-          <FormField
-            label="Track batches and expiry dates"
-            className="sm:col-span-2"
-            error={errors.trackBatches?.message}
-            hint="This and the unit are fixed once the product has stock movements"
-          >
-            {(props) => (
-              <Controller
-                control={control}
-                name="trackBatches"
-                render={({ field }) => (
-                  <Checkbox
-                    {...props}
-                    className="block"
-                    checked={field.value}
-                    disabled={lockDetails}
-                    onBlur={field.onBlur}
-                    onCheckedChange={(checked) => field.onChange(checked === true)}
-                  />
-                )}
-              />
-            )}
-          </FormField>
-        </FormSection>
       </FormPage>
+      {/* Outside the form of the product, or saving it would also save that. */}
+      {adding && AddForm && (
+        <AddForm
+          key={adding.field}
+          name={adding.name}
+          onClose={() => setAdding(undefined)}
+          onCreated={(id) => form.setValue(adding.field, id, { shouldDirty: true, shouldValidate: true })}
+        />
+      )}
       {dialog}
     </>
   );

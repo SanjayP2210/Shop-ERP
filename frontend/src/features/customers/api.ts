@@ -1,9 +1,10 @@
 import * as z from "zod";
-import { partyFields, partyFormValues, partyRecord } from "@/features/parties";
+import { newPartyFields, partyFields, partyFormValues, partyRecord } from "@/features/parties";
 import { createResource } from "@/lib/resource";
-import { optionalCode, requiredCode, requiredLine, requiredText, stateCode } from "@/lib/validation";
+import { requiredLine, requiredText, stateCode } from "@/lib/validation";
 
-const customerType = z.enum(["INDIVIDUAL", "BUSINESS", "HOSPITAL", "CLINIC", "DOCTOR"], "Choose a type");
+/** What earlier versions asked for. Records keep it, but it is not entered any more. */
+const customerType = z.enum(["INDIVIDUAL", "BUSINESS", "HOSPITAL", "CLINIC", "DOCTOR"]).nullable();
 export const CUSTOMER_TYPES = [
   { value: "INDIVIDUAL", label: "Individual" },
   { value: "BUSINESS", label: "Business" },
@@ -21,7 +22,7 @@ const addressRecord = z.object({
 });
 export type ShippingAddress = z.infer<typeof addressRecord>;
 
-const rowSchema = z.object({ ...partyRecord, customerCode: z.string(), customerType });
+const rowSchema = z.object({ ...partyRecord, customerType });
 const customerRecord = rowSchema.extend({ shippingAddresses: z.array(addressRecord) });
 export type CustomerRow = z.infer<typeof rowSchema>;
 export type Customer = z.infer<typeof customerRecord>;
@@ -30,8 +31,6 @@ export type Customer = z.infer<typeof customerRecord>;
 export const MAX_ADDRESSES = 50;
 
 const fields = {
-  ...partyFields,
-  customerType: z.string().pipe(customerType),
   /** The whole list: the API deactivates an address that is left out. */
   shippingAddresses: z
     .array(
@@ -46,16 +45,13 @@ const fields = {
     )
     .max(MAX_ADDRESSES),
 };
-/** Without a code, the API assigns the next free one. */
-export const newCustomerSchema = z.object({ ...fields, customerCode: optionalCode });
-export const customerSchema = z.object({ ...fields, customerCode: requiredCode });
+export const newCustomerSchema = z.object({ ...newPartyFields, ...fields });
+export const customerSchema = z.object({ ...partyFields, ...fields });
 export type CustomerForm = z.input<typeof newCustomerSchema>;
 export type CustomerInput = z.output<typeof newCustomerSchema>;
 
 export const customerFormValues = (customer?: Customer): CustomerForm => ({
   ...partyFormValues(customer),
-  customerCode: customer?.customerCode ?? "",
-  customerType: customer?.customerType ?? "",
   shippingAddresses: customer?.shippingAddresses ?? [],
 });
 

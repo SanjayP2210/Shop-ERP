@@ -3,7 +3,6 @@ import {
   hsnCode,
   isLess,
   optionalDecimal,
-  optionalLine,
   optionalText,
   percentage,
   requiredDecimal,
@@ -26,7 +25,6 @@ export type UnitInput = z.output<typeof unitSchema>;
 const productFields = z.object({
   productCode: requiredLine(50),
   name: requiredLine(200),
-  barcode: optionalLine(50),
   description: optionalText(2000),
   categoryId: z.string().min(1, "Choose a category"),
   brandId: z.string().transform((value) => value || null),
@@ -36,7 +34,6 @@ const productFields = z.object({
   purchasePrice: requiredDecimal(18, 4),
   sellingPrice: requiredDecimal(18, 4),
   mrp: optionalDecimal(18, 4),
-  minimumStockLevel: optionalDecimal(18, 3),
   trackBatches: z.boolean(),
 });
 

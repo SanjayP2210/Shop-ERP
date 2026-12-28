@@ -127,7 +127,7 @@ export function ProductsPage() {
       <PageHeader title="Products" description="Everything that the business buys and sells." actions={addButton} />
       <ResourceList
         label="Products"
-        searchLabel="Search by name, code or barcode"
+        searchLabel="Search by name or code"
         params={params}
         query={query}
         columns={columns}

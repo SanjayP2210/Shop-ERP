@@ -2,15 +2,25 @@ import * as z from "zod";
 import { recordStatus } from "@/lib/resource";
 import {
   country,
+  drugLicenceNumbers,
   email,
+  foodLicenceNumber,
   gstin,
   optionalLine,
+  optionalStateCode,
   optionalText,
+  pan,
   phone,
   postalCode,
   requiredLine,
   stateCode,
 } from "@/lib/validation";
+
+const tradeType = z.enum(["WHOLESALER", "RETAILER"]);
+export const TRADE_TYPES = [
+  { value: "WHOLESALER", label: "Wholesaler" },
+  { value: "RETAILER", label: "Retailer" },
+] as const;
 
 /** The fields that suppliers and customers share, as a form has them. */
 export const partyFields = {
@@ -20,6 +30,13 @@ export const partyFields = {
   alternatePhone: phone,
   email,
   gstin,
+  pan,
+  drugLicenceNumbers,
+  foodLicenceNumber,
+  tradeType: z
+    .string()
+    .transform((value) => value || null)
+    .pipe(tradeType.nullable()),
   stateCode,
   billingAddress: optionalText(1000),
   city: optionalLine(100),
@@ -27,6 +44,9 @@ export const partyFields = {
   country,
   notes: optionalText(2000),
 };
+
+/** Without a state, the API takes that of the GSTIN, or else that of the business. */
+export const newPartyFields = { ...partyFields, stateCode: optionalStateCode };
 
 export type PartyForm = z.input<z.ZodObject<typeof partyFields>>;
 
@@ -39,6 +59,10 @@ export const partyRecord = {
   alternatePhone: z.string().nullable(),
   email: z.string().nullable(),
   gstin: z.string().nullable(),
+  pan: z.string().nullable(),
+  drugLicenceNumbers: z.string().nullable(),
+  foodLicenceNumber: z.string().nullable(),
+  tradeType: tradeType.nullable(),
   stateCode: z.string(),
   billingAddress: z.string().nullable(),
   city: z.string().nullable(),
@@ -59,6 +83,10 @@ export const partyFormValues = (party?: PartyRecord): PartyForm => ({
   alternatePhone: party?.alternatePhone ?? "",
   email: party?.email ?? "",
   gstin: party?.gstin ?? "",
+  pan: party?.pan ?? "",
+  drugLicenceNumbers: party?.drugLicenceNumbers ?? "",
+  foodLicenceNumber: party?.foodLicenceNumber ?? "",
+  tradeType: party?.tradeType ?? "",
   stateCode: party?.stateCode ?? "",
   billingAddress: party?.billingAddress ?? "",
   city: party?.city ?? "",

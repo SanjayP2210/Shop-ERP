@@ -15,8 +15,7 @@ export function SupplierDetailsPage() {
   return (
     <PartyDetails
       party={supplier}
-      code={supplier.supplierCode}
-      type={SUPPLIER_TYPES.find(({ value }) => value === supplier.supplierType)?.label ?? supplier.supplierType}
+      summary={SUPPLIER_TYPES.find(({ value }) => value === supplier.supplierType)?.label}
       parent={SUPPLIERS_CRUMB}
       actions={actions}
     >

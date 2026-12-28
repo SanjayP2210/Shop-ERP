@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { formatTimestamp } from "@/lib/format";
 import { stateLabel } from "@/lib/gst-states";
 import { useBusinessProfile } from "./api";
+import { BankDetailsCard } from "./bank-details-card";
 
 const EDIT = "/business-profile/edit";
 
@@ -56,8 +57,13 @@ export function BusinessProfilePage() {
           <DetailsList>
             <Detail label="Name">{business.name}</Detail>
             <Detail label="Code">{business.code}</Detail>
+            <Detail label="Owner name">{business.ownerName ?? undefined}</Detail>
             <Detail label="GSTIN">{business.gstin ?? undefined}</Detail>
+            <Detail label="PAN number">{business.pan ?? undefined}</Detail>
             <Detail label="State">{business.stateCode === null ? undefined : stateLabel(business.stateCode)}</Detail>
+            <Detail label="D.L. number" wide>
+              {business.drugLicenceNumbers?.replaceAll(",", ", ")}
+            </Detail>
           </DetailsList>
         </DetailsCard>
         <DetailsCard title="Contact">
@@ -69,6 +75,7 @@ export function BusinessProfilePage() {
             </Detail>
           </DetailsList>
         </DetailsCard>
+        <BankDetailsCard />
         <DetailsCard title="Record">
           <DetailsList>
             <Detail label="Added">{formatTimestamp(business.createdAt)}</Detail>

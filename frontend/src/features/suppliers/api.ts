@@ -1,9 +1,10 @@
 import * as z from "zod";
-import { partyFields, partyRecord } from "@/features/parties";
+import { newPartyFields, partyFields, partyFormValues, partyRecord } from "@/features/parties";
 import { createResource } from "@/lib/resource";
-import { optionalCode, optionalText, requiredCode } from "@/lib/validation";
+import { optionalText } from "@/lib/validation";
 
-const supplierType = z.enum(["COMPANY", "INDIVIDUAL"], "Choose a type");
+/** What earlier versions asked for. Records keep it, but it is not entered any more. */
+const supplierType = z.enum(["COMPANY", "INDIVIDUAL"]).nullable();
 export const SUPPLIER_TYPES = [
   { value: "COMPANY", label: "Company" },
   { value: "INDIVIDUAL", label: "Individual" },
@@ -11,22 +12,21 @@ export const SUPPLIER_TYPES = [
 
 const recordSchema = z.object({
   ...partyRecord,
-  supplierCode: z.string(),
   supplierType,
   shippingAddress: z.string().nullable(),
 });
 export type Supplier = z.infer<typeof recordSchema>;
 
-const fields = {
-  ...partyFields,
-  supplierType: z.string().pipe(supplierType),
-  shippingAddress: optionalText(1000),
-};
-/** Without a code, the API assigns the next free one. */
-export const newSupplierSchema = z.object({ ...fields, supplierCode: optionalCode });
-export const supplierSchema = z.object({ ...fields, supplierCode: requiredCode });
+const fields = { shippingAddress: optionalText(1000) };
+export const newSupplierSchema = z.object({ ...newPartyFields, ...fields });
+export const supplierSchema = z.object({ ...partyFields, ...fields });
 export type SupplierForm = z.input<typeof newSupplierSchema>;
 export type SupplierInput = z.output<typeof newSupplierSchema>;
+
+export const supplierFormValues = (supplier?: Supplier): SupplierForm => ({
+  ...partyFormValues(supplier),
+  shippingAddress: supplier?.shippingAddress ?? "",
+});
 
 export const suppliers = createResource<Supplier, Supplier, SupplierInput>({
   path: "/suppliers",

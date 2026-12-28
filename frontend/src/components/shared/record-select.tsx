@@ -33,6 +33,7 @@ export function RecordSelect<Row extends Named>({
   keepFocus?: boolean;
   noneLabel?: string;
   placeholder?: string;
+  onAdd?: { label: string; onSelect: (text: string) => void };
   className?: string;
   id?: string;
   disabled?: boolean;

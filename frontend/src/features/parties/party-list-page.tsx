@@ -15,45 +15,35 @@ import { NO_VALUE } from "@/lib/format";
 import { STATE_OPTIONS } from "@/lib/gst-states";
 import type { Resource } from "@/lib/resource";
 import { useListParams } from "@/lib/use-list-params";
-import type { PartyRecord } from "./schemas";
-import { type PartyNoun, usePartyActions } from "./use-party-actions";
+import { type PartyNoun, partyWord } from "./nouns";
+import { type PartyRecord, TRADE_TYPES } from "./schemas";
+import { usePartyActions } from "./use-party-actions";
 
 /** The list of suppliers or customers. */
-export function PartyListPage<
-  Row extends PartyRecord,
-  Code extends keyof Row & string,
-  Type extends keyof Row & string,
->({
+export function PartyListPage<Row extends PartyRecord>({
   noun,
   title,
   description,
   resource,
-  codeField,
-  typeField,
-  typeOptions,
 }: {
   noun: PartyNoun;
   title: string;
   description: string;
   resource: Pick<Resource<Row, Row, object>, "useList" | "useSetStatus">;
-  /** The name of the code in records and as `sortBy`. */
-  codeField: Code;
-  /** The name of the type in records and as a filter. */
-  typeField: Type;
-  typeOptions: readonly Option[];
 }) {
   const params = useListParams<string, string>({
-    sortable: ["name", codeField, "createdAt", "updatedAt"],
+    sortable: ["name", "createdAt", "updatedAt"],
     filters: {
       status: STATUS_OPTIONS.map(({ value }) => value),
-      [typeField]: typeOptions.map(({ value }) => value),
+      tradeType: TRADE_TYPES.map(({ value }) => value),
       stateCode: STATE_OPTIONS.map(({ value }) => value),
     },
   });
   const query = resource.useList(params.query);
   const actions = usePartyActions(noun, resource);
   const base = `/${noun}s`;
-  const typeName = (row: Row) => typeOptions.find(({ value }) => value === row[typeField])?.label ?? NO_VALUE;
+  const word = partyWord(noun);
+  const typeName = (row: Row) => TRADE_TYPES.find(({ value }) => value === row.tradeType)?.label;
 
   const columns: Column<Row, string>[] = [
     {
@@ -66,21 +56,17 @@ export function PartyListPage<
           <Link to={`${base}/${row.id}`} className="block truncate font-medium hover:underline">
             {row.name}
           </Link>
-          <span className="block truncate text-xs text-muted-foreground">
-            {typeName(row)}
-            <span className="@2xl:hidden"> · {String(row[codeField])}</span>
-          </span>
+          <span className="block truncate text-xs text-muted-foreground">{typeName(row)}</span>
         </>
       ),
     },
-    { id: "code", header: "Code", sort: codeField, hideBelow: "2xl", cell: (row) => String(row[codeField]) },
     {
       id: "contact",
       header: "Contact person",
       hideBelow: "5xl",
       cell: (row) => <span className="block max-w-36 truncate">{row.contactPerson ?? NO_VALUE}</span>,
     },
-    { id: "phone", header: "Phone", cell: (row) => row.phone ?? NO_VALUE },
+    { id: "phone", header: "Mobile", cell: (row) => row.phone ?? NO_VALUE },
     {
       id: "city",
       header: "City",
@@ -122,7 +108,7 @@ export function PartyListPage<
     <PermissionGuard require={[`${noun}s:create`]}>
       <Button asChild>
         <Link to={`${base}/new`}>
-          <Plus /> Add {noun}
+          <Plus /> Create {word}
         </Link>
       </Button>
     </PermissionGuard>
@@ -143,18 +129,18 @@ export function PartyListPage<
       <PageHeader title={title} description={description} actions={addButton} />
       <ResourceList
         label={title}
-        searchLabel="Search name, code, phone or GSTIN"
+        searchLabel="Search name, mobile or GSTIN"
         params={params}
         query={query}
         columns={columns}
         filters={
           <>
             {filter("status", "Status", "All statuses", STATUS_OPTIONS)}
-            {filter(typeField, "Type", "All types", typeOptions)}
+            {filter("tradeType", "Type", "All types", TRADE_TYPES)}
             {filter("stateCode", "State", "All states", STATE_OPTIONS)}
           </>
         }
-        empty={<EmptyState title={`No ${noun}s yet`} action={addButton} />}
+        empty={<EmptyState title={`No ${word}s yet`} action={addButton} />}
       />
       {actions.dialog}
     </>
