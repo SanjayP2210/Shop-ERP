@@ -1,11 +1,21 @@
 import { Type } from "class-transformer";
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsOptional, IsUUID, ValidateNested } from "class-validator";
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsIn,
+  IsObject,
+  IsOptional,
+  IsUUID,
+  ValidateNested,
+} from "class-validator";
 import {
   IsBusinessDate,
   IsDecimalString,
   IsId,
   IsLine,
   IsOmittable,
+  IsPercentage,
   IsPositiveDecimalString,
   IsSearchText,
   IsText,
@@ -13,6 +23,7 @@ import {
 } from "../../../common/decorators/validation.decorators.ts";
 import { DocumentQueryDto } from "../../../common/dto/document-query.dto.ts";
 import { PaymentStatus } from "../../../generated/prisma/enums.ts";
+import { IsPhone } from "../../parties/index.ts";
 import { DISPATCH_STATUSES, type DispatchState } from "../dispatch-status.ts";
 
 /** One product from one batch. Goods of two batches are two lines. */
@@ -37,9 +48,14 @@ export class SaleItemDto {
   @IsOmittable()
   @IsDecimalString(18, 2)
   discountAmount?: string;
+
+  /** That of the product if left out. Another one needs `products:update-prices`. */
+  @IsOmittable()
+  @IsPercentage()
+  gstRate?: string;
 }
 
-/** Tax, totals and whether prices include GST are decided by the server, never accepted. */
+/** Tax amounts, totals and whether prices include GST are decided by the server, never accepted. */
 abstract class OptionalSaleFields {
   @IsOptional()
   @IsText(2000)
@@ -54,6 +70,38 @@ abstract class OptionalSaleFields {
 export class CreateSaleDto extends OptionalSaleFields {
   @IsId()
   customerId!: string;
+
+  @IsBusinessDate()
+  invoiceDate!: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => SaleItemDto)
+  items!: SaleItemDto[];
+}
+
+/** What a customer at the counter tells. Only the name is needed. */
+export class CounterCustomerDto {
+  @IsLine(200)
+  name!: string;
+
+  @IsOptional()
+  @IsPhone()
+  phone?: string | null;
+
+  @IsOptional()
+  @IsText(1000)
+  billingAddress?: string | null;
+}
+
+/** A sale to somebody who is not known yet, and is saved as a customer with it. */
+export class CreateCounterSaleDto extends OptionalSaleFields {
+  @IsObject()
+  @ValidateNested()
+  @Type(() => CounterCustomerDto)
+  customer!: CounterCustomerDto;
 
   @IsBusinessDate()
   invoiceDate!: string;

@@ -17,10 +17,12 @@ import { DocumentDatesService, DocumentNumbersService, IdempotencyService } from
 import { type DocumentSettings, TenantsService } from "../tenants/index.ts";
 import { type DispatchState, dispatchStatus } from "./dispatch-status.ts";
 import { assertQuantityFits, given, json, lockSaleRow, notDraft } from "./documents.ts";
-import type { CreateSaleDto, ListSalesDto, UpdateSaleDto } from "./dto/sale.dto.ts";
+import type { CreateCounterSaleDto, CreateSaleDto, ListSalesDto, UpdateSaleDto } from "./dto/sale.dto.ts";
 import { calculateSale, exceedsMrp, isExceptionalDiscount, onPriceBasis } from "./sales-calculation.ts";
 
 const AUTHORIZE_DISCOUNT: PermissionCode = "sales:authorize-discount";
+/** Whoever may change the tax rate of a product may also enter another one for a line (AD-27). */
+const ENTER_GST_RATE: PermissionCode = "products:update-prices";
 
 const SALE = {
   id: true,
@@ -82,6 +84,7 @@ const ITEM = {
   lineDiscountAmount: true,
   invoiceDiscountShare: true,
   gstRate: true,
+  gstRateEntered: true,
   taxableAmount: true,
   cgstAmount: true,
   sgstAmount: true,
@@ -134,7 +137,15 @@ const VALUES = {
   effectiveDiscountPercent: true,
   updatedAt: true,
   items: {
-    select: { productId: true, batchId: true, quantity: true, unitPrice: true, lineDiscountAmount: true },
+    select: {
+      productId: true,
+      batchId: true,
+      quantity: true,
+      unitPrice: true,
+      lineDiscountAmount: true,
+      gstRate: true,
+      gstRateEntered: true,
+    },
     orderBy: { lineNumber: "asc" },
   },
 } satisfies Prisma.SaleSelect;
@@ -200,20 +211,50 @@ export class SalesService {
 
   async create(request: CreateSaleDto, key: string | undefined): Promise<SavedSale> {
     return this.database.post(async (tx, scope) => {
-      const { tenantId, userId } = scope;
       const id = await this.idempotency.once(tx, scope, key, "sale.create", request, async () => {
         const settings = await this.tenants.documentSettings(tx, { lock: true });
-        const sale = await this.prepare(tx, tenantId, settings, request, settings.salesPricesIncludeTax, "document");
-        const { id } = await tx.sale.create({
-          data: { ...sale.header, tenantId, createdById: userId, updatedById: userId },
-          select: { id: true },
-        });
-        await this.saveItems(tx, tenantId, id, sale.items, []);
-        await this.record(tx, id, "create", { after: snapshot(sale) });
-        return id;
+        return this.insertDraft(tx, scope, settings, request);
       });
-      return this.saved(tx, tenantId, id);
+      return this.saved(tx, scope.tenantId, id);
     });
+  }
+
+  /** Like {@link create}, for a customer who is not known yet. Nobody is added if the sale cannot be saved. */
+  async createCounterSale({ customer, ...request }: CreateCounterSaleDto, key: string | undefined): Promise<SavedSale> {
+    return this.database.post(async (tx, scope) => {
+      let found: FieldError[] = [];
+      const body = { customer, ...request };
+      const id = await this.idempotency.once(tx, scope, key, "sale.create-counter", body, async () => {
+        const settings = await this.tenants.documentSettings(tx, { lock: true });
+        if (settings.stateCode === null) throw stateRequired();
+        const { id: customerId, warnings } = await this.customers.forCounterSale(
+          tx,
+          scope,
+          customer,
+          settings.stateCode,
+        );
+        found = warnings;
+        return this.insertDraft(tx, scope, settings, { ...request, customerId });
+      });
+      const { sale, warnings } = await this.saved(tx, scope.tenantId, id);
+      return { sale, warnings: [...found, ...warnings] };
+    });
+  }
+
+  private async insertDraft(
+    tx: TenantClient,
+    { tenantId, userId }: TenantScope,
+    settings: DocumentSettings,
+    request: CreateSaleDto,
+  ): Promise<string> {
+    const sale = await this.prepare(tx, tenantId, settings, request, settings.salesPricesIncludeTax, "document");
+    const { id } = await tx.sale.create({
+      data: { ...sale.header, tenantId, createdById: userId, updatedById: userId },
+      select: { id: true },
+    });
+    await this.saveItems(tx, tenantId, id, sale.items, []);
+    await this.record(tx, id, "create", { after: snapshot(sale) });
+    return id;
   }
 
   async update(id: string, request: UpdateSaleDto): Promise<SavedSale> {
@@ -222,7 +263,7 @@ export class SalesService {
       const draft = await this.lockDraft(tx, tenantId, id);
       const merged = { ...asRequest(draft), ...given(request) };
       // On the price basis that the draft was created with, whatever the setting says now.
-      const sale = await this.prepare(tx, tenantId, settings, merged, draft.pricesIncludeTax, "document");
+      const sale = await this.prepare(tx, tenantId, settings, merged, draft.pricesIncludeTax, "document", draft);
       const [before, after] = differences(snapshot(draft), snapshot(sale));
       if (Object.keys(after).length > 0) {
         const itemIds = await this.removeItems(tx, tenantId, id);
@@ -293,7 +334,7 @@ export class SalesService {
 
     // Everything is checked and calculated again, because the customer, the products, their prices or the
     // batches may have changed since the draft was saved.
-    const sale = await this.prepare(tx, tenantId, settings, asRequest(draft), draft.pricesIncludeTax, "stock");
+    const sale = await this.prepare(tx, tenantId, settings, asRequest(draft), draft.pricesIncludeTax, "stock", draft);
     const changed = (["supplyType", "taxableAmount", "totalTax", "grandTotal"] as const).some(
       (field) => String(sale.header[field]) !== String(draft[field]),
     );
@@ -441,7 +482,11 @@ export class SalesService {
     });
   }
 
-  /** Checks a sale against its customer, products and batches, and calculates every amount. */
+  /**
+   * Checks a sale against its customer, products and batches, and calculates every amount.
+   *
+   * @param draft As it was saved. Whoever changes or confirms it may keep the GST rates that were entered in it.
+   */
   private async prepare(
     tx: TenantClient,
     tenantId: string,
@@ -449,17 +494,19 @@ export class SalesService {
     request: CreateSaleDto,
     pricesIncludeTax: boolean,
     purpose: "document" | "stock",
+    draft?: Pick<Values, "items">,
   ) {
     const { customerId, invoiceDate, notes = null } = request;
     const { stateCode, timezone } = settings;
     this.dates.assertNotInFuture(timezone, { invoiceDate });
-    if (stateCode === null) {
-      const message = "Enter the state of the business first. It decides which GST applies";
-      throw new ConflictException({ code: "BUSINESS_STATE_REQUIRED", message });
-    }
+    if (stateCode === null) throw stateRequired();
+    const rateKey = (productId: string, rate: Decimal) => `${productId}/${rate.toFixed()}`;
+    const enteredRates = new Set(
+      draft?.items.filter((item) => item.gstRateEntered).map((item) => rateKey(item.productId, item.gstRate)),
+    );
     const customer = await this.customers.findActive(tx, tenantId, customerId);
     if (!customer) {
-      throw invalid("CUSTOMER_NOT_AVAILABLE", "customerId", "The business has no such active customer");
+      throw invalid("CUSTOMER_NOT_AVAILABLE", "customerId", "The business has no such active debtor");
     }
     const productIds = request.items.map(({ productId }) => productId);
     const products = await this.products.lock(tx, tenantId, productIds, purpose);
@@ -493,11 +540,23 @@ export class SalesService {
         throw invalid("BATCH_EXPIRED", `${field}.batchId`, message);
       }
 
-      const { sellingPrice, gstRate } = product;
-      const listPrice = onPriceBasis(sellingPrice, gstRate, settings.salesPricesIncludeTax, pricesIncludeTax);
+      const gstRate = exact(item.gstRate ?? product.gstRate);
+      const gstRateEntered = !gstRate.equals(product.gstRate);
+      if (
+        gstRateEntered &&
+        !enteredRates.has(rateKey(product.id, gstRate)) &&
+        !requireTenant().permissions.has(ENTER_GST_RATE)
+      ) {
+        const message = `Your role may not change the GST rate of ${product.gstRate.toFixed()}%`;
+        const errors = [{ field: `${field}.gstRate`, message }];
+        throw new ForbiddenException({ code: "GST_RATE_NOT_ALLOWED", message, errors });
+      }
+      const { sellingPrice } = product;
+      // The selling price includes the rate of the product, whatever is charged here.
+      const listPrice = onPriceBasis(sellingPrice, product.gstRate, settings.salesPricesIncludeTax, pricesIncludeTax);
       const unitPrice = item.unitPrice === undefined ? listPrice : exact(item.unitPrice);
       const mrp = batch?.mrp ?? product.mrp;
-      if (mrp && exceedsMrp(unitPrice, product.gstRate, pricesIncludeTax, mrp)) {
+      if (mrp && exceedsMrp(unitPrice, gstRate, pricesIncludeTax, mrp)) {
         const message = `With GST the price would be above the MRP of ${mrp.toFixed()}`;
         throw invalid("PRICE_ABOVE_MRP", `${field}.unitPrice`, message);
       }
@@ -515,7 +574,8 @@ export class SalesService {
         listPrice,
         unitPrice,
         lineDiscountAmount: exact(item.discountAmount ?? 0),
-        gstRate: exact(product.gstRate),
+        gstRate,
+        gstRateEntered,
       };
     });
 
@@ -679,6 +739,8 @@ const asRequest = ({
     quantity: item.quantity.toFixed(),
     unitPrice: item.unitPrice.toFixed(),
     discountAmount: item.lineDiscountAmount.toFixed(),
+    // Otherwise the rate of the product counts, also after it changed.
+    ...(item.gstRateEntered && { gstRate: item.gstRate.toFixed() }),
   })),
 });
 
@@ -726,6 +788,11 @@ function whereDispatched(tx: TenantClient, status: DispatchState): Prisma.SaleWh
     FULLY_DISPATCHED: { AND: [some, { items: { none: open } }] },
   };
   return { status: "CONFIRMED", ...where[status] };
+}
+
+function stateRequired(): ConflictException {
+  const message = "Enter the state of the business first. It decides which GST applies";
+  return new ConflictException({ code: "BUSINESS_STATE_REQUIRED", message });
 }
 
 const outdated = (message: string) => new ConflictException({ code: "SALE_OUTDATED", message });
