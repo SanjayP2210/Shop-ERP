@@ -76,7 +76,7 @@ Approval records the direction. It does not approve implementation: each task ne
 ### Settled on 2026-12-28
 
 - **`status_before_suspension` is kept.** It records the status before a suspension, so that lifting it returns the business to `ACTIVE` or `INACTIVE`. It grants no access by itself: `status` stays the only authority.
-- **Suspension invalidates existing sessions**; blocking them while it lasts is not enough. Re-enabling a business never brings back a session that was valid before. This is a required security gap, [NF-06](../architecture/platform-super-admin-security-review.md#risk-register), still open, to be closed in [R-E](../platform-super-admin-implementation-roadmap.md#r-e-business-management-mvp) (SR-24).
+- **Suspension invalidates existing sessions**; blocking them while it lasts is not enough. Lifting a suspension never brings back a session from before it. [OD-18](../architecture/platform-super-admin-security-design.md#suspension-and-existing-sessions), approved: `sessions_valid_after` on the business, set with the suspension and not reset by reactivation. This is a required security gap, [NF-06](../architecture/platform-super-admin-security-review.md#risk-register), still open, to be closed in [R-E](../platform-super-admin-implementation-roadmap.md#r-e-business-management-mvp) (SR-24).
 
 ## Revisions
 
@@ -89,3 +89,4 @@ Approval records the direction. It does not approve implementation: each task ne
 | 2026-12-28 | Review 4, N-1 and N-5: only the redeemer stays a member at activation, no use before it, manual links also refused at redemption |
 | 2026-12-28 | Approved, with OD-04. No change to the design |
 | 2026-12-28 | `status_before_suspension` confirmed; suspension must invalidate sessions (NF-06, SR-24) |
+| 2026-12-28 | OD-18 approved as the way to do it |

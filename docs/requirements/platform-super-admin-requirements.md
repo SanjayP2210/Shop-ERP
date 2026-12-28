@@ -71,7 +71,7 @@ stateDiagram-v2
 | Activate | The invited owner | Permanent. Lifting a suspension of a never-activated business returns it to awaiting |
 | Deactivate | The business's owner | As today |
 | Reactivate | Platform, on the owner's request, with a reason | Changes the status only; gives nobody access |
-| Suspend, lift | Platform, with a reason | Everyone is refused while suspended; data stays. Sessions from before stay refused after lifting: members sign in again |
+| Suspend, lift | Platform, with a reason | Everyone is refused while suspended; data stays. Sessions from before stay refused in this business after lifting: members sign in again. Their other businesses are not affected |
 | Owner with an existing account | Not in the MVP | Needs that person's acceptance (AD-23) |
 | Delete | Not designed | |
 

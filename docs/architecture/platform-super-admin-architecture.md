@@ -71,6 +71,8 @@ React 19, Vite, Tailwind CSS with shadcn/ui components, NestJS, Prisma, PostgreS
 
 ## Proposed architecture
 
+The diagram shows one application. Whether the platform runs in it or as its own process is [open](#deferred-od-16).
+
 ```mermaid
 flowchart LR
     subgraph hosts[Caddy]
@@ -89,7 +91,7 @@ flowchart LR
     PM -->|role shop_erp_platform| DB
 ```
 
-- One modular monolith, one database. No new service.
+- One modular monolith, one database. Whether it runs as one process or two is [OD-16](#deferred-od-16).
 - A `platform` module with its own controllers, guards, sessions and database connection. It reuses the pure helpers of `auth` through that module's exports.
 - Platform identity, tokens and permissions are separate ([ADR-005](../decisions/ADR-005-platform-identity.md), [006](../decisions/ADR-006-platform-authentication.md), [007](../decisions/ADR-007-platform-authorization.md)).
 - The platform manages the registry and identities. It has no database right on business records.
@@ -129,7 +131,7 @@ No existing user, role or membership is changed. A platform administrator is a n
 
 ## Open decisions
 
-Each needs the maintainer's approval before the task that depends on it. Recommendations are not decisions. OD-04, 05 and 08 are [decided](#decided).
+Each needs the maintainer's approval before the task that depends on it. Recommendations are not decisions. OD-04, 05, 08 and 18 are [decided](#decided).
 
 | ID | Question | Recommendation | Needed by |
 | --- | --- | --- | --- |
@@ -145,9 +147,8 @@ Each needs the maintainer's approval before the task that depends on it. Recomme
 | OD-13 | May the platform deactivate a business, besides suspending it? | No: suspension covers it | R-E |
 | OD-14 | Who may run recovery on the server, and who is told? | A named person, with a second one informed | R-C |
 | OD-15 | Do sensitive administrator operations need a second person's approval? | Notify all administrators now; require approval once there are three | R-G |
-| OD-16 | One API process with two database connections, or a separate platform process? | A separate service from the same image, holding only platform secrets | R-B, and before R-A gives any deployed process the platform connection (C-4) |
+| OD-16 | One API process with two database connections, or a separate platform process? | **Deferred** by the maintainer on 2026-12-28: neither is selected. R-A creates and tests the role and grants, and opens no runtime connection ([wording](#deferred-od-16)) | R-B. Does not block R-A |
 | OD-17 | Are claim-code invitations accepted for owners without email? | Not for the MVP; revisit if real owners lack email | R-E |
-| OD-18 | How does a suspension end existing sessions for good (NF-06), and only for that business? | A "sessions valid after" time on the business, for that business only ([comparison](platform-super-admin-security-design.md#suspension-and-existing-sessions)) | R-E |
 
 ### Decided
 
@@ -158,8 +159,15 @@ Approved by the maintainer on 2026-12-28.
 | OD-04 | **Resolved** | One status enum: `ACTIVE`, `INACTIVE`, `SUSPENDED` ([ADR-012](../decisions/ADR-012-business-lifecycle-and-owner-provisioning.md#approval)) |
 | OD-05 | **Resolved** | Separate database roles, credentials and connections ([ADR-011](../decisions/ADR-011-platform-tenant-data-isolation.md#approval)) |
 | OD-08 | **Approved with conditions** | Append-only and protected; nothing deleted automatically in R-A. The retention period and IP address collection are deferred to review ([ADR-009](../decisions/ADR-009-platform-audit-logging.md#approval)) |
+| OD-18 | **Approved** | A business-level `sessions_valid_after` time, set atomically with a suspension, permanently invalidates sessions created before it, for that business only. Reactivation does not reset it ([rules](platform-super-admin-security-design.md#suspension-and-existing-sessions)). Built in R-E, with a migration |
 
 The maintainer also approved ADR-005, 009, 011 and 012. ADR-006, 007, 008 and 010 are still proposed.
+
+### Deferred: OD-16
+
+R-A may create and validate the separate platform PostgreSQL role and grants. It must not establish a production or runtime platform database connection inside the NestJS application. The platform connection is limited to controlled tests and database validation.
+
+The runtime architecture stays open: **(A)** a separate platform service or process, or **(B)** a separate platform connection in the existing NestJS process. Neither is selected. Where this design draws one application or names the `platform` module's connection, it shows option B as an illustration, not a decision.
 
 ### Trade-offs of the larger decisions
 
@@ -180,7 +188,7 @@ The maintainer also approved ADR-005, 009, 011 and 012. ADR-006, 007, 008 and 01
 | A platform account is taken over | Second factor, short sessions, step-up, audit, separate host | Phishing of TOTP codes |
 | Administrator takes an owner account through a link | Manual links refused outside test environments; email sends the link to the owner | The administrator chooses the address |
 | Administrator takes a colleague's new or reset account through its link | Audit records who issued it | Spoilt attribution until email exists |
-| Compromised API process | Restricted database roles, container limits | It holds both connections and can do what either can |
+| Compromised API process | Restricted database roles, container limits | It can do what each connection it holds can. Whether that includes the platform's is OD-16 |
 | Direct database or server access | Outside the application: limit who has it | Not prevented by this design |
 | A missed guard on a new route | Fail-closed guards and route inventory tests | Those tests come with R-B; [CI](../platform-super-admin-testing.md#ci-today) then runs them |
 | Provisioning on the existing staging VM breaks its checks | Update `staging.sh` with the migration, rehearse a restore | Manual role creation step |

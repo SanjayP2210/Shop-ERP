@@ -35,7 +35,7 @@ Reused: `businesses`, `users`, `business_memberships`, `roles`, `role_permission
 
 Why `status_before_suspension` is needed: `status` holds `SUSPENDED` meanwhile, and without it, lifting could reopen a business that its owner had closed. The audit log also has the earlier status, but the platform role cannot read it.
 
-What ends sessions at a suspension needs a further change in R-E, once [OD-18](platform-super-admin-architecture.md#open-decisions) is decided. No migration is specified yet.
+**Added in R-E, not in R-A** ([OD-18](platform-super-admin-architecture.md#decided), approved): `businesses.sessions_valid_after`, nullable `timestamptz(3)`, set by the database when the status becomes `SUSPENDED`, never cleared or moved back by any role; an unchangeable `sessions.created_at` taken from the database clock; and a record of the latest session time ([rules](platform-super-admin-security-design.md#suspension-and-existing-sessions)). The migration is not written. No business may be suspended before it exists.
 
 A business created any other way, such as the runbook SQL, counts as activated, so the platform role is refused when it tries to add an owner to it.
 
@@ -235,7 +235,9 @@ The guards for the platform group do not apply to other roles, a superuser inclu
 
 ## Prisma
 
-- A second `PrismaClient` in the `platform` module, with its own small pool. Its type is narrowed to the granted models, but **the database is the barrier**: raw queries and relation loads are refused by the same grants.
+**Not part of R-A.** Which process holds the platform connection is open ([OD-16](platform-super-admin-architecture.md#open-decisions)). What follows applies wherever it ends up.
+
+- A `PrismaClient` of its own for the platform, with a small pool. Its type is narrowed to the granted models, but **the database is the barrier**: raw queries and relation loads are refused by the same grants.
 - Prisma returns every column of a created row unless told otherwise. Where a column is not readable, use `select` or `createMany`.
 - Tenant context is set per transaction, as today, so a pooled connection keeps none.
 - Startup refuses either connection if its role is a superuser, has `BYPASSRLS`, owns tables or is a member of the other group, of `pg_read_all_data` or of the owner.
@@ -248,7 +250,7 @@ The guards for the platform group do not apply to other roles, a superuser inclu
 
 ## Limits of this isolation
 
-The API process holds both connection strings. A fault that controls the process, or code that uses the business connection with another tenant's ID, is not stopped by the platform role. Running the platform as its own process is the next step if that is not acceptable.
+Code that uses the business connection with another tenant's ID is not stopped by the platform role. If one process held both connections, a fault that controls it would not be stopped either. Whether one does is open ([OD-16](platform-super-admin-architecture.md#open-decisions)).
 
 ## Proof by tests
 
@@ -272,7 +274,7 @@ Against PostgreSQL, signed in as `shop_erp_platform_api`:
 
 ## Deploying to an existing installation
 
-1. An operator creates both new roles: `01-roles.sh` runs only on an empty volume.
+1. An operator creates both new roles: `01-roles.sh` runs only on an empty volume. On a server, the login gets **no password** until OD-16 is decided, so nothing can use it. Tests set one in their own throwaway database.
 2. The migration fails without changing anything if they are missing, because the schema owner may not create roles.
 3. `staging.sh` compares the list of roles exactly, and its `restore` grants `CONNECT` to named roles only. Both gain the new roles in the same release, or a restored database keeps the API down.
 4. Dumps then hold platform password hashes and encrypted TOTP secrets. The MFA key is kept apart and must survive for a restore to work.

@@ -10,7 +10,7 @@
 
 | Before platform implementation (done, PR #42) | With the platform tasks |
 | --- | --- |
-| All jobs, for what exists today, and branch protection | Grant matrix and guard tests (R-A); the platform roles in [`verify-database.sh`](../.github/scripts/verify-database.sh) |
+| All jobs, for what exists today, and branch protection | Grant matrix and guard tests, signed in as the platform role in a throwaway database (R-A); the platform roles in [`verify-database.sh`](../.github/scripts/verify-database.sh) |
 | | Token separation, route inventory, MFA (R-B) |
 | | Bootstrap concurrency and refusal (R-C) |
 | | Provisioning, invitation, lifecycle (R-E, R-F) |
@@ -39,7 +39,7 @@
 | Only the redeemer is a member after activation, and nobody uses a business before it | SR-15 |
 | Replacing an authenticator never strands or weakens an account | SR-22 |
 | No session survives a revocation that overlapped its sign-in | SR-09, SR-22 |
-| No session from before a suspension works after it | SR-24, six scenarios |
+| No session from before a suspension works after it | SR-24, [nine scenarios](architecture/platform-super-admin-security-design.md#acceptance-scenarios-of-sr-24), clock rollback and a second business included |
 | Manual links cannot run in production | SR-23, as a configuration test |
 | Support access ends at expiry (Phase 2) | SR-16 |
 

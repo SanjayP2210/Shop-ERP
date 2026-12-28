@@ -189,11 +189,11 @@ The administrator who creates a business decides who its first owner is, by any 
 
 ## Suspension and existing sessions
 
-Closes [NF-06](platform-super-admin-security-review.md#risk-register) in R-E. **Recommended, not decided: [OD-18](platform-super-admin-architecture.md#open-decisions).**
+**Approved by the maintainer on 2026-12-28 ([OD-18](platform-super-admin-architecture.md#decided)): `sessions_valid_after` on the business.** Not built. R-E builds it and so closes the suspension part of [NF-06](platform-super-admin-security-review.md#risk-register).
 
 Today a session belongs to a user. The business is chosen after sign-in and can be switched, and every request reads the session and the membership again. A status check alone refuses a suspended business, and lets the same sessions in again afterwards.
 
-| | A. Revoke the sessions | B1. Generation number stored in the session | B2. "Sessions valid after" time (recommended) |
+| | A. Revoke the sessions | B1. Generation number stored in the session | B2. `sessions_valid_after` (approved) |
 | --- | --- | --- | --- |
 | How | Suspending sets `revoked_at` | Suspending raises the number of the business; a session with another number is refused | Suspending moves a time on the business; a session **created** at or before it is refused there |
 | Security | Misses sessions that have another business selected, or none, unless every member is signed out everywhere | A number stored when the business is selected lets an old session select again and get the new number. Safe only with one stored per session and business | Covers every session, whatever it has selected. An old one can never qualify, because its creation time never changes |
@@ -202,24 +202,52 @@ Today a session belongs to a user. The business is chosen after sign-in and can 
 | Sign-in at the same moment | Survives if it commits after the revocation, unless sign-in also locks the business | Depends on when the number is read | Refused by its creation time, whenever it commits |
 | Failure | Safe in one transaction | Safe in one statement | Safe in one statement |
 
-Rules of B2:
+### Rules
 
-- The time is set in the **same statement** as the status, when a business is suspended **and** when it becomes active again, also after the owner's own deactivation and by `business:reactivate`. So a session opened during the suspension is refused as well.
-- It never moves back. It and the creation time of a session come from the database clock; R-E has to make sure of the second. What remains is a clock set back by more than the time since the sign-in.
-- One function decides whether a session may use a business, for every request, for selecting a business and for the profile. Refreshing keeps the session and its creation time, so it cannot revive anything.
-- Recommended scope: the session ends **for that business**. A user who also works in another one stays signed in there. The user is told to sign in again; the error code is specified in R-E.
-- NF-06 also names a membership that is disabled and enabled again. The same time on the membership closes it.
-- A request that passed the check before the suspension committed may finish. `AccessService.changeBusiness` checks again under the lock.
+- The database sets `businesses.sessions_valid_after` in the **same statement** that sets the status to `SUSPENDED`, after the business row is locked. Neither can change without the other.
+- A session is refused in a business if it was created **at or before** that time. An empty value means that the business was never suspended.
+- Both times are UTC and come from the database clock (`clock_timestamp()`), never from the API. R-E has to make sure of this for `sessions.created_at`.
+- The creation time of a session never changes. Refreshing keeps the session, so it cannot revive anything. A trigger refuses a change by any role.
+- **Reactivation leaves the value as it is**, and nothing ever clears it or moves it back.
+- One function decides whether a session may use a business: on every request, when selecting or switching a business, and for the list of businesses.
+- Only that business is closed to the session. The user's other businesses stay open, and the user is told to sign in again for this one.
+- A request that passed the check before the suspension committed may finish.
 - Platform sessions belong to no business and are not ended. Support grants of Phase 2 must end too (C-8).
 
-| # | Acceptance scenario (SR-24) |
+What this does not cover:
+
+- A sign-in **after** the stored time, so also during a suspension, is a new authentication. It gives no access while the business is suspended, and works after reactivation.
+- An owner's own deactivation, and disabling a membership, do not set the time. Existing sessions work again afterwards, as today. The membership part of NF-06 stays open.
+
+### Clock rollback
+
+A clock set back after a suspension changes nothing for old sessions: both times are stored. A clock set back **before** a suspension is the danger, because the stored time could then lie before the creation of an existing session. Therefore:
+
+- The stored time is the **latest** of the database clock, its own earlier value, and the latest creation time of any session so far. So it is never earlier than an existing session.
+- If that latest time cannot be read, the suspension fails and nothing changes. The administrator sees the error.
+- **Fail closed:** while the clock is behind the stored time, new sessions are refused in that business too, until the clock has passed it. Access is lost for a while; no old session is let in.
+- The platform role may not read `sessions`, and [ADR-011](../decisions/ADR-011-platform-tenant-data-isolation.md) stays as it is. R-E therefore needs a record of the latest session time that a suspension can read, updated under a lock by each sign-in. Its form is part of the R-E migration design, which is not written.
+
+Operational controls, to be added to the runbook with R-E:
+
+- Time synchronisation on the database host that corrects gradually, with an alert on drift or loss of synchronisation.
+- Nobody sets the clock back while the API runs. After a jump, or after resuming a VM snapshot, check the clock before starting the API.
+- A stored time that lies in the future, from a clock that was ahead, is corrected by a reviewed operator procedure, not by the application.
+- Restoring a dump from before a suspension also loses the suspension and its time: that is [NF-07](platform-super-admin-security-review.md#risk-register).
+
+### Acceptance scenarios of SR-24
+
+| # | Scenario |
 | --- | --- |
 | 1 | A session created before the suspension is refused during it |
-| 2 | The same session is still refused after reactivation, also when it had another business or none selected, and when it selects the business again |
+| 2 | The same session is still refused after reactivation |
 | 3 | A sign-in after reactivation works |
-| 4 | Refreshing an invalidated session, during or after the suspension, gives no access to the business |
-| 5 | Sign-in, refresh and selecting a business, each held open across the suspension and across the reactivation, leave no old session valid |
-| 6 | A suspension that fails at any step, the audit record included, changes neither status nor time. No state exists with one and not the other |
+| 4 | Refreshing an old session, during or after the suspension, gives no access to the business |
+| 5 | Selecting or switching to the business does not revive an old session, whatever it had selected before |
+| 6 | Sign-in, refresh and selecting a business, each held open across the suspension, leave no old session valid |
+| 7 | With the clock set back before the suspension, after it, and before the reactivation, no old session works |
+| 8 | Another business of the same user stays accessible, in the same session |
+| 9 | A suspension that fails at any step, the audit record included, changes neither status nor time |
 
 ## Browser
 
@@ -271,7 +299,7 @@ The platform log is separate from business audit logs in table, writer, permissi
 
 ## Secrets
 
-- New secrets: `PLATFORM_JWT_SECRET`, `PLATFORM_MFA_KEY`, `PLATFORM_DATABASE_URL`. New settings: `DEPLOYMENT_ENVIRONMENT`, `PLATFORM_MANUAL_INVITATIONS`. All are validated at startup.
+- New secrets: `PLATFORM_JWT_SECRET`, `PLATFORM_MFA_KEY`, `PLATFORM_DATABASE_URL`. New settings: `DEPLOYMENT_ENVIRONMENT`, `PLATFORM_MANUAL_INVITATIONS`. All are validated at startup. None is added in R-A: `PLATFORM_DATABASE_URL` waits for [OD-16](platform-super-admin-architecture.md#open-decisions).
 - Monitoring returns states and versions only.
 
 ## Support access controls (Phase 2, not in the first release)
@@ -305,7 +333,7 @@ No emergency override.
 | SR-12 | Every change and refusal is audited | A test per endpoint finds the record; a failed audit write leaves no change; a refused action leaves a record |
 | SR-13 | No administrator chooses a password for another account through the API | No endpoint accepts one; redemption only inserts |
 | SR-14 | Suspension is effective | Members are refused at once; neither the business role nor `business:reactivate` lifts it |
-| SR-24 | Suspension ends sessions for good | A session opened before a suspension is refused during it and after it is lifted. Re-enabling a business brings back no earlier session ([NF-06](platform-super-admin-security-review.md#risk-register), open) |
+| SR-24 | Suspension ends sessions for good | A session opened before a suspension is refused during it and after it is lifted. By `sessions_valid_after` (OD-18), with the nine [scenarios](#acceptance-scenarios-of-sr-24), clock rollback included. Not built ([NF-06](platform-super-admin-security-review.md#risk-register)) |
 | SR-15 | An activated business is closed to the platform role and API | After first activation, adding a member, inviting and changing its configuration are refused, also when attempted in parallel with activation. Of what the platform prepared before, no invitation and no membership but the redeemer's stays active; the configuration stays. Nobody can use a business that was never activated |
 | SR-16 | Support access expires and is revocable | Refused after expiry, revocation and sign-out |
 | SR-17 | Support access is read-only and recorded | No support route changes data; each request has a record |

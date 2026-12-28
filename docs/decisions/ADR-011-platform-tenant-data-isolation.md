@@ -56,6 +56,8 @@ Approval records the direction. It does not approve implementation: each task ne
 - Tests run with the real PostgreSQL roles, not only a superuser, and cover RLS, triggers, grants and cross-tenant isolation.
 - No security guarantee is claimed until tests demonstrate it.
 
+**Runtime connection deferred ([OD-16](../architecture/platform-super-admin-architecture.md#deferred-od-16)).** R-A creates the role and grants and validates them with restricted credentials in controlled tests. It opens no runtime connection. Statements above about the platform module, the startup check, a second connection pool and one process holding both connections describe one option, not a decision.
+
 ## Revisions
 
 | Date | Change |
@@ -64,3 +66,4 @@ Approval records the direction. It does not approve implementation: each task ne
 | 2026-12-28 | Task 1.1: group and login roles; column grants; guards independent of the tenant setting |
 | 2026-12-28 | Task 1.2: claim about activated businesses limited to what the guards cover |
 | 2026-12-28 | Approved, with OD-05 |
+| 2026-12-28 | OD-16 deferred: no runtime connection in R-A. Role, grants and guards unchanged |

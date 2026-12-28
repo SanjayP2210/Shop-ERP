@@ -58,6 +58,7 @@ Every change and refusal is written to the platform audit log; **B** marks chang
 - An owner's email is required, so that it can be verified. Phone-only owners are not created by the platform.
 - `OWNER_ACCOUNT_EXISTS`: an existing account is not made owner of another business without its holder's acceptance (AD-23). Not in the MVP.
 - `reactivate` lifts a suspension or undoes the owner's deactivation. It touches no membership. `expectedStatus` is the status the administrator saw: without it, a repeated request could first lift a suspension to `INACTIVE` and then also undo the owner's deactivation.
+- `suspend` also sets `sessions_valid_after`; `reactivate` does not change it.
 - `suspend` and `reactivate` lock the business row and read the status again. A second suspension answers `409` and leaves `status_before_suspension` as it is.
 - Profile fields are validated as on the business profile endpoints.
 
@@ -133,3 +134,15 @@ The API does not receive its commit today. The public `GET /api/v1/health` stays
 | `POST /api/v1/auth/accept-invitation` | public, same origin, rate limited | `token`, `newPassword` | `null`; no session | `400 INVITATION_INVALID` for every refused token, `VALIDATION_FAILED` |
 
 Its audit record is in the business audit log, as the new owner (`member.accept-invitation`).
+
+### Sessions from before a suspension
+
+With R-E, business authentication compares the creation time of the session with `sessions_valid_after` ([OD-18](platform-super-admin-security-design.md#suspension-and-existing-sessions)). No request field or token claim can influence this.
+
+| Existing call | With an old session, during and after the suspension |
+| --- | --- |
+| Any business endpoint | Refused for that business |
+| `POST /api/v1/auth/select-business` | Refused for that business, and works for the user's others |
+| `POST /api/v1/auth/refresh` | May succeed, because the session still serves other businesses. It does not list this business or make it active |
+
+After reactivation the answer has to tell the user to sign in again. Its error code is chosen in R-E; it must not be `401`, which makes the frontend refresh and repeat.

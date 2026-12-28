@@ -1,6 +1,6 @@
 # Platform Super Admin: Security Review
 
-**Status: the three merge blockers of review 3 were verified as fixed in the design by review 4, at `d9dea00` (approved with conditions). Review 5 verified N-1 and N-3 to N-6, and N-2 for the reported case, at `843616e` (approved with conditions). Its own findings A-1 to A-7 were changed and verified in review 6, at `aad09f4`; A-6 stays open. After that only the wording that review 6 asked for was changed (B-1 to B-3). Review 7 is the author's own check of the approved decisions: its changes (C-1 to C-8) are not independently verified.**
+**Status: the three merge blockers of review 3 were verified as fixed in the design by review 4, at `d9dea00` (approved with conditions). Review 5 verified N-1 and N-3 to N-6, and N-2 for the reported case, at `843616e` (approved with conditions). Its own findings A-1 to A-7 were changed and verified in review 6, at `aad09f4`; A-6 stays open. After that only the wording that review 6 asked for was changed (B-1 to B-3). Review 7 is the author's own check of the approved decisions: its changes (C-1 to C-9) are not independently verified.**
 
 ## Reviews so far
 
@@ -12,7 +12,7 @@
 | 4 | A separate AI agent (Claude Opus), read-only, without the author's reasoning. Only NF-01 to NF-03 | `d9dea00` | Approved with conditions: NF-01, 02 and 03 verified fixed in the design. New: 2 medium, 4 low (N-1 to N-6) |
 | 5 | A separate AI agent (Claude Opus), read-only, without the author's reasoning | `843616e` | Approved with conditions: N-1 and N-3 to N-6 fixed, N-2 fixed as reported, NF-01 to 03 hold. New: 1 medium, 5 low, 1 informational (A-1 to A-7) |
 | 6 | The agent of review 5, which therefore knew the design | `aad09f4` | Approved with conditions: A-1 to A-5 and A-7 fixed, A-6 correctly open, earlier results hold. New: 2 low, 1 informational (B-1 to B-3) |
-| 7 | The author (AI), on the maintainer's request, of PR #43 against the existing code. **Not independent** | `3a68b84` | New: 1 high, 4 medium, 3 low (C-1 to C-8) |
+| 7 | The author (AI), on the maintainer's request, of PR #43 against the existing code. **Not independent** | `3a68b84` | New: 1 high, 4 medium, 3 low (C-1 to C-8). C-9, medium, was found while recording OD-18 |
 
 Reviews 1 and 3 to 6 are AI reviews of the same model family, not a human review. Nothing was executed: no code exists to test.
 
@@ -61,9 +61,9 @@ All findings of reviews 3 to 7, with their severities. NF- is review 3, N- is re
 | NF-01 | High | Invitation can survive first activation | R-A, R-E | Lock and recheck at redemption; one-way marks; bounded expiry; sweep at activation | Replay, un-revoke, far expiry, parallel insert and redemption | Yes | Yes | Verified in the design (review 4). Its wider claim: N-1, N-3, N-4 |
 | NF-02 | High with manual links | Administrator can hold an owner's password | R-E | Manual links only in `test`; startup refuses otherwise | Configuration refusal; no link in any response elsewhere | Yes | Yes | Verified in the design (review 4). Rest: N-5 |
 | NF-03 | Medium | Nowhere to hold a replacement authenticator | R-B | Pending table and replacement process | Failure, expiry, second start, old code works until confirm | Yes | Yes | Verified in the design (review 4), except ending every session: N-2 |
-| NF-04 | Medium | Business connection passes all platform guards | R-A | Revoke unused inserts on `businesses` and `users` from the business role; separate client type | Insert refused as business role; import boundary | Yes | Yes | Open. Architecture wording corrected only |
+| NF-04 | Medium | Business connection passes all platform guards | R-A | Revoke unused inserts on `businesses` and `users` from the business role (R-A); separate client type with the runtime connection (R-B, OD-16) | Insert refused as business role; import boundary | Yes | Yes | Open. Architecture wording corrected only |
 | NF-05 | Medium | A taken or mistyped owner email cannot be reused | R-E, R-F | Create the account at redemption, or release unactivated accounts; procedure for a taken business; a way to a password for a second owner, or none before activation (A-6) | Recreate with the same email; second owner | R-E | Yes | Open |
-| NF-06 | Medium | Suspension and disabling leave sessions that work again | R-E | Required (maintainer, 2026-12-28): suspension invalidates existing sessions, and re-enabling never brings one back. Way: OD-18, see C-1 | Old session refused during a suspension, after lift and after enable | R-E | Yes | Open |
+| NF-06 | Medium | Suspension and disabling leave sessions that work again | R-E | Suspension: `sessions_valid_after` on the business (OD-18, approved). Disabling a membership: not covered by OD-18 | Nine scenarios of SR-24; old session after disabling and enabling a member | R-E | Yes | Open. Approach for suspension approved, not built. Membership part undecided |
 | NF-07 | Medium | Restore revives administrators, sessions and invitations | R-L1 | Revoke and reconcile before the API starts; operator audit | Restore rehearsal asserting each is dead | No | Yes | Open |
 | NF-08 | Medium | Old `staging.sh` rejects the new roles, blocking rollback | Before R-A deploys | Tolerant role check released first | Rehearse release and rollback | R-A deployment | Yes | Open |
 | NF-09 | Medium | One administrator can add or disable others unnoticed | R-G | Notify all administrators and an outside address; second approval (OD-15) | Notification on create, enable, reset, recovery | R-G | Yes | Open |
@@ -91,14 +91,15 @@ All findings of reviews 3 to 7, with their severities. NF- is review 3, N- is re
 | B-1 | Low | Lock rule: isolation level, reissue and unlock not stated; two administrators acting on each other could deadlock | R-B, R-C | State them; commit step-up before the action | Reissue overlapping setup; two administrators revoking each other | R-B, R-C | No | Design changed as proposed |
 | B-2 | Low | Text on a second owner wrong before activation, and missing in the API design | R-E | Corrected | None | No | No | Design changed as proposed |
 | B-3 | Informational | ADR-008 deletes sessions, the security design ends them | R-C | One wording: ended, and deleted by the cleanup | None | No | No | Design changed as proposed |
-| C-1 | High | NF-06 had no design: revoking misses sessions of other businesses and overlapping sign-ins, and a number stored on selection would be renewed by an old session | R-E | Approaches compared; "sessions valid after" time recommended; decide OD-18 | Six scenarios of SR-24 | R-E | Yes | Open: awaits OD-18 |
+| C-1 | High | NF-06 had no design: revoking misses sessions of other businesses and overlapping sign-ins, and a number stored on selection would be renewed by an old session | R-E | Approaches compared; `sessions_valid_after` approved (OD-18), with a fail-closed rule for a clock set back | Nine scenarios of SR-24 | R-E | Yes | Design decided by the maintainer, not verified, not built |
 | C-2 | Medium | A repeated `reactivate` could lift a suspension and then undo the owner's deactivation | R-E | `expectedStatus` | Repeated and parallel requests | R-E | Yes | Design changed, not verified |
 | C-3 | Medium | Values and transitions of `status_before_suspension` were not enforced | R-A | Check and trigger | Wrong earlier status; lifting to another status | R-A | Yes | Design changed, not verified |
-| C-4 | Medium | R-A builds the platform connection before OD-16 decides which process holds it | R-A | Decide OD-16 first, or use it only in tests | Business process starts without the platform secret, if separate | R-A deployment | Yes | Open: awaits the maintainer |
+| C-4 | Medium | R-A builds the platform connection before OD-16 decides which process holds it | R-A | OD-16 deferred: R-A opens no runtime connection and uses the role only in tests | No platform setting or client in the application after R-A | No | Yes | Settled for R-A. OD-16 itself is open and blocks R-B |
 | C-5 | Medium | The roadmap allowed rollback to the previous version, which does not run on a migrated database | R-A | Rollback is a restore | Restore rehearsal | R-A deployment | Yes | Corrected |
 | C-6 | Low | Strength of the invitation token, attempt limits and secrecy of its hash were not stated | R-A, R-E | Stated; the platform role cannot read the hash | Hash in no response, log or audit entry; column refused | R-A | Yes | Design changed, not verified |
 | C-7 | Low | A consumed invitation could also be marked revoked, against its lifecycle | R-A | Check: at most one mark | Revoke after redemption refused | R-A | No | Design changed, not verified |
 | C-8 | Low | An approved support grant would work again after a suspension is lifted | R-I | End open grants at suspension | Grant refused after lift | R-I | No | Open |
+| C-9 | Medium | A clock set back before a suspension could store a time earlier than an existing session, which would stay valid | R-E | Store the latest of clock, earlier value and latest session time; fail closed; clock controls in the runbook | Scenario 7 of SR-24 | R-E | Yes | Design changed, not verified |
 
 Found by the author while fixing N-1, and confirmed by review 5: the platform role could insert an invitation already marked as consumed, and so spoil the search for the redeemer. Such inserts are now refused.
 
