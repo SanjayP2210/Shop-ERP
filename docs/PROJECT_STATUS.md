@@ -43,6 +43,17 @@ Task IDs use `<phase>.<sequence>`. Task statuses are `NOT STARTED`, `IN PROGRESS
 | F6 | Admin, settings and report screens | `feature/frontend-admin-settings-reports` | DONE | F5, 4 | [Screens](frontend/admin-settings-reports.md) for the business profile, settings, payment methods, members, roles, and reports on sales, purchases, GST, payments, expenses and stock value, on the existing API. No backend change and no demo data. Merged (PR #34, `0591ceb`). **Not deployed.** Open: [known limitations](frontend/admin-settings-reports.md#known-limitations). The screen for the audit log is task F7. |
 | F7 | Audit log screen | `feature/audit-log-frontend` | DONE | F6, 11 | [List and detail pages](frontend/admin-settings-reports.md#audit-log) for the audit log, read-only, with `audit-logs:view`, on the existing API. No backend change. Merged (PR #39, `4176b0d`). **Not deployed.** Open: [follow-ups of its security review](#task-f7-security-follow-ups). |
 
+## Platform Super Admin
+
+| Stage | Status |
+| --- | --- |
+| Architecture design | **In Review** (`docs/platform-super-admin-architecture`) |
+| Implementation | Not Started |
+| Testing | Not Started |
+| Deployment | Not Started |
+
+[Requirements](requirements/platform-super-admin-requirements.md), [architecture](architecture/platform-super-admin-architecture.md) and [roadmap](platform-super-admin-implementation-roadmap.md). Implementation waits for approval of the design.
+
 ## Task F7: security follow-ups
 
 The security review of [PR #39](https://github.com/SanjayP2210/Shop-ERP/pull/39) found nothing that blocked the merge. These items are older than the audit log screen or go beyond it, and are not fixed. The IDs are those of the review.

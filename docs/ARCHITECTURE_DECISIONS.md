@@ -102,6 +102,19 @@ Design documents start at [system architecture](architecture/system-architecture
 - [ADR-003 Multi-tenancy strategy](decisions/ADR-003-multi-tenancy-strategy.md): accepted (AD-10)
 - [ADR-004 Financial data precision](decisions/ADR-004-financial-data-precision.md): accepted (AD-11); rounding of purchases (AD-34) and sales (AD-40) decided
 
+## Proposed: Platform Super Admin
+
+**Not approved and not implemented.** They receive IDs from AD-81 on when approved. [Open decisions](architecture/platform-super-admin-architecture.md#open-decisions) are listed with the design.
+
+- [ADR-005 Platform identity separate from tenant identity](decisions/ADR-005-platform-identity.md)
+- [ADR-006 Platform authentication and token separation](decisions/ADR-006-platform-authentication.md)
+- [ADR-007 Platform authorization and permissions](decisions/ADR-007-platform-authorization.md)
+- [ADR-008 Platform administrator bootstrap and recovery](decisions/ADR-008-platform-bootstrap.md)
+- [ADR-009 Platform audit logging](decisions/ADR-009-platform-audit-logging.md)
+- [ADR-010 Controlled business support access](decisions/ADR-010-support-access.md)
+- [ADR-011 Platform and tenant data isolation](decisions/ADR-011-platform-tenant-data-isolation.md)
+- [ADR-012 Business lifecycle and owner provisioning](decisions/ADR-012-business-lifecycle-and-owner-provisioning.md)
+
 ## Pending technical decisions
 
 - Delivery of password reset tokens (email or SMS), and multi-factor authentication.

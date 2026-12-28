@@ -1,0 +1,57 @@
+# Platform Admin Portal: Screen Design
+
+**Status: Proposed (2026-12-28). No screen exists.** Data comes from the [API design](../architecture/platform-super-admin-api-design.md).
+
+## Separation from the Business Portal
+
+- Own host, entry point, routes, session, query cache and navigation. No business selector and no link between the portals.
+- Same component library and patterns (React Router, TanStack Query, React Hook Form, Zod, `components/ui` and `components/shared`).
+- Visibly different: a "Platform administration" header, its own accent colour and the environment name (for example "Staging").
+- The portal never imports business features, except read-only views reused for support access.
+
+Navigation: Dashboard, Businesses, Platform Users, Audit Logs; later Support Access, Monitoring, Subscriptions, Settings. The account menu holds Profile, Security and Sign out.
+
+## States used on every page
+
+| State | Behaviour |
+| --- | --- |
+| Loading | Skeleton of the table or card; buttons disabled while a change is sent |
+| Error | Message, request ID and Retry. `403` shows the forbidden state; `401` returns to sign-in |
+| Empty | Says why, and offers the next action if permitted |
+| Step-up | A dialog asks for a code and repeats the action |
+
+## Pages
+
+| Page | Purpose and data | Components and actions | Permission | Empty state | Confirmation | Release |
+| --- | --- | --- | --- | --- | --- | --- |
+| Login | Sign in | Email, password, code; recovery code link | Public | | | MVP |
+| Set up account | From a setup link | QR code, new password, code, recovery codes once | Public | Invalid or used link | "I saved the codes" | MVP |
+| Dashboard | Counts, recent activity, health | Stat cards linking to filtered lists | `dashboard:view` | No business yet: "Create business" | | MVP |
+| Businesses | Name, code, status, created | Search, status and date filters, table, Create | `businesses:view`, `create` | No match, or none yet | Create: review dialog, then the setup link once | MVP |
+| Business details | Profile, status, dates, owners, members count, its platform history | Suspend, lift or reactivate; owner actions | `businesses:view` and the action's permission | No active owner: warning with "Add owner" | Suspend and lift: reason, consequence, business code typed | MVP |
+| Business owners (tab of details) | Name, contact, membership and account status, password set | Add, disable, enable, new setup link | `owners:*` | No owner | Reason; the link is shown once with a warning to send it only to the owner | MVP |
+| Platform users | Administrators and status | Invite, activate, deactivate, reset, end sessions | `users:view`, `manage` | Only you | Reason for each; own row has no actions | MVP |
+| Platform audit logs | Time, actor, action, business, outcome; detail with before and after | Filters, table, comparison view | `audit-logs:view` | No entry matches | | MVP |
+| My profile | Own name, email, role | Read-only | Signed in | | | MVP |
+| Security settings | Password, recovery codes, sessions | Change password, new codes, sign out everywhere | Signed in | | New codes replace the old | MVP |
+| Support access | Own and all grants with time left; open a grant to read | Request form, cancel, revoke, read-only views under a permanent banner with business, reason and countdown | `support-access:*` | No grant | Request: reason and areas; revoke: reason | Phase 2 |
+| System monitoring | API, database, version; jobs and Redis "not in use" | Cards, refresh | `monitoring:view` | | | Phase 2 |
+| Subscriptions and plans | Not designed beyond a placeholder in this document | | `subscriptions:*` | | | Future. No menu item until it works |
+| Platform settings | No setting is identified yet | | | | | Future. No menu item until it works |
+
+Permission codes are written without the `platform:` prefix.
+
+## Business Portal additions
+
+| Screen | Detail | Release |
+| --- | --- | --- |
+| Set password | From an owner's setup link | MVP |
+| Suspended business | A clear message instead of an empty business list. Needs the API to say why, without the platform's internal reason | MVP, to be specified in Task E |
+| Audit log labels | Readable names for `platform.*` actions, actor "Platform operator" | MVP |
+| Support access | Owners see requests, approve, refuse, revoke and read the history | Phase 2 |
+
+## Accessibility and safety
+
+- Keyboard reachable, labelled fields, status shown by text and not colour alone.
+- Setup links and recovery codes are never stored in the browser and never shown twice.
+- Destructive actions are never the default button.
