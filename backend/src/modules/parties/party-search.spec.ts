@@ -27,8 +27,8 @@ describe("duplicateWarnings", () => {
     expect(await duplicateWarnings("supplier", { phone: null }, findOther)).toEqual([]);
     expect(compared).toEqual([]);
     expect(await duplicateWarnings("customer", { name: "A_B", phone: "9876543210" }, findOther)).toEqual([
-      { field: "name", message: "Another customer has this name" },
-      { field: "phone", message: "Another customer has this phone number" },
+      { field: "name", message: "Another debtor has this name" },
+      { field: "phone", message: "Another debtor has this phone number" },
     ]);
     expect(compared).toEqual([{ name: { equals: "A\\_B", mode: "insensitive" } }, { phone: "9876543210" }]);
   });

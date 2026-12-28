@@ -27,14 +27,14 @@ export class CustomersController {
   @Post()
   async create(@Body() body: CreateCustomerDto): Promise<ApiSuccess<Customer>> {
     const { customer, warnings } = await this.customers.create(body);
-    return new ApiSuccess(customer, { message: "Customer created", meta: { warnings } });
+    return new ApiSuccess(customer, { message: "Debtor created", meta: { warnings } });
   }
 
   @Permissions(["customers:update"])
   @Patch(":id")
   async update(@Param("id", ParseUUIDPipe) id: string, @Body() body: UpdateCustomerDto): Promise<ApiSuccess<Customer>> {
     const { customer, warnings } = await this.customers.update(id, body);
-    return new ApiSuccess(customer, { message: "Customer updated", meta: { warnings } });
+    return new ApiSuccess(customer, { message: "Debtor updated", meta: { warnings } });
   }
 
   // Both need the same permission, or whoever may only edit could undo a deactivation.
@@ -43,13 +43,13 @@ export class CustomersController {
   @Post(":id/activate")
   @HttpCode(200)
   async activate(@Param("id", ParseUUIDPipe) id: string): Promise<ApiSuccess<Customer>> {
-    return new ApiSuccess(await this.customers.setStatus(id, "ACTIVE"), { message: "Customer activated" });
+    return new ApiSuccess(await this.customers.setStatus(id, "ACTIVE"), { message: "Debtor activated" });
   }
 
   @Permissions(["customers:deactivate"])
   @Post(":id/deactivate")
   @HttpCode(200)
   async deactivate(@Param("id", ParseUUIDPipe) id: string): Promise<ApiSuccess<Customer>> {
-    return new ApiSuccess(await this.customers.setStatus(id, "INACTIVE"), { message: "Customer deactivated" });
+    return new ApiSuccess(await this.customers.setStatus(id, "INACTIVE"), { message: "Debtor deactivated" });
   }
 }

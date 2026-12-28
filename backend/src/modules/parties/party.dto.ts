@@ -2,22 +2,25 @@ import { applyDecorators } from "@nestjs/common";
 import { Transform } from "class-transformer";
 import { IsEmail, IsISO31661Alpha2, IsIn, IsOptional, Matches, MaxLength, ValidateIf } from "class-validator";
 import {
+  IsDrugLicenceNumbers,
+  IsFoodLicenceNumber,
   IsGstin,
   IsLine,
   IsOmittable,
+  IsPan,
   IsStateCode,
   IsText,
   Trim,
 } from "../../common/decorators/validation.decorators.ts";
 import { PageQueryDto } from "../../common/dto/page-query.dto.ts";
 import { normalizePhone } from "../../common/identifier.ts";
-import { RecordStatus } from "../../generated/prisma/enums.ts";
+import { RecordStatus, TradeType } from "../../generated/prisma/enums.ts";
 
 /** Makes a field that may be omitted in the base class required. */
 export const Required = () => ValidateIf(() => true);
 
 /** Of any country, with or without the country code. At most 15 digits, as in E.164. */
-const IsPhone = () =>
+export const IsPhone = () =>
   applyDecorators(
     Transform(({ value }: { value: unknown }) => (typeof value === "string" ? normalizePhone(value) : value)),
     Matches(/^\+?[0-9]{6,15}$/, { message: "$property must be a phone number of 6 to 15 digits" }),
@@ -53,6 +56,23 @@ export abstract class PartyDto {
   @IsOptional()
   @IsGstin()
   gstin?: string | null;
+
+  @IsOptional()
+  @IsPan()
+  pan?: string | null;
+
+  /** All of them in one text, separated by commas. */
+  @IsOptional()
+  @IsDrugLicenceNumbers()
+  drugLicenceNumbers?: string | null;
+
+  @IsOptional()
+  @IsFoodLicenceNumber()
+  foodLicenceNumber?: string | null;
+
+  @IsOptional()
+  @IsIn(Object.values(TradeType))
+  tradeType?: TradeType | null;
 
   /** Of the billing address. Decides the type of GST, so it is needed even without a GSTIN. */
   @IsOmittable()
@@ -103,6 +123,10 @@ export abstract class ListPartiesDto extends PageQueryDto {
   @IsOptional()
   @IsStateCode()
   stateCode?: string;
+
+  @IsOptional()
+  @IsIn(Object.values(TradeType))
+  tradeType?: TradeType;
 
   @IsIn(["asc", "desc"])
   sortOrder: "asc" | "desc" = "asc";

@@ -3,7 +3,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import type { Response } from "supertest";
 import { addDays, today } from "../../src/common/business-date.ts";
 import { ZERO, exact } from "../../src/common/decimal.ts";
-import { averageAfterReceipt } from "../../src/modules/inventory/average-cost.ts";
+import { averageAfterReceipt, averageAfterReversedReceipt } from "../../src/modules/inventory/average-cost.ts";
 import { financialYearOf, yearsOf } from "../../src/modules/settings/financial-year.ts";
 import { type Account, Browser, createAccount, joinBusiness } from "./accounts.ts";
 import { ApplicationDatabase, LogRecorder, createApplication } from "./application.ts";
@@ -228,9 +228,13 @@ export class Purchasing {
       balances.set(key, movement.new_quantity!);
 
       const stock = products.get(movement.product_id!) ?? { quantity: ZERO, averageCost: ZERO };
+      const unitCost = exact(movement.unit_cost!);
       const averageCost = quantity.isPositive()
-        ? averageAfterReceipt(stock, { quantity, unitCost: exact(movement.unit_cost!) })
-        : stock.averageCost;
+        ? averageAfterReceipt(stock, { quantity, unitCost })
+        : movement.movement_type === "REVERSAL"
+          ? // Only a corrected purchase takes goods out again.
+            averageAfterReversedReceipt(stock, { quantity: quantity.negated(), unitCost })!
+          : stock.averageCost;
       expect(averageCost.toFixed(4)).toBe(movement.average_cost);
       products.set(movement.product_id!, { quantity: stock.quantity.plus(quantity), averageCost });
     }
@@ -251,6 +255,8 @@ export class Purchasing {
   /** Every row that a refused request must leave as it was. */
   async state(): Promise<unknown> {
     const tables = [
+      "customers",
+      "suppliers",
       "purchases",
       "purchase_items",
       "purchase_returns",
