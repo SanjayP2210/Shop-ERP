@@ -138,6 +138,20 @@ export interface SavedPurchaseBill {
   warnings: FieldError[];
 }
 
+/** What a bill takes over from its supplier and products, and keeps when they change. */
+const COPIED_FROM_SUPPLIER = {
+  supplierName: true,
+  supplierGstin: true,
+  supplierStateCode: true,
+  supplierAddress: true,
+} satisfies Prisma.PurchaseSelect;
+const COPIED_FROM_PRODUCT = {
+  productName: true,
+  productCode: true,
+  hsnCode: true,
+  unitSymbol: true,
+} satisfies Prisma.PurchaseItemSelect;
+
 /** What a user enters, as it is saved. */
 const VALUES = {
   supplierId: true,
@@ -263,7 +277,10 @@ export class PurchaseBillsService {
         const productIds = [...bill.items, ...request.items].map(({ productId }) => productId);
         await this.products.lock(tx, tenantId, productIds, "stock");
         const corrected = await this.prepare(tx, tenantId, settings, request, "stock");
-        if (Object.keys(differences(snapshot(bill), snapshot(corrected))[1]).length === 0) {
+        const isEnteredSame = Object.keys(differences(snapshot(bill), snapshot(corrected))[1]).length === 0;
+        // For example the GSTIN of the supplier, which may have been missing when the bill was confirmed.
+        const isCopiedSame = copiedDetails(bill, bill.items) === copiedDetails(corrected.header, corrected.items);
+        if (isEnteredSame && isCopiedSame) {
           throw new BadRequestException({ code: "NOTHING_CHANGED", message: "The bill is the same as before" });
         }
 
@@ -602,7 +619,8 @@ export class PurchaseBillsService {
       select: {
         ...VALUES,
         ...EDITING,
-        items: { ...VALUES.items, select: { ...VALUES.items.select, id: true } },
+        ...COPIED_FROM_SUPPLIER,
+        items: { ...VALUES.items, select: { ...VALUES.items.select, ...COPIED_FROM_PRODUCT, id: true } },
         purchaseNumber: true,
         financialYearId: true,
       },
@@ -752,6 +770,21 @@ function differences(before: Snapshot, after: Snapshot): [Partial<Snapshot>, Par
   const pick = (values: Snapshot) => Object.fromEntries(fields.map((field) => [field, values[field]]));
   return [pick(before), pick(after)];
 }
+
+/** For comparison: the details that a bill has copied. */
+const copiedDetails = (
+  bill: Prisma.PurchaseGetPayload<{ select: typeof COPIED_FROM_SUPPLIER }>,
+  items: readonly Prisma.PurchaseItemGetPayload<{ select: typeof COPIED_FROM_PRODUCT }>[],
+): string =>
+  JSON.stringify([
+    ...[bill.supplierName, bill.supplierGstin, bill.supplierStateCode, bill.supplierAddress],
+    ...items.map(({ productName, productCode, hsnCode, unitSymbol }) => [
+      productName,
+      productCode,
+      hsnCode,
+      unitSymbol,
+    ]),
+  ]);
 
 const json = (values: object) => JSON.parse(JSON.stringify(values)) as Prisma.InputJsonObject;
 

@@ -83,9 +83,13 @@ describe("ledger lists, stock details and party names", () => {
     const types = async (query: string) => (await list(DEBTORS, `${mine}&sortOrder=asc&${query}`)).rows.map(brief);
     expect(await types("type=RECEIPT")).toEqual([["RECEIPT", "0", "100", "636"]]);
     expect(await types(`dateFrom=${daysAgo(3)}&dateTo=${daysAgo(3)}`)).toEqual([["SALE", "236", "0", "736"]]);
-    expect(await types(`search=${encodeURIComponent((sale.invoiceNumber as string).toLowerCase())}`)).toEqual([
+    // The credit note says for which invoice it is, so it is found with it.
+    const invoice = encodeURIComponent((sale.invoiceNumber as string).toLowerCase());
+    expect(await types(`search=${invoice}`)).toEqual([
       ["SALE", "236", "0", "736"],
+      ["SALES_RETURN", "0", "118", "518"],
     ]);
+    expect(await types(`search=${invoice}&type=SALE`)).toEqual([["SALE", "236", "0", "736"]]);
     expect(await types("search=%25")).toEqual([]);
     expect(await types("type=PURCHASE")).toEqual([]);
     const paged = await list(DEBTORS, `${mine}&sortOrder=asc&page=2&pageSize=3`);
@@ -266,6 +270,26 @@ describe("ledger lists, stock details and party names", () => {
       };
       data(await p.admin.post(`/api/v1/purchase-bills/${bought.id}/amend`, request), 201);
       expect((await details(productId)).lots[0]!.purchaseRate).toBe("7");
+    });
+
+    it("have the price of the latest goods, also after an older bill was corrected", async () => {
+      const productId = await p.product();
+      const item = (unitPrice: string) => [{ productId, quantity: "1", unitPrice, gstRate: "5" }];
+      const old = { purchaseDate: daysAgo(3), invoiceDate: daysAgo(3) };
+      const older = await p.confirmedBill({ ...old, items: item("80") });
+      const sameDay = await p.confirmedBill({ items: item("90") });
+      await p.confirmedBill({ items: item("100") });
+      const rate = async () => (await details(productId)).lots[0]!.purchaseRate;
+      expect(await rate()).toBe("100");
+
+      // Their goods are posted again, but they did not arrive again.
+      const correct = async (id: string, values: Row) => {
+        const request = { ...p.bill(values), reason: "Wrong invoice number" };
+        data(await p.admin.post(`/api/v1/purchase-bills/${id}/amend`, request), 201);
+      };
+      await correct(older.id, { ...old, items: item("80") });
+      await correct(sameDay.id, { items: item("90") });
+      expect(await rate()).toBe("100");
     });
 
     it("need the permission for stock, and end at the business", async () => {

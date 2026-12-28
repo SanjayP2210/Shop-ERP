@@ -272,6 +272,25 @@ describe("corrected purchase bills", () => {
     await p.reconcile();
   });
 
+  it("takes over details of the creditor and the product that were corrected since", async () => {
+    const { productId, supplierId, bill } = await fresh();
+    const items = [{ productId, quantity: "10", unitPrice: "800", gstRate: "5" }];
+    expect(bill.supplierGstin).toBeNull();
+    await p.refused(() => amend(bill, { items }), 400, "NOTHING_CHANGED");
+
+    data(await p.admin.patch(`/api/v1/suppliers/${supplierId}`, { gstin: "24CCCCC0000C1Z5" }), 200);
+    const registered = data(await amend(bill, { items }), 201);
+    expect(registered).toMatchObject({ supplierGstin: "24CCCCC0000C1Z5", grandTotal: bill.grandTotal });
+    expect((await get(bill.id)).supplierGstin).toBeNull();
+
+    data(await p.admin.patch(`/api/v1/products/${productId}`, { hsnCode: "4015" }), 200);
+    const classified = data(await amend(registered, { items }), 201);
+    expect(classified.items[0].hsnCode).toBe("4015");
+    await p.refused(() => amend(classified, { items }), 400, "NOTHING_CHANGED");
+    expect([await p.stock(productId), await owed(supplierId)]).toEqual(["10.000", "8400.00"]);
+    await p.reconcile();
+  });
+
   it("keeps a line discount that was entered earlier", async () => {
     const { productId, bill } = await fresh();
     const line = { productId, quantity: "10", unitPrice: "800", gstRate: "0", discountAmount: "50" };

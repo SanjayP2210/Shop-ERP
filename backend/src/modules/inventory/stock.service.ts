@@ -294,7 +294,11 @@ export class StockService {
     };
   }
 
-  /** By batch, or null for stock without one. Of the latest goods that came in and were not taken back. */
+  /**
+   * By batch, or null for stock without one. Of the latest goods that came in and were not taken back: by the date of
+   * their document, and on one date by when it was entered. Correcting an older bill posts its goods again, which does
+   * not make them the latest.
+   */
   private async purchaseRates(
     tx: TenantClient,
     tenantId: string,
@@ -304,12 +308,14 @@ export class StockService {
       SELECT DISTINCT ON (m.batch_id) m.batch_id AS "batchId", coalesce(i.unit_price, m.unit_cost) AS rate
       FROM stock_movements m
       LEFT JOIN purchase_items i ON i.tenant_id = m.tenant_id AND i.id = m.purchase_item_id
+      LEFT JOIN purchases p ON p.tenant_id = i.tenant_id AND p.id = i.purchase_id
       WHERE m.tenant_id = ${tenantId}::uuid AND m.product_id = ${productId}::uuid
         AND m.movement_type IN ('PURCHASE', 'OPENING_STOCK')
         AND NOT EXISTS (
           SELECT FROM stock_movements r WHERE r.tenant_id = m.tenant_id AND r.reverses_movement_id = m.id
         )
-      ORDER BY m.batch_id, m.posting_seq DESC`;
+      ORDER BY m.batch_id, m.movement_date DESC, coalesce(p.first_entered_at, p.created_at, m.created_at) DESC,
+        m.posting_seq DESC`;
     return new Map(rows.map(({ batchId, rate }) => [batchId, rate]));
   }
 
