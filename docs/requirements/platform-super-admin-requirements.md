@@ -38,6 +38,7 @@ Let the operators of Shop ERP manage the platform: the businesses on it, their f
 | PF-09 | Invite an owner of a not yet activated business, and revoke the invitation; the owner sets the password | MVP |
 | PF-10 | Disable and enable an owner's membership, keeping one owner who can sign in | MVP |
 | PF-11 | Send invitations by email and verify the address; reset forgotten passwords by email | Needs approval ([OD-03](../architecture/platform-super-admin-architecture.md#open-decisions)) |
+| PF-20 | Refuse manual invitation links outside an isolated test environment | MVP |
 | PF-12 | Create, disable, enable, reset and unlock platform administrators; end their sessions; replace one's own authenticator | MVP |
 | PF-13 | View and filter platform audit records | MVP |
 | PF-14 | Request, approve, use and revoke [support access](#support-access) | Phase 2 |
@@ -94,7 +95,8 @@ There is no emergency override, and none of this is in the first release.
 ## Success criteria
 
 - A business user cannot use any platform endpoint.
-- A platform administrator cannot reach the records of an activated business; in Phase 2, only with an approved, unexpired grant.
+- The platform portal and its database role give no way to the records of an activated business; in Phase 2, only an approved, unexpired grant does.
+- No real business uses a manual setup link.
 - A new business created from the portal can be used by its owner without any SQL.
 - Every platform change can be traced to a person, a time and, where required, a reason.
 

@@ -53,7 +53,7 @@ On every pull request and on `main`, with Node 22 and a PostgreSQL 18 service th
 | Unit | Permission mapping, lockout delays, TOTP windows, invitation and lifecycle states |
 | Database | [Grants, guards and role attributes](architecture/platform-super-admin-database-design.md#proof-by-tests), RLS, constraints, rollback of provisioning |
 | API | Every route against every caller: anonymous, staff, admin, owner, platform, restricted session, wrong key, issuer, audience, type, revoked |
-| Concurrency | Two bootstraps; two administrators disabling each other; two redemptions of one invitation |
+| Concurrency | Two bootstraps; two administrators disabling each other; two redemptions of one invitation; redemption held open while an invitation or membership is inserted; two authenticator replacements |
 | Audit | Each changing endpoint; a failed audit write; a refused action |
 | Frontend | Guards, hidden actions, step-up, one-time display of links and codes |
 
@@ -63,7 +63,11 @@ On every pull request and on `main`, with Node 22 and a PostgreSQL 18 service th
 | Platform tokens cannot use business APIs, and the reverse | SR-02 |
 | No business reads another | SR-06, the existing tests |
 | The platform cannot read business records or enter an activated business | SR-04, SR-15 |
-| Invitations work once | SR-19 |
+| Invitations work once and only before activation | SR-19: replay after activation, clearing a revoked mark, a far-future expiry, expiry during a lock wait |
+| Replacing an authenticator never strands or weakens an account | SR-22 |
+| Manual links cannot run in production | SR-23, as a configuration test |
 | Support access ends at expiry (Phase 2) | SR-16 |
+
+Each open finding names its tests in the [risk register](architecture/platform-super-admin-security-review.md#risk-register).
 
 Coverage of requirements: each `SR-` row names at least one test in the pull request that implements it.

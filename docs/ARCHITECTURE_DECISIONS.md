@@ -104,7 +104,7 @@ Design documents start at [system architecture](architecture/system-architecture
 
 ## Proposed: Platform Super Admin
 
-**Not approved and not implemented.** They receive IDs from AD-81 on when approved. [Open decisions](architecture/platform-super-admin-architecture.md#open-decisions) are listed with the design, as are the [security review](architecture/platform-super-admin-security-review.md) and [testing](platform-super-admin-testing.md). Changes to a proposed ADR are listed under its revisions.
+**Not approved and not implemented.** They receive IDs from AD-81 on when approved. [Open decisions](architecture/platform-super-admin-architecture.md#open-decisions) are listed with the design, as are the [security review and risk register](architecture/platform-super-admin-security-review.md) and [testing](platform-super-admin-testing.md). Changes to a proposed ADR are listed under its revisions.
 
 - [ADR-005 Platform identity separate from tenant identity](decisions/ADR-005-platform-identity.md)
 - [ADR-006 Platform authentication and token separation](decisions/ADR-006-platform-authentication.md)

@@ -51,7 +51,7 @@ They run in a one-off `platform-admin` service on the `migrate` image, with `env
 | Link lost or expired | Run bootstrap again with the same email: a new link |
 | Wrong email | `recover-admin --cancel-pending`, then bootstrap again |
 | Wrong password rules or code | The token stays until it expires; attempts are limited |
-| Someone else used the link | The intended person finds it used. `recover-admin` for that account, and review the audit log |
+| Someone else used the link | The intended person finds it used. `recover-admin` for that account, and review the audit log. Someone who only opened it can keep the authenticator secret: open risk NF-10 |
 
 ### Audit events
 
@@ -102,3 +102,4 @@ They run in a one-off `platform-admin` service on the `migrate` image, with `env
 | --- | --- |
 | 2026-12-28 | First version: password and TOTP typed on the terminal |
 | 2026-12-28 | Task 1.1: replaced by a pending account with a setup token; recovery and unlock commands specified |
+| 2026-12-28 | Task 1.2: open risk NF-10 noted |

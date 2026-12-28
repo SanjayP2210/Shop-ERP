@@ -18,18 +18,20 @@ A business is `ACTIVE` or `INACTIVE`. An owner can deactivate it; `business:reac
 ### First activation
 
 - A new business awaits its owner until someone sets a password through its invitation. That moment, `first_activated_at`, is permanent.
-- **Before it** the platform may add an owner and invite. **After it** the platform can never add a member, invite or change configuration, whatever happens to the owners.
+- **Before it** the platform may add an owner and invite. **After it** the platform API and database role are refused when they add a member, invite or change configuration.
+- Activation revokes every other invitation and deactivates memberships that have no password. Redemption and the platform's inserts lock the business row, so they cannot pass each other.
 - Creating a business creates, in one transaction: the business, roles and permissions, payment methods, accounts, expense categories, the owner's account and membership, the invitation and the audit records.
 - At any time the platform may disable an owner's **membership** (never the account, never the last owner who can sign in) and enable only what it disabled.
 
 ### Invitations
 
 - A table of their own: hashed, single-use, one live per business, revocable.
-- Redeeming only **inserts** a password. It can never change one.
+- Redeeming only **inserts** a password, and is refused for an activated business. Used and revoked marks cannot be cleared, and expiry is at most 24 hours ([database design](../architecture/platform-super-admin-database-design.md#redemption-and-first-activation)).
 - The owner chooses the password. No endpoint accepts one for another account.
 - Delivery by email, to the address on the account, is the intended way. It marks the email verified. 24 hours.
-- A **manual link** is a temporary alternative: switched off unless configured, 1 hour, shown once to the administrator, never logged, marked as manual, and the email stays unverified. Its risk is described in the [security design](../architecture/platform-super-admin-security-design.md#what-an-invitation-cannot-protect-against).
-- Without either, no business can be created from the portal.
+- A **manual link** is for isolated test environments with synthetic data only: 1 hour, and startup fails if it is switched on anywhere else. It is **forbidden for real businesses** and cannot be accepted as a production workaround ([rules](../architecture/platform-super-admin-security-design.md#manual-links-are-for-tests-only)).
+- [Claim codes](../architecture/platform-super-admin-security-design.md#claim-codes-a-proposal-not-approved) are a proposal for owners without email, not part of this decision.
+- Outside a test environment, no business can be created from the portal without an approved delivery method.
 
 ## Alternatives considered
 
@@ -42,7 +44,7 @@ A business is `ACTIVE` or `INACTIVE`. An owner can deactivate it; `business:reac
 
 ## Advantages
 
-- After activation, the platform has no way into a business through owner management.
+- After activation, owner management offers the platform role and API no way into a business. The business connection, the schema owner and the server operator are outside this rule.
 - No shared, permanent or reusable credential.
 
 ## Disadvantages
@@ -66,3 +68,4 @@ A business is `ACTIVE` or `INACTIVE`. An owner can deactivate it; `business:reac
 | 2026-12-28 | First version: setup links in `password_reset_tokens` |
 | 2026-12-28 | Security review: owner rules tightened around an activated owner |
 | 2026-12-28 | Task 1.1: permanent first activation, separate invitations, email verification, manual links off by default |
+| 2026-12-28 | Task 1.2: NF-01 and NF-02: locked redemption, one-way marks, sweep at activation, manual links for tests only |

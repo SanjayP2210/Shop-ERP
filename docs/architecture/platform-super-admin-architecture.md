@@ -33,7 +33,7 @@ Inspected on `origin/main` at `9a242b8`.
 | Exists | The tenant comes from the session and a verified membership. `TenantDatabase` sets `app.tenant_id` per transaction. Forced RLS and composite foreign keys. The API refuses to run as a privileged database role |
 | Where | `database/`, the migrations, [Multi-tenancy](multi-tenancy-architecture.md), `backend/test/tenancy.test.ts` |
 | Missing | A platform path across businesses. `businesses`, `users`, `business_memberships` and session tables have no RLS: services are their only barrier |
-| Reuse | `withTenant` for provisioning one business |
+| Reuse | The pattern of `withTenant` for one business. Not the function itself on the business connection, which would pass no platform guard ([NF-04](platform-super-admin-security-review.md#risk-register)) |
 | Change | A second database role ([ADR-011](../decisions/ADR-011-platform-tenant-data-isolation.md)) |
 
 ### Audit logging
@@ -94,7 +94,7 @@ flowchart LR
 - Platform identity, tokens and permissions are separate ([ADR-005](../decisions/ADR-005-platform-identity.md), [006](../decisions/ADR-006-platform-authentication.md), [007](../decisions/ADR-007-platform-authorization.md)).
 - The platform manages the registry and identities. It has no database right on business records.
 - Creating a business is one platform transaction that sets the new tenant for the tenant-owned configuration rows.
-- Once an owner has activated a business, owner management gives the platform no way into it ([ADR-012](../decisions/ADR-012-business-lifecycle-and-owner-provisioning.md)).
+- Once an owner has activated a business, owner management is designed to give the platform role and API no way into it ([ADR-012](../decisions/ADR-012-business-lifecycle-and-owner-provisioning.md)).
 - Support access, in Phase 2, is the only way to business records, and reads them with the tenant role inside a read-only transaction ([ADR-010](../decisions/ADR-010-support-access.md)).
 - The portal is a second Vite entry in `frontend/`, sharing components, with its own routes, session and navigation.
 
@@ -135,11 +135,11 @@ Each needs the maintainer's approval before the task that depends on it. Recomme
 | --- | --- | --- | --- |
 | OD-01 | Own host name for the Platform Portal, or a path on the business host? | Own host name | R-B |
 | OD-02 | Who approves support access? | An owner of the business; no emergency override | R-I |
-| OD-03 | How do invitations reach owners? Email needs approval, because messaging is [out of scope](../requirements/business-requirements.md#out-of-scope), and a provider and sending domain | Approve email before production. Allow manual links only in staging with synthetic data | R-E |
+| OD-03 | How do invitations reach owners: which email provider and delivery architecture? Messaging is [out of scope](../requirements/business-requirements.md#out-of-scope) today | Approve email before production ([trade-offs](#trade-offs-of-the-larger-decisions)). Manual links are for tests only, whatever is decided | R-E |
 | OD-04 | `SUSPENDED` as a status value, or separate columns? | Status value with its own enum | R-A |
 | OD-05 | Separate database roles for the platform? | Yes | R-A |
 | OD-06 | Second factor: TOTP now, security keys later? | TOTP, mandatory | R-B |
-| OD-07 | How is an activated business recovered when no owner can sign in? | Not from the portal in the MVP; a reviewed manual procedure | Production |
+| OD-07 | How is an activated business recovered when all owners are locked out? | Not from the portal in the MVP; a written, two-person server procedure | Production |
 | OD-08 | Retention of platform audit records, storing IP addresses, and tamper evidence beyond backups | Keep all until a period is set; store IPs after legal advice | R-A |
 | OD-09 | Session lifetimes | 10 minute token, 30 minutes idle, 8 hours | R-B |
 | OD-10 | Is support access needed in the first release? | No: Phase 2 | Planning |
@@ -147,14 +147,28 @@ Each needs the maintainer's approval before the task that depends on it. Recomme
 | OD-12 | Restrict the platform host to known IP addresses? | Yes, where addresses are fixed | R-L1 |
 | OD-13 | May the platform deactivate a business, besides suspending it? | No: suspension covers it | R-E |
 | OD-14 | Who may run recovery on the server, and who is told? | A named person, with a second one informed | R-C |
-| OD-15 | Is a two-person rule wanted for administrator changes? | Not with fewer than three administrators | R-G |
+| OD-15 | Do sensitive administrator operations need a second person's approval? | Notify all administrators now; require approval once there are three | R-G |
+| OD-16 | One API process with two database connections, or a separate platform process? | A separate service from the same image, holding only platform secrets | R-B |
+| OD-17 | Are claim-code invitations accepted for owners without email? | Not for the MVP; revisit if real owners lack email | R-E |
+
+### Trade-offs of the larger decisions
+
+| Decision | One choice | The other |
+| --- | --- | --- |
+| OD-16 Process | One process: least to run and deploy. A code-execution fault in a public business route also exposes the platform connection, signing key and MFA key | Separate service: contains that fault. One more service, health check, secret file and memory on a 4 GB VM. Phase 2 support access would still need the business role |
+| OD-03 Email | Own SMTP through a provider, sent after commit from the API: simple, but needs outbound access for a service that has none today | A separate sender with a queue: keeps the API closed, needs a worker that does not exist, and must not store tokens in plain text |
+| OD-17 Claim codes | Serve owners without email, no credential held by the administrator | A new public page and binding step to secure, open to social engineering |
+| OD-14 Recovery | One named server operator: fast | Two people: slower, but no silent takeover |
+| OD-15 Two-person rule | None: works with one or two administrators, so one stolen session is enough to add or disable others | Required: stops that, and can block all changes when a second person is away |
+| OD-07 Lockout of all owners | No procedure: nothing to abuse, the business may be stuck | Server procedure with identity evidence and two people: recoverable, and a way in that must be governed |
+
 
 ## Risks
 
 | Risk | Mitigation | Remains |
 | --- | --- | --- |
 | A platform account is taken over | Second factor, short sessions, step-up, audit, separate host | Phishing of TOTP codes |
-| Administrator takes an owner account through a manual link | Off by default; only before first activation, when there is no data; audit in both logs | They could set the password and pass it on (OD-03) |
+| Administrator takes an owner account through a link | Manual links refused outside test environments; email sends the link to the owner | The administrator chooses the address |
 | Administrator takes a colleague's new or reset account through its link | Audit records who issued it | Spoilt attribution until email exists |
 | Compromised API process | Restricted database roles, container limits | It holds both connections and can do what either can |
 | Direct database or server access | Outside the application: limit who has it | Not prevented by this design |

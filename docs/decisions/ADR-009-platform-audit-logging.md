@@ -14,6 +14,7 @@
 - An action that changes a business **also** writes to that business's `audit_logs`, with an empty `user_id`, so the owner can see what was done. The platform record names the administrator; the business record says "Platform operator" and carries the reason.
 - An owner's approval, refusal or revocation of support access is written to both logs too, with the owner as actor.
 - Both records are written in the transaction of the change. If either fails, nothing changes. Failures and refusals are written in their own transaction, so that a rollback cannot remove them.
+- Starting, completing and abandoning an authenticator replacement are recorded (`platform.mfa.replace.*`).
 - A trigger refuses update, delete and truncate of the platform log by any role.
 - The platform role can add business entries only without an actor and with an action `platform.*`.
 - Accepting an owner invitation is a business action, recorded in the business log by the new owner.
@@ -51,3 +52,4 @@
 | --- | --- |
 | 2026-12-28 | First version, then changes from the first security review |
 | 2026-12-28 | Task 1.1: separate transaction for refusals; protection against change; limits on what the platform role may add |
+| 2026-12-28 | Task 1.2: authenticator replacement events |

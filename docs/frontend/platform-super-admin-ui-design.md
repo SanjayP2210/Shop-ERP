@@ -26,9 +26,9 @@ Navigation: Dashboard, Businesses, Platform Users, Audit Logs; later Support Acc
 | --- | --- | --- | --- | --- | --- | --- |
 | Login | Sign in | Email, password, code; recovery code link | Public | | | MVP |
 | Set up account | From a setup link | QR code, new password, code, recovery codes once | Public | Invalid or used link | "I saved the codes" | MVP |
-| Replace authenticator | Required after a recovery-code sign-in | Password, new QR code, code, new recovery codes | Signed in | | Old codes stop working | MVP |
+| Replace authenticator | From security settings, and required after a recovery-code sign-in | Password, current code unless restricted, new QR code, new code, recovery codes; ten minute limit; signs out afterwards | Signed in | | Old codes stop working | MVP |
 | Dashboard | Counts, recent activity, health | Stat cards linking to filtered lists | `dashboard:view` | No business yet: "Create business" | | MVP |
-| Businesses | Name, code, status (with "Awaiting owner"), created | Search, status and date filters, table, Create | `businesses:view`, `create` | No match, or none yet | Create: review dialog; the invitation is sent, or in manual mode its link is shown once with a warning | MVP |
+| Businesses | Name, code, status (with "Awaiting owner"), created | Search, status and date filters, table, Create | `businesses:view`, `create` | No match, or none yet | Create: review dialog; the invitation is sent. Only a test environment shows a link, marked as test only | MVP |
 | Business details | Profile, status, dates, owners, member count; platform history with `audit-logs:view` | Suspend, lift or reactivate; owner actions | `businesses:view` and the action's permission | Awaiting owner: the open invitation | Suspend and lift: reason, consequence, business code typed | MVP |
 | Business owners (tab of details) | Name, email, verified, membership and account status, password set | Disable, enable; before activation also add, invite, revoke | `owners:*` | No owner | Reason; after activation the invite actions are absent | MVP |
 | Platform users | Administrators, status, lock | Create, disable, enable, reset, unlock, end sessions | `users:view`, `manage` | Only you | Reason for each; own row has no actions | MVP |

@@ -9,7 +9,7 @@ Conventions as in the [database architecture](database-architecture.md): UUID v7
 | Table | Owner module | Life | Release |
 | --- | --- | --- | --- |
 | `platform_administrators` | `platform` | Never deleted | MVP |
-| `platform_credentials`, `platform_recovery_codes`, `platform_setup_tokens` | `platform` | Replaced or deleted on use and reset | MVP |
+| `platform_credentials`, `platform_recovery_codes`, `platform_setup_tokens`, `platform_mfa_replacements` | `platform` | Replaced or deleted on use and reset | MVP |
 | `platform_sessions`, `platform_refresh_tokens` | `platform` | Deleted some time after expiry | MVP |
 | `platform_audit_logs` | `platform` | Append-only | MVP |
 | `owner_invitations` | `platform` creates, `auth` redeems | Kept as history | MVP |
@@ -31,7 +31,7 @@ Reused: `businesses`, `users`, `business_memberships`, `roles`, `role_permission
 | Index | `businesses (status, created_at)` |
 | `permissions` | `ownership:approve-support-access` (Phase 2), by the seed |
 
-A business created any other way, such as the runbook SQL, counts as activated. So the platform can never add an owner to it.
+A business created any other way, such as the runbook SQL, counts as activated, so the platform role is refused when it tries to add an owner to it.
 
 ## Platform tables
 
@@ -43,6 +43,7 @@ None has `tenant_id`.
 | `platform_credentials` | `administrator_id`, `password_hash`, `totp_secret_encrypted`, `totp_confirmed_at`, `totp_last_step`, `failed_attempts`, `locked_until`, `updated_at` | PK and FK `administrator_id`. No row until setup is complete |
 | `platform_recovery_codes` | `id`, `administrator_id`, `code_hash`, `used_at`, `created_at` | Unique `code_hash`; index `administrator_id` |
 | `platform_setup_tokens` | `administrator_id`, `token_hash`, `purpose` (`BOOTSTRAP`, `INVITE`, `RESET`), `totp_secret_encrypted` (pending enrolment), `expires_at`, `created_by_id`, `created_at` | PK `administrator_id`, so at most one; unique `token_hash` |
+| `platform_mfa_replacements` | `administrator_id`, `session_id`, `totp_secret_encrypted`, `failed_attempts`, `expires_at` (10 minutes), `created_at` | PK `administrator_id`, so one pending replacement; FK `session_id`; check `expires_at` at most 10 minutes after `created_at`, `failed_attempts` at most 5 |
 | `platform_sessions` | `id`, `administrator_id`, `mfa_method` (`TOTP`, `RECOVERY_CODE`), `mfa_verified_at` (required), `expires_at`, `idle_expires_at`, `revoked_at`, `created_at` | Index `(administrator_id, expires_at)` |
 | `platform_refresh_tokens` | `id`, `session_id`, `token_hash`, `used_at`, `created_at` | Unique `token_hash`; index `session_id` |
 
@@ -76,6 +77,34 @@ The only way a platform-created owner gets a password. Separate from password re
 | `consumed_at`, `revoked_at` | |
 
 Partial unique index: **one live invitation per business** (`consumed_at` and `revoked_at` empty). It has no RLS, because it is read before the tenant is known; only `platform` and `auth` use it.
+
+A check keeps `expires_at` after `created_at` and at most 24 hours later, and a trigger sets `created_at` from the database clock, so no row can be made to live longer.
+
+### Invitation lifecycle
+
+| State | Meaning | Can become |
+| --- | --- | --- |
+| Live | Not used, not revoked, not expired | Consumed, revoked, expired |
+| Expired | `expires_at` passed. No job marks it; every use compares the clock | Revoked, when a new one is issued |
+| Consumed | `consumed_at` set | Nothing |
+| Revoked | `revoked_at` set | Nothing |
+
+### Redemption and first activation
+
+One `READ COMMITTED` transaction on the business connection:
+
+1. Find the invitation by token hash, only to learn its business.
+2. **Lock the business row** (`FOR NO KEY UPDATE`).
+3. Read again under the lock and require all of: `first_activated_at` empty; business `ACTIVE`; invitation live by the database clock at this moment (`clock_timestamp()`, so that waiting for the lock cannot outlive it); account `ACTIVE` without a password; membership an active owner.
+4. Insert the password and mark the invitation consumed.
+5. Set `first_activated_at`, only where it is empty. If no row changes, abort.
+6. In the same statement's trigger: **revoke every other invitation** of the business and set every membership whose account has no password to `INACTIVE`, without the platform mark.
+
+The platform's inserts of invitations and memberships lock the same business row inside their triggers. So each either finishes before the redemption, and is then swept by step 6, or waits for it and sees an activated business.
+
+Platform operations on owners take the business lock first, in the application; the trigger lock is the backstop, and a deadlock aborts one transaction without effect. A revocation that commits during a redemption is caught by the trigger on `consumed_at`.
+
+A never-activated account is left in `users` without a password. It cannot sign in, and after step 6 it has no active membership there. Reusing its email is [NF-05](platform-super-admin-security-review.md#risk-register).
 
 ## Support access tables (Phase 2)
 
@@ -122,7 +151,7 @@ Both platform roles are `NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`, own n
 | Table | `shop_erp_platform` | `shop_erp_app` |
 | --- | --- | --- |
 | `platform_administrators` | S I; U of `name`, `status`, `setup_completed_at`, `updated_at` (never `role`) | none |
-| `platform_credentials`, recovery codes, setup tokens, platform sessions and refresh tokens | S I U D | none |
+| `platform_credentials`, recovery codes, setup tokens, MFA replacements, platform sessions and refresh tokens | S I U D | none |
 | `platform_audit_logs` | S I | none; Phase 2: I of support decisions under RLS |
 | `owner_invitations` | S I; U of `revoked_at` | S; U of `consumed_at`, `revoked_at` |
 | `businesses` | S I; U of `status`, `status_before_suspension`, `updated_at` | unchanged |
@@ -144,9 +173,12 @@ Grants alone are not enough, because this role manages identities and can set `a
 
 | Guard | Kind | Stops |
 | --- | --- | --- |
-| Membership insert only while `first_activated_at` is empty | Trigger | Adding itself to a running business |
-| Membership update only `ACTIVE` to `INACTIVE` setting `disabled_by_platform_at`, or back when it was set | Trigger | Re-activating someone the business removed, or faking the mark |
-| Invitation insert only while `first_activated_at` is empty and the user has no password | Trigger | Taking over an account or a running business |
+| Membership insert only while `first_activated_at` is empty, after locking the business row | Trigger | Adding itself to a running business, also in parallel with activation |
+| Membership update only `ACTIVE` to `INACTIVE` setting `disabled_by_platform_at`, or back when it was set, after locking the business row | Trigger | Re-activating someone the business removed, or faking the mark |
+| Invitation insert only while `first_activated_at` is empty and the user has no password, after locking the business row | Trigger | Taking over an account or a running business |
+| `consumed_at` and `revoked_at` only from empty to set; business, user, token, creation and expiry never change (every role) | Trigger | Reviving or extending an invitation |
+| Setting `consumed_at` requires a live invitation and a business not yet activated (every role) | Trigger | A late or repeated redemption |
+| Setting `first_activated_at` revokes remaining invitations and deactivates memberships without a password (every role) | Trigger | Anything prepared before activation surviving it |
 | Configuration tables except `roles`: any access only while `first_activated_at` is empty; `roles` insert the same | Restrictive RLS policy | Changing permissions or settings of a running business |
 | `audit_logs` insert only with an empty `user_id` and an action `platform.*` | Restrictive RLS policy | Recording an action as a member |
 | `first_activated_at` never changes once set (every role) | Trigger | Reopening a business to the platform |
@@ -154,6 +186,8 @@ Grants alone are not enough, because this role manages identities and can set `a
 | Phase 2: grant insert only as `PENDING`; update never to `APPROVED` | RLS policy | Approving its own request |
 
 The triggers treat a superuser as outside the group, so that migrations and test setup still work. A trigger that cannot read what it needs refuses.
+
+**What enforces what.** The guards above are database rules. That a password is created only through redemption is **application** logic: the business role can insert credentials. The schema owner and the server operator are restrained by none of this. None of it has been run in PostgreSQL.
 
 ## Views, functions and procedures
 

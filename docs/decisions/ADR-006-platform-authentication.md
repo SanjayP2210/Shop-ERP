@@ -13,6 +13,7 @@ Access tokens are HS256 JWTs signed with `JWT_ACCESS_SECRET`, with the claims `s
 - Separate endpoints under `/api/v1/platform/auth`.
 - Separate signing key (`PLATFORM_JWT_SECRET`, which must differ from the business key). Each guard checks algorithm, signature, issuer, audience, type and expiry, then the session and the account in its own tables ([rules](../architecture/platform-super-admin-security-design.md#tokens)).
 - A sign-in with a recovery code can only replace the authenticator.
+- Replacing an authenticator keeps the old one until the new one is confirmed; the pending secret is stored apart and expires ([process](../architecture/platform-super-admin-security-design.md#replacing-the-authenticator)).
 - Separate tables for platform sessions and refresh tokens, so a session ID of one kind is unknown to the other.
 - Separate cookie (`shop_erp_platform_refresh`, path `/api/v1/platform/auth`, `SameSite=Strict`).
 - TOTP as a second factor is mandatory. There is no sign-in with a password alone.
@@ -53,3 +54,4 @@ Access tokens are HS256 JWTs signed with `JWT_ACCESS_SECRET`, with the claims `s
 | --- | --- |
 | 2026-12-28 | First version, then changes from the first security review |
 | 2026-12-28 | Task 1.1: issuer and type added to the checks; restricted session after a recovery code |
+| 2026-12-28 | Task 1.2: NF-03: authenticator replacement with a separate pending secret |

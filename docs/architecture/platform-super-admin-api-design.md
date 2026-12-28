@@ -30,8 +30,8 @@ Every change and refusal is written to the platform audit log; **B** marks chang
 | `GET /auth/me` | signed-in, also restricted | | `administrator`, `permissions`, `restricted` | |
 | `POST /auth/change-password` | signed-in **S** | `currentPassword`, `newPassword` | `null` | `400` as for business users |
 | `POST /auth/recovery-codes` | signed-in **S** | none | New `codes`, once | |
-| `POST /auth/mfa/start` | signed-in, also restricted | `password`; `code` unless restricted | `totpUri` | `400`, `401` |
-| `POST /auth/mfa/confirm` | signed-in, also restricted | `code` of the new authenticator | `recoveryCodes` | `400 MFA_CODE_INVALID` |
+| `POST /auth/mfa/start` | signed-in **S**, also restricted (no code then) | `password` | `totpUri`, `expiresAt`; replaces any pending one | `400` |
+| `POST /auth/mfa/confirm` | signed-in, also restricted | `code` of the new authenticator | `recoveryCodes`; all sessions end | `400 MFA_CODE_INVALID`, `409 MFA_REPLACEMENT_EXPIRED` |
 | `POST /auth/setup/start` | public | `token` | `totpUri` | `400 SETUP_TOKEN_INVALID` |
 | `POST /auth/setup/complete` | public | `token`, `password`, `code` | `recoveryCodes`; no session | `400 SETUP_TOKEN_INVALID`, `VALIDATION_FAILED` |
 
@@ -53,7 +53,8 @@ Every change and refusal is written to the platform audit log; **B** marks chang
 | `POST /businesses/:businessId/suspend` | `businesses:suspend` **S** | `reason` | Business | `404`, `409 ALREADY_SUSPENDED` | **B** |
 | `POST /businesses/:businessId/reactivate` | `businesses:reactivate` **S** | `reason` | Business, with the status it returns to | `404`, `409 ALREADY_ACTIVE` | **B** |
 
-- `invitation`: `delivery`, `expiresAt`, and `link` **only for `MANUAL` delivery**, once.
+- `invitation`: `delivery`, `expiresAt`, and `link` **only for `MANUAL` delivery, which exists only in a `test` environment** ([rules](platform-super-admin-security-design.md#manual-links-are-for-tests-only)).
+- [Claim codes](platform-super-admin-security-design.md#claim-codes-a-proposal-not-approved) are not approved, so no endpoint for them is specified.
 - An owner's email is required, so that it can be verified. Phone-only owners are not created by the platform.
 - `OWNER_ACCOUNT_EXISTS`: an existing account is not made owner of another business without its holder's acceptance (AD-23). Not in the MVP.
 - `reactivate` lifts a suspension or undoes the owner's deactivation. It touches no membership.

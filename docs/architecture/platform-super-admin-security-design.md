@@ -57,10 +57,24 @@ Each rejection rests on several independent checks (key, audience, issuer, type,
 | Lockout | After 5 failures, a delay doubling from 1 to 15 minutes, stored in the database. Never permanent. Failed step-up codes count. Unlocked by another administrator or the server command |
 | Step-up | A new TOTP code with the action (`X-Platform-Otp`) on every endpoint marked **S** in the [API design](platform-super-admin-api-design.md). Nothing is remembered. Recovery codes do not count |
 
+### Replacing the authenticator
+
+The working authenticator stays in force until the new one is proven. The new secret waits in `platform_mfa_replacements`, apart from the active one, encrypted under the same separately kept key.
+
+| Step | Rule |
+| --- | --- |
+| Start | Password, and a current code (a restricted recovery session needs only the password). Locks the credential row, then creates or replaces the one pending secret, bound to this session, for 10 minutes |
+| Confirm | A code of the **new** authenticator, in the same open session. Locks the credential row and checks the pending row again |
+| Success, one transaction | New secret becomes active, its code marked used, new recovery codes, pending row deleted, **every session ended** including this one, audit record |
+| Wrong code | Counted and committed; after 5 the pending row is deleted. The old authenticator is unchanged |
+| Abandoned | Refused once expired; deleted at the next start or sign-in |
+| Cancelled | Sign-out, password change, reset or disabling deletes it |
+
+A second start replaces the first, whose confirmation then fails. If confirmation keeps failing, sign in with the old authenticator, or with another recovery code, and start again. Recovery codes change only on success.
+
 ### MFA recovery
 
-- Signing in with a recovery code gives a **restricted session**: it can only replace the authenticator, read `me` and sign out. So a stolen recovery code list does not by itself give the platform; the password is needed too.
-- Replacing the authenticator issues new recovery codes and ends other sessions.
+- Signing in with a recovery code gives a **restricted session**: it can only replace the authenticator, read `me` and sign out. A recovery code is useless without the password.
 - Without authenticator and codes, another administrator resets the account, or the [server command](../decisions/ADR-008-platform-bootstrap.md) is used. Never by email alone.
 
 ### Ways around the second factor, closed
@@ -100,27 +114,54 @@ No session comes from setup, password change or refresh without a verified facto
 | State | How known | The platform may |
 | --- | --- | --- |
 | Never set up | Member, no password | Before first activation: issue or revoke an invitation |
-| Has a password | Credential exists | Disable or enable the membership. Never invite or reset |
+| Has a password | Credential exists | Disable or enable the membership. No invitation and no reset |
 | Membership disabled | By platform or by the business | Enable only what it disabled |
 | Account disabled | `users.status` | Nothing; no screen changes it |
 | Temporarily rate limited | Today's sign-in limit | Nothing |
 | Forgot the password | Has a password | Nothing until password reset by email exists ([OD-03](platform-super-admin-architecture.md#open-decisions)) |
 
-The first activation of a business is permanent. After it, the platform can never add a member or issue an invitation there, whatever happens to its owners.
+The first activation of a business is recorded once. After it, the platform API and the platform database role are refused when they add a member or issue an invitation there ([limits](platform-super-admin-database-design.md#guards)).
 
 ### Invitation redemption
 
-In one transaction: the token is live, its business is `ACTIVE`, the account is `ACTIVE` without a password, the membership is an active owner. Then the password is **inserted**, never updated; the token consumed; `first_activated_at` set; the email marked verified if it was delivered by email; and the business audit log written. No session is issued.
+The business row is locked, activation and the token are checked again under the lock, the password is **inserted**, never updated, and activation revokes everything else prepared for that business ([steps](platform-super-admin-database-design.md#redemption-and-first-activation)). No session is issued.
 
-### What an invitation cannot protect against
+### Manual links are for tests only
 
-The administrator who creates a business chooses who its first owner is, and with a manual link can redeem it. What limits the harm:
+A manual link lets whoever holds it set the owner's password, and then hand that password over while still knowing it. Therefore:
 
-- A business that was never activated holds no business data.
-- Once anyone activates it, no further invitation is possible, so the intended owner finds that they cannot, and reports it. The business is then suspended and created again.
-- An administrator who redeems a link and passes the password on would keep knowing it. **Only email delivery to an address the administrator does not control prevents this**, and there is no password reset that would let the owner take it back until email exists.
+- **Forbidden for any real business, and never enabled in production.** This is not a workaround that can be accepted in writing.
+- Allowed only in an isolated test environment holding synthetic data.
+- A required setting `DEPLOYMENT_ENVIRONMENT` (`production`, `staging`, `test`; treated as `production` when unset) decides. **Startup fails** if `PLATFORM_MANUAL_INVITATIONS` is on in anything but `test`. `NODE_ENV` cannot decide this: staging runs with `production`.
+- The setting guards against mistakes. It does not restrain someone who controls the server.
 
-So manual delivery is off unless it is switched on deliberately ([OD-03](platform-super-admin-architecture.md#open-decisions)).
+Staging is reachable from the internet, so it is not treated as isolated. Without an approved delivery method, the portal can create no business outside a test environment.
+
+### Email invitations
+
+Single use, 24 hours, only a hash stored, sent to the address on the account. The administrator does not receive the link.
+
+| It does | It does not |
+| --- | --- |
+| Keep the link from the administrator and verify that the address is reachable | Prove who owns the address: the administrator types it, and could give one they control |
+
+So it reduces the risk and does not remove it. Further controls to decide with [OD-03](platform-super-admin-architecture.md#open-decisions): the address confirmed by the business through a second channel, and every administrator told of a new owner. It needs approval of email itself, a provider, outbound network access and no token kept in a queue in plain text.
+
+### Claim codes (a proposal, not approved)
+
+For owners without email. **The order matters.** A code handed out before the password is set, and able to set one, would be a manual link under another name. So:
+
+1. The administrator tells the owner, in person or by phone, to open the public claim page.
+2. The owner enters their name and email and chooses a password there.
+3. The page shows a short code once. Nothing can sign in yet.
+4. The owner reads the code to the administrator through a channel on which the administrator can recognise them.
+5. The administrator enters it on the business, sees the name and email, and confirms. Account, membership, password and first activation are created together.
+
+The administrator never receives or chooses the owner's password. Requirements before it could be approved: at least 40 random bits, stored hashed, 30 minutes, few attempts, single use, one business; a rate limited public page that does not reveal whether an email exists; a written rule for recognising the caller; audit of claim and binding; and a binding step that does **not** give the platform database role the right to write a password, which is not designed. Remaining risks: the administrator can still pose as the owner with a claim of their own (the real owner then finds the business taken), and an attacker can talk an administrator into accepting theirs.
+
+### What invitations cannot protect against
+
+The administrator who creates a business decides who its first owner is, by any method. What limits it: a business never activated holds no data, and after activation the platform cannot add another. An intended owner who finds the business already taken must report it; reusing their email then needs [NF-05](platform-super-admin-security-review.md#risk-register). Someone who does hold another's password loses it only when that person uses the existing change password, which also ends other sessions.
 
 ## Browser
 
@@ -205,10 +246,12 @@ No emergency override.
 | SR-12 | Every change and refusal is audited | A test per endpoint finds the record; a failed audit write leaves no change; a refused action leaves a record |
 | SR-13 | No administrator chooses a password for another account through the API | No endpoint accepts one; redemption only inserts |
 | SR-14 | Suspension is effective | Members are refused at once; neither the business role nor `business:reactivate` lifts it |
-| SR-15 | An activated business is closed to the platform | After first activation, adding a member, inviting and changing its configuration are refused by the API and the database |
+| SR-15 | An activated business is closed to the platform role and API | After first activation, adding a member, inviting and changing its configuration are refused, also when attempted in parallel with activation |
 | SR-16 | Support access expires and is revocable | Refused after expiry, revocation and sign-out |
 | SR-17 | Support access is read-only and recorded | No support route changes data; each request has a record |
 | SR-18 | Step-up is enforced | A marked action without a new code answers `403 STEP_UP_REQUIRED` |
-| SR-19 | Invitations are single-use | A used, revoked or expired token, or one for an account with a password, is refused |
+| SR-19 | Invitations work once, before activation only | A used, revoked or expired token, one for an account with a password or for an activated business is refused; revoked and used marks cannot be cleared, nor expiry extended |
 | SR-20 | No IDOR | An ID of another business or a non-owner in a path answers `404` |
 | SR-21 | Audit records cannot be altered | Update, delete and truncate are refused to every application role |
+| SR-22 | Replacing an authenticator is safe | The old one works until the new one is confirmed; failure, expiry and a second start change nothing active; success ends all sessions and is audited |
+| SR-23 | Manual links exist only in tests | Startup fails with the switch on outside `test`; no link is returned there |
