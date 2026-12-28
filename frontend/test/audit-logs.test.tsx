@@ -171,7 +171,7 @@ describe("audit log list", () => {
     await waitFor(() => expect(location()).toBe(PATH));
     await user.click(screen.getByRole("button", { name: "Next page" }));
     await user.click(screen.getByRole("combobox", { name: "Record type" }));
-    await user.click(await screen.findByRole("option", { name: "Supplier" }));
+    await user.click(await screen.findByRole("option", { name: "Creditor" }));
     await waitFor(() => expect(lastQuery(api)).toMatchObject({ page: "1", entityType: "supplier" }));
   });
 

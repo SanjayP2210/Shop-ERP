@@ -59,26 +59,19 @@ describe("navigation", () => {
 
   it("shows an owner everything", () => {
     expect(labels(permissionsOf("BUSINESS_OWNER"))).toEqual(
-      expect.arrayContaining(["Suppliers", "Purchase Bills", "Transfers", "Expenses", "Users & Members", "Audit Logs"]),
+      expect.arrayContaining(["Creditors", "Purchase Bills", "Transfers", "Expenses", "Users & Members", "Audit Logs"]),
     );
   });
 
   it("follows the permissions of staff", () => {
     const staff = labels(permissionsOf("STAFF"));
     expect(staff).toEqual(
-      expect.arrayContaining([
-        "Products",
-        "Suppliers",
-        "Customers",
-        "Customer Receipts",
-        "All Reports",
-        "Sales Report",
-      ]),
+      expect.arrayContaining(["Products", "Creditors", "Debtors", "Debtor Receipts", "All Reports", "Sales Report"]),
     );
     for (const hidden of [
       "Purchase Returns",
       "Sales Returns",
-      "Supplier Payments",
+      "Creditor Payments",
       "Financial Accounts",
       "Account Statements",
       "Default Accounts",
@@ -127,8 +120,8 @@ describe("navigation", () => {
     await user.click(await screen.findByRole("button", { name: "Search" }));
     await user.type(screen.getByPlaceholderText(/Find a page/), "city & co");
     expect(screen.queryByText(/^Products:/)).not.toBeInTheDocument();
-    await user.click(screen.getByText(/^Customers:/));
-    expect(await screen.findByRole("heading", { name: "Customers" })).toBeInTheDocument();
+    await user.click(screen.getByText(/^Debtors:/));
+    expect(await screen.findByRole("heading", { name: "Debtors" })).toBeInTheDocument();
     expect(location()).toBe("/customers?search=city+%26+co");
   });
 });

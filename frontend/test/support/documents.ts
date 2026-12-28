@@ -63,6 +63,13 @@ export const draftBill = {
   paidAmount: "0",
   creditedAmount: "0",
   outstandingAmount: "0",
+  cancelledAt: null as string | null,
+  cancelledById: null as string | null,
+  cancellationReason: null as string | null,
+  amends: null as { id: string; purchaseNumber: string | null } | null,
+  amendedBy: null as { id: string; purchaseNumber: string | null } | null,
+  editableUntil: "2027-01-19",
+  editBlockedBy: null as string | null,
   items: [billItem],
 };
 export const confirmedBill = {
@@ -170,6 +177,7 @@ export const movement = {
   newQuantity: "10",
   batch: { id: "batch-1", batchNumber: "LOT-7" },
   source: { type: "purchase", id: "bill-1", number: "PUR/26-27/00001", itemId: "line-1" } as object | null,
+  party: { kind: "supplier", name: "Sample Distributors" } as object | null,
   reason: null as string | null,
   createdAt: "2026-12-20T10:00:00.000Z",
   createdById: "user-1",

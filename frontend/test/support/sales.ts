@@ -33,6 +33,7 @@ export const saleItem = {
   lineDiscountAmount: "0",
   invoiceDiscountShare: "0",
   gstRate: "12",
+  gstRateEntered: false,
   taxableAmount: "2580.36",
   cgstAmount: "154.82",
   sgstAmount: "154.82",

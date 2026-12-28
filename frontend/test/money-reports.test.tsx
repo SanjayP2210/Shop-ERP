@@ -31,11 +31,11 @@ describe("payment report", () => {
 
   it("adds up each kind of money on its own", async () => {
     const { api } = await openAs(undefined, `/payment-report?${PERIOD}`, routes);
-    expect(await figure("Customer receipts")).toHaveTextContent("₹1,500.30");
-    expect(await figure("Customer receipts")).toHaveTextContent("2 receipts");
-    expect(await figure("Supplier payments")).toHaveTextContent("₹700.00");
-    expect(await figure("Customer refunds")).toHaveTextContent("₹250.00");
-    expect(await figure("Supplier refunds")).toHaveTextContent("₹0.00");
+    expect(await figure("Debtor receipts")).toHaveTextContent("₹1,500.30");
+    expect(await figure("Debtor receipts")).toHaveTextContent("2 receipts");
+    expect(await figure("Creditor payments")).toHaveTextContent("₹700.00");
+    expect(await figure("Debtor refunds")).toHaveTextContent("₹250.00");
+    expect(await figure("Creditor refunds")).toHaveTextContent("₹0.00");
     expect(api.to("GET /payments").map(({ query }) => query)).toEqual([
       {
         status: "POSTED",
@@ -60,8 +60,8 @@ describe("payment report", () => {
     expect(second).toHaveTextContent("₹1,000.10");
     await user.click(screen.getByRole("button", { name: "Download CSV" }));
     expect((await files[0]?.text)?.split("\r\n")).toEqual([
-      "Payment method,Number of customer receipts,Customer receipts,Number of supplier payments,Supplier payments," +
-        "Number of customer refunds,Customer refunds,Number of supplier refunds,Supplier refunds",
+      "Payment method,Number of debtor receipts,Debtor receipts,Number of creditor payments,Creditor payments," +
+        "Number of debtor refunds,Debtor refunds,Number of creditor refunds,Creditor refunds",
       "Cash,1,500.20,0,0.00,1,250.00,0,0.00",
       "UPI,1,1000.10,1,700.00,0,0.00,0,0.00",
       "",
@@ -71,7 +71,7 @@ describe("payment report", () => {
     expect(screen.getByRole("row", { name: /Till/ })).toBeInTheDocument();
   });
 
-  it("shows no amount of a supplier, not even zero, to a user who may not see costs", async () => {
+  it("shows no amount of a creditor, not even zero, to a user who may not see costs", async () => {
     // The API leaves these amounts out.
     const hidden = PAYMENTS.map((each) =>
       each.paymentType === "SUPPLIER_PAYMENT" ? { ...each, amount: undefined } : each,
@@ -80,12 +80,12 @@ describe("payment report", () => {
       ...routes,
       "GET /payments": listOf(hidden),
     });
-    expect(await figure("Customer receipts")).toHaveTextContent("₹1,500.30");
-    expect(await figure("Supplier payments")).toHaveTextContent("—");
-    expect(await figure("Supplier payments")).toHaveTextContent("1 payment");
+    expect(await figure("Debtor receipts")).toHaveTextContent("₹1,500.30");
+    expect(await figure("Creditor payments")).toHaveTextContent("—");
+    expect(await figure("Creditor payments")).toHaveTextContent("1 payment");
     // There was none, but this user cannot know that it is really zero.
-    expect(await figure("Supplier refunds")).toHaveTextContent("—");
-    expect(screen.getByText(/does not show what suppliers are paid/)).toBeInTheDocument();
+    expect(await figure("Creditor refunds")).toHaveTextContent("—");
+    expect(screen.getByText(/does not show what creditors are paid/)).toBeInTheDocument();
   });
 
   it("is not for staff", async () => {

@@ -36,7 +36,7 @@ const supplierRoutes = {
   "GET /payments": () => page([supplierPayment()]),
 };
 
-describe("supplier payments", () => {
+describe("creditor payments", () => {
   it("records a payment against a purchase bill", async () => {
     const { user, api } = await openAs(undefined, "/supplier-payments/new?supplierId=supplier-1", supplierRoutes);
     await user.type(await screen.findByLabelText(/^Amount/), "800");
@@ -69,7 +69,7 @@ describe("supplier payments", () => {
     expect(api.to("POST /supplier-payments")[1]?.body).toMatchObject({ confirmNegativeBalance: true });
   });
 
-  it("is closed to users who may not see what suppliers are paid", async () => {
+  it("is closed to users who may not see what creditors are paid", async () => {
     const permissions = ["payments:view", "supplier-payments:create", "suppliers:view"];
     await openAs(permissions, "/supplier-payments/new", supplierRoutes);
     expect(await screen.findByText("You do not have access to this")).toBeInTheDocument();
@@ -163,7 +163,7 @@ describe("refunds", () => {
     await user.click(screen.getByRole("button", { name: "Reverse refund" }));
     expect(await screen.findByText("Answer this question")).toBeInTheDocument();
 
-    await user.click(screen.getByLabelText("No, the customer still has the money"));
+    await user.click(screen.getByLabelText("No, the debtor still has the money"));
     await user.click(screen.getByRole("button", { name: "Reverse refund" }));
     expect(screen.getByRole("alert")).toHaveTextContent("cannot be reversed");
     expect(api.to("POST /payments/refund-1/reverse")).toHaveLength(0);
@@ -247,51 +247,53 @@ describe("outstanding and advances", () => {
     expect(screen.getByRole("link", { name: "New receipt" })).toBeInTheDocument();
   });
 
-  it("keeps the amounts of suppliers from staff", async () => {
+  it("keeps the amounts of creditors from staff", async () => {
     const { api } = await openAs(permissionsOf("STAFF"), "/supplier-outstanding", supplierRoutes);
     expect(await screen.findByText("You do not have access to this")).toBeInTheDocument();
     expect(api.calls.filter(({ path }) => path.startsWith("/outstanding"))).toHaveLength(0);
   });
 });
 
-describe("supplier ledger", () => {
+describe("creditor ledger", () => {
+  const supplierRoutes = {
+    ...moneyRoutes,
+    "GET /outstanding/suppliers/:id": () => ok({ balance: "600", dueAmount: "600", creditAmount: "0" }),
+  };
   const entry = {
     id: "entry-1",
     date: "2026-12-20",
     type: "PAYMENT",
     description: "Payment PAY/26-27/00001",
-    document: { type: "PAYMENT", id: "payment-1" },
+    party: supplierParty,
+    document: { type: "PAYMENT", id: "payment-1", number: "PAY/26-27/00001" },
   };
-  const ledger = (values: object, entries: object) => () =>
-    ok(
-      { party: supplierParty, dateFrom: null, dateTo: null, ...values, entries: [{ ...entry, ...entries }] },
-      { meta: { page: 1, pageSize: 25, total: 1 } },
-    );
+  const sums = { openingBalance: "1000", totalDebit: "400", totalCredit: "0", closingBalance: "600" };
+  const ledger = (values: object, amounts: object) => ({
+    "GET /supplier-ledgers": () => page([{ ...entry, ...amounts }]),
+    "GET /supplier-ledgers/:id": () => ok({ party: supplierParty, ...values, entries: [] }),
+  });
 
   it("shows the running balance of the API and opens the payment", async () => {
     await openAs(undefined, "/supplier-ledger?supplierId=supplier-1", {
       ...supplierRoutes,
-      "GET /supplier-ledgers/:id": ledger(
-        { openingBalance: "1000", totalDebit: "400", totalCredit: "0", closingBalance: "600" },
-        { debit: "400", credit: "0", balance: "600" },
-      ),
+      ...ledger(sums, { debit: "400", credit: "0", balance: "600" }),
     });
     expect(await screen.findByRole("row", { name: /PAY/ })).toHaveTextContent("₹600.00");
-    expect(screen.getByRole("link", { name: "Payment PAY/26-27/00001" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "View details of PAY/26-27/00001" })).toHaveAttribute(
       "href",
       "/payments/payment-1",
     );
-    expect(screen.getByText("Closing balance").parentElement).toHaveTextContent("₹600.00");
+    expect((await screen.findByText("Closing balance")).parentElement).toHaveTextContent("₹600.00");
   });
 
   it("shows the entries without amounts to staff", async () => {
     const { api } = await openAs(permissionsOf("STAFF"), "/supplier-ledger?supplierId=supplier-1", {
       ...supplierRoutes,
-      "GET /supplier-ledgers/:id": ledger({}, {}),
+      ...ledger({}, {}),
     });
     expect(await screen.findByRole("row", { name: /PAY/ })).not.toHaveTextContent("₹");
     expect(screen.queryByText("Closing balance")).not.toBeInTheDocument();
-    expect(screen.getByText("Your role does not show amounts of suppliers.")).toBeInTheDocument();
+    expect(screen.getByText("Your role does not show amounts of creditors.")).toBeInTheDocument();
     expect(api.to("GET /outstanding/suppliers/supplier-1")).toHaveLength(0);
   });
 });
@@ -329,8 +331,8 @@ describe("opening balances", () => {
           { field: "partyId", message: "There already is one" },
         ]),
     });
-    await choose(user, /^Customer/, /Example Hospital/);
-    await choose(user, "Meaning", "The customer owes it");
+    await choose(user, /^Debtor/, /Example Hospital/);
+    await choose(user, "Meaning", "The debtor owes it");
     await user.type(screen.getByLabelText(/^Amount/), "1500");
     await user.click(screen.getByRole("button", { name: "Review opening balance" }));
     const dialog = await screen.findByRole("alertdialog");
@@ -377,15 +379,15 @@ describe("accounting overview", () => {
   it("adds up the whole list exactly, and shows no figure that could not be read", async () => {
     await openAs(undefined, "/accounting", routes);
     expect(await screen.findByText("₹0.30")).toBeInTheDocument();
-    const payable = screen.getByRole("region", { name: "Supplier payables" });
+    const payable = screen.getByRole("region", { name: "Creditor payables" });
     await waitFor(() => expect(payable).toHaveTextContent("Something broke"), { timeout: 5000 });
     expect(payable).not.toHaveTextContent("₹");
   });
 
   it("shows staff only what they may see", async () => {
     const { api } = await openAs(permissionsOf("STAFF"), "/accounting", routes);
-    await screen.findByRole("region", { name: "Customer receivables" });
-    expect(screen.queryByRole("region", { name: "Supplier payables" })).not.toBeInTheDocument();
+    await screen.findByRole("region", { name: "Debtor receivables" });
+    expect(screen.queryByRole("region", { name: "Creditor payables" })).not.toBeInTheDocument();
     expect(api.to("GET /outstanding/suppliers")).toHaveLength(0);
     expect(api.to("GET /payments")).toHaveLength(0);
   });
