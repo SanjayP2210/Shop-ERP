@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-28). Not implemented. [Revisions](#revisions).
+**Approved** by the maintainer on 2026-12-28. Not implemented. [Approval](#approval), [revisions](#revisions).
 
 ## Context
 
@@ -44,7 +44,17 @@ The API signs in to PostgreSQL with one restricted role (`shop_erp_app`). Tenant
 
 ## Open questions
 
-- None beyond [OD-05](../architecture/platform-super-admin-architecture.md#open-decisions).
+- None. [OD-05](../architecture/platform-super-admin-architecture.md#decided) is decided: separate roles.
+
+## Approval
+
+Approval records the direction. It does not approve implementation: each task needs its own approval. The maintainer's requirements:
+
+- A separate PostgreSQL role and connection, with separate credentials, for the platform: `shop_erp_platform`. `shop_erp_app` stays for business operations.
+- The platform role has no direct access to business operational data, such as sales, purchases, payments, ledgers and inventory.
+- Grants are least privilege.
+- Tests run with the real PostgreSQL roles, not only a superuser, and cover RLS, triggers, grants and cross-tenant isolation.
+- No security guarantee is claimed until tests demonstrate it.
 
 ## Revisions
 
@@ -53,3 +63,4 @@ The API signs in to PostgreSQL with one restricted role (`shop_erp_app`). Tenant
 | 2026-12-28 | First version, then changes from the first security review |
 | 2026-12-28 | Task 1.1: group and login roles; column grants; guards independent of the tenant setting |
 | 2026-12-28 | Task 1.2: claim about activated businesses limited to what the guards cover |
+| 2026-12-28 | Approved, with OD-05 |

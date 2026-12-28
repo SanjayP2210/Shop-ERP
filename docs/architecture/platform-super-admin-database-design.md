@@ -69,7 +69,8 @@ An abandoned replacement then never blocks the cleanup. No cascade is used, so n
 | `action`, `entity_type`, `entity_id` | `entity_id` optional |
 | `business_id` | Optional FK |
 | `outcome` | `SUCCESS`, `FAILURE`, `DENIED` |
-| `reason`, `before`, `after`, `request_id`, `ip_address` | No secrets |
+| `reason`, `before`, `after`, `request_id` | No secrets |
+| `ip_address` | Nullable, and left empty until a privacy and legal review allows collection ([OD-08](platform-super-admin-architecture.md#decided)) |
 
 Indexes: `(created_at)`, `(business_id, created_at)`, `(administrator_id, created_at)`, `(action, created_at)`. Insert and read only; a trigger also refuses `UPDATE`, `DELETE` and `TRUNCATE` by any role.
 

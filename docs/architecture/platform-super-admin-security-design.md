@@ -227,7 +227,8 @@ The platform log is separate from business audit logs in table, writer, permissi
 | Businesses and owners | Create, suspend, lift, reactivate; owner add, disable, enable; invitation issue and revoke |
 | Support (Phase 2) | Request, approval, refusal, cancel, revoke |
 
-- Each entry: actor, action, target, business, time, outcome, request ID, IP address, reason, and the changed values from an allow-list.
+- Each entry: actor, action, target, business, time, outcome, request ID, reason, and the changed values from an allow-list. An IP address is **not collected** until a privacy and legal review allows it ([OD-08](platform-super-admin-architecture.md#decided)).
+- No record is deleted automatically. The retention period is a production policy still to be set.
 - A change and its record commit together. **Failures and refusals are written in their own transaction**, so a rollback cannot remove them.
 - Never recorded: passwords, codes, tokens, links, hashes, secrets, or what was typed into a failed sign-in.
 - Nobody can change or delete entries through the application. The schema owner and the server operator can; off-host backups are the check. A fault in the platform process could insert false entries.

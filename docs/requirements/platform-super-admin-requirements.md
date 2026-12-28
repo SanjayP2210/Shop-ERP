@@ -1,6 +1,6 @@
 # Platform Super Admin: Requirements
 
-**Status: Proposed (2026-12-28). Nothing here is implemented or approved.**
+**Status: Proposed (2026-12-28). Nothing here is implemented. Only the decisions [listed as decided](../architecture/platform-super-admin-architecture.md#decided) are approved.**
 
 How it would be built: [architecture](../architecture/platform-super-admin-architecture.md), [security](../architecture/platform-super-admin-security-design.md), [database](../architecture/platform-super-admin-database-design.md), [API](../architecture/platform-super-admin-api-design.md), [screens](../frontend/platform-super-admin-ui-design.md) and [roadmap](../platform-super-admin-implementation-roadmap.md). [Testing and CI](../platform-super-admin-testing.md).
 

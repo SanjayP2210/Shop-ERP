@@ -4,7 +4,7 @@
 
 ## Before the first task
 
-1. An independent [security review](architecture/platform-super-admin-security-review.md) and approval of the design.
+1. An independent [security review](architecture/platform-super-admin-security-review.md), done, and approval of the design. **ADR-005, 009, 011 and 012 and OD-04, 05 and 08 are [approved](architecture/platform-super-admin-architecture.md#decided)**; ADR-006, 007, 008 and 010 are not.
 2. **R-0: CI. Done** (PR #42): the [jobs](platform-super-admin-testing.md#ci-today) for the existing application, required on `main`. No platform code.
 
 ## Recommended order
@@ -27,7 +27,7 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 | | |
 | --- | --- |
 | Scope | Platform tables, including invitations and pending MFA replacements, `BusinessStatus`, `first_activated_at`, database roles, grants and guards, platform audit writer |
-| Depends on | R-0; ADR-005, 009, 011, 012 approved; OD-04, 05, 08 |
+| Depends on | R-0 (done); ADR-005, 009, 011, 012 and OD-04, 05, 08 (approved). [Prerequisites](#r-a-prerequisites) |
 | Backend | `platform` module skeleton, second connection with the role check; `reactivateBusiness` lifts `INACTIVE` only |
 | Frontend | None |
 | Database | Migration; `01-roles.sh`, `staging.sh`, runbook step for the role |
@@ -35,6 +35,36 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 | Testing | Grant matrix and guards, existing isolation tests, migration on a copy with data |
 | Accept | SR-04, 05, 06, 14, 21; current behaviour unchanged |
 | Open risks | NF-04, 08, 11, 12, 15, 16, 17; N-1, 3, 4; A-4, 5, 7 |
+
+#### R-A prerequisites
+
+Approving the ADRs does not start R-A. It is a separate task with its own review, tests and approval.
+
+**Before R-A starts**
+
+- [ ] The maintainer approves R-A as a task.
+- [ ] `status_before_suspension` is confirmed or replaced ([ADR-012](decisions/ADR-012-business-lifecycle-and-owner-provisioning.md#to-settle-against-this-approval)).
+- [ ] R-A's session, refresh token, setup token, recovery code and MFA replacement tables follow ADR-006 and ADR-008, which are still proposed: approve both, or move those tables to R-B and R-C.
+
+**R-A delivers**
+
+- [ ] Platform identity tables.
+- [ ] The separate platform role, login and connection, with least-privilege grants and guards.
+- [ ] `BusinessStatus` and `first_activated_at`.
+- [ ] The platform audit table and writer: append-only, no automatic deletion, no IP address collected.
+- [ ] Owner provisioning data: `owner_invitations` and the membership and user columns.
+
+**R-A is accepted when**
+
+- [ ] Tests signed in as the restricted PostgreSQL roles, not only a superuser, cover grants, RLS, triggers and cross-tenant isolation ([proof by tests](architecture/platform-super-admin-database-design.md#proof-by-tests)).
+- [ ] The migration runs as `shop_erp_owner` on a copy with data, and rollback is rehearsed: the previous release, or a restore.
+- [ ] Database-level security tests cover invitation redemption and business activation, replay and parallel attempts included. The public endpoint and its tests come with R-E.
+- [ ] The R-A rows of the [risk register](architecture/platform-super-admin-security-review.md#risk-register) are closed or explicitly deferred.
+
+**Before the new roles are deployed**
+
+- [ ] A release that makes `staging.sh` accept the new roles is deployed first (NF-08).
+- [ ] An operator creates the roles. Each deployment step needs approval.
 
 ### R-B: Authentication and authorization (MVP)
 

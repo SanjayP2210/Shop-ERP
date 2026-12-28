@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-28). Not implemented. See the [platform architecture](../architecture/platform-super-admin-architecture.md).
+**Approved** by the maintainer on 2026-12-28. Not implemented. [Approval](#approval). See the [platform architecture](../architecture/platform-super-admin-architecture.md).
 
 ## Context
 
@@ -43,3 +43,13 @@ Shop ERP has one kind of identity: a row in `users` that works in a business thr
 ## Open questions
 
 - None.
+
+## Approval
+
+Approval records the direction. It does not approve implementation: each task needs its own approval. The maintainer's requirements:
+
+- Platform administrators have a separate identity system. They are not business user identities.
+- Platform roles and permissions are separate from business roles.
+- Existing business users, roles and memberships are not modified.
+- A person may have both identities. Neither gets privileges from the other automatically.
+- Platform authentication uses its own session and token context. Its detail, [ADR-006](ADR-006-platform-authentication.md), is still proposed.

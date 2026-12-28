@@ -86,6 +86,11 @@ Technical decisions below are confirmed. Business requirements are **not** yet a
 | AD-78 | An expense category can be renamed only until an expense uses it, as payment methods (AD-64). A used one can still be deactivated. `settings` also reads whether an expense uses a method, as an [exception to table ownership](architecture/backend-architecture.md#dependencies) | Existing expenses keep their original category. [Expenses](modules/cash-bank-expense-management.md#expenses) |
 | AD-79 | The frontend is tested with Vitest, Testing Library and jsdom. Its API client uses `fetch` instead of Axios, and there is no Redux Toolkit until something needs global state | One configuration for the build and the tests, and fewer dependencies. [Reasons](architecture/frontend-architecture.md#tooling) |
 | AD-80 | A batch is near expiry from 90 days before its expiry date up to that date. This is the first rule, and it is fixed: neither a business nor a product has a period of its own | Every screen means the same by near expiry. The API has no setting for it, so the frontend sends the 90 days. The [requirement](requirements/module-requirements.md#inventory-management) of a configurable period stays open. [Near expiry](modules/purchase-inventory-screens.md#near-expiry) |
+| AD-81 | Platform administrators are a separate identity, with their own roles, sessions and tokens | Approved by the maintainer on 2026-12-28; not built. [ADR-005](decisions/ADR-005-platform-identity.md). |
+| AD-82 | A separate, append-only platform audit log | Approved by the maintainer on 2026-12-28; not built. [ADR-009](decisions/ADR-009-platform-audit-logging.md). |
+| AD-83 | The platform uses its own database role, credentials and connection, with no access to business operational data | Approved by the maintainer on 2026-12-28; not built. [ADR-011](decisions/ADR-011-platform-tenant-data-isolation.md). |
+| AD-84 | Controlled business lifecycle and owner provisioning, with one status enum: `ACTIVE`, `INACTIVE`, `SUSPENDED` | Approved by the maintainer on 2026-12-28; not built. Will replace AD-24 as the usual way to reactivate. [ADR-012](decisions/ADR-012-business-lifecycle-and-owner-provisioning.md). |
+| AD-85 | Platform audit records are protected, and none is deleted automatically in R-A | Approved by the maintainer on 2026-12-28; not built. Retention period and IP address collection wait for review. [Conditions](decisions/ADR-009-platform-audit-logging.md#approval). |
 
 AD-10 to AD-12 were approved by the project maintainer on 2026-12-24 (Task 1). AD-13 and AD-14 follow the maintainer's Task 2 brief of the same date; the error body also carries the `code` and request ID required by the [error handling rules](DEVELOPMENT_RULES.md#error-handling). AD-15 to AD-18 follow the maintainer's Task 3 brief of the same date. The brief does not say how the refresh token travels; the cookie comes from the [security architecture](architecture/security-architecture.md#authentication-and-sessions), and was approved with AD-19 to AD-21 by the maintainer on 2026-12-24. Details are in [Authentication](architecture/authentication.md). AD-22 to AD-24 were approved by the maintainer on 2026-12-25 in the review of Task 4. AD-25 to AD-28 follow the maintainer's Task 5 brief of 2026-12-25. For AD-26 the brief asks only to ignore case. Ignoring surrounding spaces too, as for supplier invoice numbers ([BR-04](requirements/business-rules.md#identity-and-uniqueness)), was approved with AD-29 by the maintainer on 2026-12-25 in the review of Task 5. AD-30 to AD-32 were approved by the maintainer on 2026-12-25 in the review of Task 6. AD-33 to AD-35 were approved by the maintainer on 2026-12-25 (Task 7). AD-36 to AD-38 come from the implementation of Task 7 and await the maintainer's review. AD-39 to AD-48 were approved by the maintainer on 2026-12-25 (Task 8). AD-49 to AD-54 were approved by the maintainer on 2026-12-25 in the review of Task 8. AD-55 to AD-61 were approved by the maintainer on 2026-12-25 (Task 9). AD-62 to AD-64 come from the implementation of Task 9. They were decided on 2026-12-25 in the review of PR #15, as the maintainer's brief for it recommends, and became final when the maintainer approved that PR on 2026-12-26. Refusing to rename a used payment method (AD-64) and AD-65 were approved by the maintainer on 2026-12-26. AD-66 follows the maintainer's brief of that date and was approved with that PR. AD-67 was approved by the maintainer on 2026-12-26, as option A of two. AD-68 to AD-76 were approved by the business/project owner on 2026-12-26 (Task 10), as decisions CB-01 to CB-30 of its [scope](task-10-cash-bank-expense-scope.md#14-decisions). AD-77 and AD-78 come from the implementation of Task 10 and were approved by the project maintainer on 2026-12-26. AD-79 comes from the frontend foundation and was approved by the maintainer on 2026-12-26 with the merge of PR #23. AD-80 was approved by the maintainer on 2026-12-26 with PR #25.
 
@@ -102,18 +107,18 @@ Design documents start at [system architecture](architecture/system-architecture
 - [ADR-003 Multi-tenancy strategy](decisions/ADR-003-multi-tenancy-strategy.md): accepted (AD-10)
 - [ADR-004 Financial data precision](decisions/ADR-004-financial-data-precision.md): accepted (AD-11); rounding of purchases (AD-34) and sales (AD-40) decided
 
-## Proposed: Platform Super Admin
+## Platform Super Admin
 
-**Not approved and not implemented.** They receive IDs from AD-81 on when approved. [Open decisions](architecture/platform-super-admin-architecture.md#open-decisions) are listed with the design, as are the [security review and risk register](architecture/platform-super-admin-security-review.md) and [testing](platform-super-admin-testing.md). Changes to a proposed ADR are listed under its revisions.
+**Nothing is implemented.** ADR-005, 009, 011 and 012 are approved (AD-81 to AD-85). ADR-006, 007, 008 and 010 are **proposed** and receive IDs when approved. [Open and decided questions](architecture/platform-super-admin-architecture.md#open-decisions) are listed with the design, as are the [security review and risk register](architecture/platform-super-admin-security-review.md) and [testing](platform-super-admin-testing.md). Changes to an ADR are listed under its revisions.
 
-- [ADR-005 Platform identity separate from tenant identity](decisions/ADR-005-platform-identity.md)
+- [ADR-005 Platform identity separate from tenant identity](decisions/ADR-005-platform-identity.md): approved (AD-81)
 - [ADR-006 Platform authentication and token separation](decisions/ADR-006-platform-authentication.md)
 - [ADR-007 Platform authorization and permissions](decisions/ADR-007-platform-authorization.md)
 - [ADR-008 Platform administrator bootstrap and recovery](decisions/ADR-008-platform-bootstrap.md)
-- [ADR-009 Platform audit logging](decisions/ADR-009-platform-audit-logging.md)
+- [ADR-009 Platform audit logging](decisions/ADR-009-platform-audit-logging.md): approved (AD-82, AD-85)
 - [ADR-010 Controlled business support access](decisions/ADR-010-support-access.md)
-- [ADR-011 Platform and tenant data isolation](decisions/ADR-011-platform-tenant-data-isolation.md)
-- [ADR-012 Business lifecycle and owner provisioning](decisions/ADR-012-business-lifecycle-and-owner-provisioning.md)
+- [ADR-011 Platform and tenant data isolation](decisions/ADR-011-platform-tenant-data-isolation.md): approved (AD-83)
+- [ADR-012 Business lifecycle and owner provisioning](decisions/ADR-012-business-lifecycle-and-owner-provisioning.md): approved (AD-84)
 
 ## Pending technical decisions
 
@@ -122,6 +127,7 @@ Design documents start at [system architecture](architecture/system-architecture
 - Production Node.js, PostgreSQL and Redis versions. The schema needs PostgreSQL 15 or later.
 - Hosting, environments, backup and recovery.
 - How long audit records are kept ([AL-08](audit-log-read-api-scope.md#al-08-retention)). An accountant must confirm the period. Until then nothing is deleted, which is not a decision to keep everything forever.
+- How long platform audit records are kept, and whether client IP addresses may be stored ([ADR-009](decisions/ADR-009-platform-audit-logging.md#open-questions)). Needed before production.
 
 ## Pending business decisions
 

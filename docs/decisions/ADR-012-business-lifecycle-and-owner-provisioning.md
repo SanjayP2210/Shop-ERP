@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-28). Not implemented. Would replace the operator command of AD-24 as the usual way to reactivate. [Revisions](#revisions).
+**Approved** by the maintainer on 2026-12-28. Not implemented. Once built, it replaces the operator command of AD-24 as the usual way to reactivate. [Approval](#approval), [revisions](#revisions).
 
 ## Context
 
@@ -62,6 +62,24 @@ A business is `ACTIVE` or `INACTIVE`. An owner can deactivate it; `business:reac
 
 - Delivery ([OD-03](../architecture/platform-super-admin-architecture.md#open-decisions)). Closing or deleting a business and exporting its data are not designed.
 
+## Approval
+
+Approval records the direction. It does not approve implementation: each task needs its own approval. The maintainer's requirements:
+
+- Controlled business creation, owner provisioning, activation and suspension, with explicit states.
+- The platform does not silently take over an activated business.
+- Owner activation and invitation redemption are protected against replay and concurrency. Used and revoked are irreversible.
+- Suspension invalidates existing access according to the approved security design.
+- Existing business ownership and accounts are preserved.
+- [OD-04](../architecture/platform-super-admin-architecture.md#decided): one authoritative status enum, `ACTIVE`, `INACTIVE` and `SUSPENDED`, without overlapping status columns. Inactive and suspended stay distinct, and a suspended business has no normal operations. Allowed transitions are in the [business lifecycle](../requirements/platform-super-admin-requirements.md#business-lifecycle).
+
+### To settle against this approval
+
+| Point | Difference | Needed by |
+| --- | --- | --- |
+| `status_before_suspension` | The [database design](../architecture/platform-super-admin-database-design.md#changes-to-existing-tables) keeps this second column, of status values, to know what lifting a suspension returns to. It grants no access, but the maintainer has to confirm that it is not an overlapping status column, or choose another way | R-A |
+| Sessions after a suspension | A suspended business is refused at once, but its old sessions work again when the suspension is lifted ([NF-06](../architecture/platform-super-admin-security-review.md#risk-register), open) | R-E |
+
 ## Revisions
 
 | Date | Change |
@@ -71,3 +89,4 @@ A business is `ACTIVE` or `INACTIVE`. An owner can deactivate it; `business:reac
 | 2026-12-28 | Task 1.1: permanent first activation, separate invitations, email verification, manual links off by default |
 | 2026-12-28 | Task 1.2: NF-01 and NF-02: locked redemption, one-way marks, sweep at activation, manual links for tests only |
 | 2026-12-28 | Review 4, N-1 and N-5: only the redeemer stays a member at activation, no use before it, manual links also refused at redemption |
+| 2026-12-28 | Approved, with OD-04. No change to the design |

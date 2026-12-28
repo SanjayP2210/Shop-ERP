@@ -1,6 +1,6 @@
 # Platform Super Admin: Architecture
 
-**Status: Proposed (2026-12-28). Nothing on this page under "Proposed" exists.** [Requirements](../requirements/platform-super-admin-requirements.md) | [Testing and CI](../platform-super-admin-testing.md) | [Security review](platform-super-admin-security-review.md) | [Security](platform-super-admin-security-design.md) | [Database](platform-super-admin-database-design.md) | [API](platform-super-admin-api-design.md) | [Screens](../frontend/platform-super-admin-ui-design.md) | [Roadmap](../platform-super-admin-implementation-roadmap.md)
+**Status: ADR-005, 009, 011 and 012 [approved](#decided) (2026-12-28); the rest is proposed. Nothing under "Proposed architecture" exists.** [Requirements](../requirements/platform-super-admin-requirements.md) | [Testing and CI](../platform-super-admin-testing.md) | [Security review](platform-super-admin-security-review.md) | [Security](platform-super-admin-security-design.md) | [Database](platform-super-admin-database-design.md) | [API](platform-super-admin-api-design.md) | [Screens](../frontend/platform-super-admin-ui-design.md) | [Roadmap](../platform-super-admin-implementation-roadmap.md)
 
 ## Current implementation
 
@@ -129,18 +129,15 @@ No existing user, role or membership is changed. A platform administrator is a n
 
 ## Open decisions
 
-Each needs the maintainer's approval before the task that depends on it. Recommendations are not decisions.
+Each needs the maintainer's approval before the task that depends on it. Recommendations are not decisions. OD-04, 05 and 08 are [decided](#decided).
 
 | ID | Question | Recommendation | Needed by |
 | --- | --- | --- | --- |
 | OD-01 | Own host name for the Platform Portal, or a path on the business host? | Own host name | R-B |
 | OD-02 | Who approves support access? | An owner of the business; no emergency override | R-I |
 | OD-03 | How do invitations reach owners: which email provider and delivery architecture? Messaging is [out of scope](../requirements/business-requirements.md#out-of-scope) today | Approve email before production ([trade-offs](#trade-offs-of-the-larger-decisions)). Manual links are for tests only, whatever is decided | R-E |
-| OD-04 | `SUSPENDED` as a status value, or separate columns? | Status value with its own enum | R-A |
-| OD-05 | Separate database roles for the platform? | Yes | R-A |
 | OD-06 | Second factor: TOTP now, security keys later? | TOTP, mandatory | R-B |
 | OD-07 | How is an activated business recovered when all owners are locked out? | Not from the portal in the MVP; a written, two-person server procedure | Production |
-| OD-08 | Retention of platform audit records, storing IP addresses, and tamper evidence beyond backups | Keep all until a period is set; store IPs after legal advice | R-A |
 | OD-09 | Session lifetimes | 10 minute token, 30 minutes idle, 8 hours | R-B |
 | OD-10 | Is support access needed in the first release? | No: Phase 2 | Planning |
 | OD-11 | What does an owner see about the operator who acted? | "Platform operator", reason and time | R-E |
@@ -150,6 +147,18 @@ Each needs the maintainer's approval before the task that depends on it. Recomme
 | OD-15 | Do sensitive administrator operations need a second person's approval? | Notify all administrators now; require approval once there are three | R-G |
 | OD-16 | One API process with two database connections, or a separate platform process? | A separate service from the same image, holding only platform secrets | R-B |
 | OD-17 | Are claim-code invitations accepted for owners without email? | Not for the MVP; revisit if real owners lack email | R-E |
+
+### Decided
+
+Approved by the maintainer on 2026-12-28.
+
+| ID | Status | Decision |
+| --- | --- | --- |
+| OD-04 | **Resolved** | One status enum: `ACTIVE`, `INACTIVE`, `SUSPENDED` ([ADR-012](../decisions/ADR-012-business-lifecycle-and-owner-provisioning.md#approval)) |
+| OD-05 | **Resolved** | Separate database roles, credentials and connections ([ADR-011](../decisions/ADR-011-platform-tenant-data-isolation.md#approval)) |
+| OD-08 | **Approved with conditions** | Append-only and protected; nothing deleted automatically in R-A. The retention period and IP address collection are deferred to review ([ADR-009](../decisions/ADR-009-platform-audit-logging.md#approval)) |
+
+The maintainer also approved ADR-005, 009, 011 and 012. ADR-006, 007, 008 and 010 are still proposed.
 
 ### Trade-offs of the larger decisions
 
