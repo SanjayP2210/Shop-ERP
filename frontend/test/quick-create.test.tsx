@@ -96,4 +96,15 @@ describe("adding a category, brand or unit from the product form", () => {
     expect(api.to("PATCH /products/product-1")[0]?.body).toEqual({ name: "Latex gloves XL" });
     expect(screen.queryByText(/890123|Minimum stock/)).not.toBeInTheDocument();
   });
+
+  it("leads from a product to its stock and history", async () => {
+    await openAs(permissionsOf("STAFF"), "/products/product-1", { "GET /products/:id": () => ok(product) });
+    expect(await screen.findByRole("link", { name: "Stock and history" })).toHaveAttribute("href", "/stock/product-1");
+  });
+
+  it("does not lead to the stock without the permission to see it", async () => {
+    await openAs(["products:view"], "/products/product-1", { "GET /products/:id": () => ok(product) });
+    expect(await screen.findByText("Prices and tax")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Stock and history" })).not.toBeInTheDocument();
+  });
 });

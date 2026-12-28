@@ -1,7 +1,8 @@
-import { Pencil, Power } from "lucide-react";
+import { History, Pencil, Power } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { Detail, DetailsCard, DetailsList } from "@/components/shared/details";
 import { PageHeader } from "@/components/shared/page-header";
+import { PermissionGuard } from "@/components/shared/permission-guard";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,13 @@ export function ProductDetailsPage() {
         badge={<StatusBadge status={product.status} />}
         actions={
           <>
+            <PermissionGuard require={["inventory:view"]}>
+              <Button variant="outline" asChild>
+                <Link to={`/stock/${product.id}`}>
+                  <History /> Stock and history
+                </Link>
+              </Button>
+            </PermissionGuard>
             {actions.mayToggle(product) && (
               <Button variant="outline" disabled={actions.isPending} onClick={() => actions.toggle(product)}>
                 <Power /> {product.status === "ACTIVE" ? "Deactivate" : "Activate"}
