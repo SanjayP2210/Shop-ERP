@@ -3,7 +3,8 @@
 // Rules that Prisma cannot express (CHECK constraints, partial unique indexes,
 // Row-Level Security, grants, immutability triggers) live in the migrations
 // "integrity_and_tenant_isolation" and "purchase_and_inventory", and unique indexes
-// that ignore case in "case_insensitive_uniqueness" and "purchase_and_inventory".
+// that ignore case in "case_insensitive_uniqueness" and "purchase_and_inventory". The grants and guards of the
+// platform are in "platform_foundation".
 // See docs/architecture/database-design.md.
 
 generator client {

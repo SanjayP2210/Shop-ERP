@@ -1,15 +1,17 @@
 /// A person who can sign in. Global: one user may belong to several businesses.
 /// Credentials and sessions are in auth.prisma.
 model User {
-  id          String               @id @default(uuid(7)) @db.Uuid
-  name        String               @db.VarChar(200)
+  id              String               @id @default(uuid(7)) @db.Uuid
+  name            String               @db.VarChar(200)
   /// Stored in lower case.
-  email       String?              @unique @db.VarChar(254)
-  phone       String?              @unique @db.VarChar(20)
-  status      RecordStatus         @default(ACTIVE)
-  memberships BusinessMembership[]
-  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  email           String?              @unique @db.VarChar(254)
+  phone           String?              @unique @db.VarChar(20)
+  /// When an owner invitation delivered by email was redeemed. Signing in does not depend on it.
+  emailVerifiedAt DateTime?            @map("email_verified_at") @db.Timestamptz(3)
+  status          RecordStatus         @default(ACTIVE)
+  memberships     BusinessMembership[]
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   // Relations from other models
   credential         UserCredential?
@@ -23,16 +25,18 @@ model User {
 /// is known, so it has no RLS policy. Every "who did it" column references it,
 /// which stops a user of another business from being recorded as the actor.
 model BusinessMembership {
-  id        String       @id @default(uuid(7)) @db.Uuid
-  tenantId  String       @map("tenant_id") @db.Uuid
-  tenant    Business     @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  userId    String       @map("user_id") @db.Uuid
-  user      User         @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  roleId    String       @map("role_id") @db.Uuid
-  role      Role         @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
-  status    RecordStatus @default(ACTIVE)
-  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                   String       @id @default(uuid(7)) @db.Uuid
+  tenantId             String       @map("tenant_id") @db.Uuid
+  tenant               Business     @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  userId               String       @map("user_id") @db.Uuid
+  user                 User         @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  roleId               String       @map("role_id") @db.Uuid
+  role                 Role         @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  status               RecordStatus @default(ACTIVE)
+  /// Set when the platform disabled an owner, which is what the platform may undo. Cleared by the business.
+  disabledByPlatformAt DateTime?    @map("disabled_by_platform_at") @db.Timestamptz(3)
+  createdAt            DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   // Relations from other models
   financialYearsCreatedBy            FinancialYear[]           @relation("FinancialYearCreatedBy")
@@ -102,6 +106,7 @@ model BusinessMembership {
   expenseCategoriesUpdatedBy         ExpenseCategory[]         @relation("ExpenseCategoryUpdatedBy")
   expensesReversedBy                 Expense[]                 @relation("ExpenseReversedBy")
   expensesCreatedBy                  Expense[]                 @relation("ExpenseCreatedBy")
+  ownerInvitations                   OwnerInvitation[]
 
   @@unique([tenantId, userId])
   @@index([tenantId, roleId])

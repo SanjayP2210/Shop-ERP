@@ -7,7 +7,7 @@ export interface Reactivation {
 }
 
 /**
- * Undoes the deactivation of a business. For an operator with access to the server, through `npm run
+ * Undoes the deactivation of a business, never a suspension by the platform. For an operator with access to the server, through `npm run
  * business:reactivate`: nobody can work in an inactive business, so no request may do this.
  *
  * Works with the restricted role of the application, and Row-Level Security applies.
@@ -27,6 +27,7 @@ export async function reactivateBusiness(client: PrismaClient, code: string, rea
     if (!business) throw new Error(`No business has the code "${code}"`);
     const { id, name, status } = business;
     if (status === "ACTIVE") return { name, changed: false };
+    if (status !== "INACTIVE") throw new Error(`${name} is suspended by the platform. Only the platform can lift that`);
 
     await tx.$executeRaw`SELECT set_config('app.tenant_id', ${id}, true)`;
     await tx.business.update({ where: { id }, data: { status: "ACTIVE" }, select: { id: true } });

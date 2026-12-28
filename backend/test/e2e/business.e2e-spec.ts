@@ -228,6 +228,22 @@ describe("business", () => {
       expect(await audits(b)).toEqual([]);
     });
 
+    it("does not lift a suspension by the platform", async () => {
+      const owner = await signIn(a, "BUSINESS_OWNER");
+      await sql("UPDATE businesses SET status = 'SUSPENDED', status_before_suspension = 'ACTIVE' WHERE id = $1", [
+        a.tenantId,
+      ]);
+      // Everybody is refused at once, as in a closed business.
+      expect((await owner.browser.get(BUSINESS)).body.code).toBe("BUSINESS_NOT_SELECTED");
+      expect((await owner.browser.select(a.tenantId)).body.code).toBe("BUSINESS_ACCESS_DENIED");
+
+      const result = run(await code(a), "Asked for by the owner");
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("is suspended by the platform");
+      expect(await row(a)).toMatchObject({ status: "SUSPENDED", status_before_suspension: "ACTIVE" });
+      expect(await audits(a)).toEqual([]);
+    });
+
     it("changes nothing for an active or unknown business, or without a reason", async () => {
       const active = await code(a);
       expect(run(active, "Not needed")).toMatchObject({ status: 0, stdout: expect.stringContaining("active already") });
