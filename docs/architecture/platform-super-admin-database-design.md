@@ -183,7 +183,7 @@ As today, grants go to a group role and the application signs in as a member.
 | Role | Used by | Rights |
 | --- | --- | --- |
 | `shop_erp_owner` (exists) | Migrations and seed, in the `migrate` container | Owns the schema. Never given to the API or the platform commands |
-| `shop_erp_app` with login `shop_erp_api` (exist) | Business connection | As today, plus the columns and tables below |
+| `shop_erp_app` with login `shop_erp_api` (exist) | Business connection | As before the platform, except inserting businesses and users, plus the columns and tables below |
 | `shop_erp_platform` with login `shop_erp_platform_api` (new) | Platform connection and platform commands | Only the list below |
 | `shop_erp_backup` (exists) | `pg_dump` through the local socket | Reads everything, as today |
 
@@ -199,8 +199,8 @@ Both platform roles are `NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`, own n
 | `platform_credentials`, recovery codes, setup tokens, MFA replacements, platform sessions and refresh tokens | S I U D | none |
 | `platform_audit_logs` | S I | none; Phase 2: I of support decisions under RLS |
 | `owner_invitations` | S of every column except `token_hash`; I; U of `revoked_at` | S; U of `consumed_at`, `revoked_at` |
-| `businesses` | S I; U of `status`, `status_before_suspension`, `updated_at` | unchanged |
-| `users` | S I | unchanged |
+| `businesses` | S I; U of `status`, `status_before_suspension`, `updated_at` | S U. `INSERT` was revoked (NF-04): only the platform and the schema owner create one |
+| `users` | S I | The same |
 | `business_memberships` | S I; U of `status`, `disabled_by_platform_at`, `updated_at` | unchanged |
 | `user_credentials` | S of `user_id` only | unchanged |
 | `permissions` | S | unchanged |

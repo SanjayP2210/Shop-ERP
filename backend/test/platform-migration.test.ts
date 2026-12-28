@@ -33,11 +33,11 @@ describe("migration that adds the platform foundation", () => {
 
   const rows = async <T extends Row = Row>(text: string) => (await pool.query<T>(text)).rows;
   /** Every right that the application has on the tables there are. */
-  const applicationGrants = (tables: string[]) => rows(`
+  const applicationGrants = (tables: string[]) => rows<{ table_name: string; privilege_type: string }>(`
     SELECT table_name, privilege_type FROM information_schema.role_table_grants
     WHERE grantee = 'shop_erp_app' AND table_name IN (${tables.map((t) => `'${t}'`).join(", ")}) ORDER BY 1, 2`);
 
-  it("keeps every business, user, membership and right, and counts existing businesses as activated", async () => {
+  it("keeps every business, user and membership, and counts existing businesses as activated", async () => {
     await pool.query(`
       INSERT INTO businesses (id, code, name, timezone, currency, status, created_at, updated_at) VALUES
         ('11111111-1111-4111-8111-111111111111', 'OPEN', 'Open', 'Asia/Kolkata', 'INR', 'ACTIVE', '2026-01-02', now()),
@@ -64,7 +64,11 @@ describe("migration that adds the platform foundation", () => {
     await pool.query(sql(NAME));
 
     assert.deepEqual(await data(), dataBefore);
-    assert.deepEqual(await applicationGrants(tables), grantsBefore);
+    // Of the rights of the application, exactly these two are gone (NF-04).
+    const revoked = grantsBefore.filter(({ table_name, privilege_type }) =>
+      ["businesses", "users"].includes(table_name) && privilege_type === "INSERT");
+    assert.equal(revoked.length, 2);
+    assert.deepEqual(await applicationGrants(tables), grantsBefore.filter((grant) => !revoked.includes(grant)));
     assert.deepEqual(await rows("SELECT code, status, first_activated_at = created_at AS activated, status_before_suspension AS before FROM businesses ORDER BY code"), [
       { code: "CLOSED", status: "INACTIVE", activated: true, before: null },
       { code: "OPEN", status: "ACTIVE", activated: true, before: null },

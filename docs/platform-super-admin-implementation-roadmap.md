@@ -63,7 +63,7 @@ Until R-B is built, **no platform administrator can sign in**. R-A adds no tempo
 - [x] Tests signed in as the restricted PostgreSQL roles, not only a superuser, cover grants, RLS, triggers and cross-tenant isolation, and show that the platform role cannot reach business operational records ([proof by tests](architecture/platform-super-admin-database-design.md#proof-by-tests)).
 - [x] The migration runs as `shop_erp_owner` on data, and rollback is rehearsed, both outside the VM: restoring the backup taken before the release. The previous version does not run on a migrated database ([runbook](deployment/staging-runbook.md)), so data entered since is lost.
 - [x] Database-level security tests cover invitation redemption and business activation, replay and parallel attempts included. The public endpoint and its tests come with R-E.
-- [ ] The R-A rows of the [risk register](architecture/platform-super-admin-security-review.md#risk-register) are closed or explicitly deferred. All but **NF-04**, where two documents contradict each other and the maintainer decides.
+- [x] The R-A rows of the [risk register](architecture/platform-super-admin-security-review.md#risk-register) are closed or explicitly deferred, except NF-08, which is closed by its release.
 
 **Before the new roles are deployed**
 

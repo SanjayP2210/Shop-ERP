@@ -24,13 +24,15 @@ describe("sale confirmation", () => {
   after(() => db.drop());
 
   const run = <T>(work: (s: Session) => Promise<T>) => db.run(shop.tenantId, work);
-  const addStaff = ({ tenantId }: Shop) => db.run(tenantId, async (s) => {
+  const addStaff = async ({ tenantId }: Shop) => {
     const t = { tenant_id: tenantId, updated_at: new Date() };
-    const user_id = await s.insert("users", { name: "Staff Member", email: `${next("staff")}@example.test`, updated_at: new Date() });
-    const role_id = await s.insert("roles", { ...t, code: "STAFF", name: "Staff" });
-    await s.insert("business_memberships", { ...t, user_id, role_id });
+    const user_id = await db.insert("users", { name: "Staff Member", email: `${next("staff")}@example.test`, updated_at: new Date() });
+    await db.run(tenantId, async (s) => {
+      const role_id = await s.insert("roles", { ...t, code: "STAFF", name: "Staff" });
+      await s.insert("business_memberships", { ...t, user_id, role_id });
+    });
     return user_id;
-  });
+  };
   /** Status, ledger and stock in one transaction. Stock comes last, so a shortage must undo the rest. */
   const confirm = ({ id, itemId }: Document, values: Row = {}) => run(async (s) => {
     await confirmSale(s, staff, id, values);

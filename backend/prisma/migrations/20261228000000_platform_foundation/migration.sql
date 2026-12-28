@@ -479,6 +479,10 @@ GRANT INSERT ON "audit_logs" TO shop_erp_platform;
 -- For redeeming an invitation. The application gets nothing on the other platform tables.
 GRANT SELECT, UPDATE ("consumed_at", "revoked_at") ON "owner_invitations" TO shop_erp_app;
 
+-- Only the platform and the schema owner create businesses and accounts (NF-04). The application never did, and none of
+-- the guards on the platform role would apply to it. It still reads and updates both.
+REVOKE INSERT ON "businesses", "users" FROM shop_erp_app;
+
 -- ============================================================================
 -- 9. Row-Level Security for the platform role
 -- ============================================================================

@@ -89,6 +89,38 @@ describe("platform role", () => {
     await assertRejected(on.api.run(null, (s) => s.query("DELETE FROM owner_invitations")), DENIED);
   });
 
+  it("leaves the application no way to create a business or an account, and everything else on them", async () => {
+    const application = await grants("shop_erp_app");
+    assert.equal(application.businesses, "r, w");
+    assert.equal(application.users, "r, w");
+    assert.equal(application.business_memberships, "a, r, w");
+    const business = "INSERT INTO businesses (id, code, name, timezone, currency, updated_at)";
+    const user = "INSERT INTO users (id, name, email, updated_at)";
+    for (const tenant of [null, shop.tenantId]) {
+      for (const sql of [
+        `${business} VALUES (gen_random_uuid(), 'SPY', 'Spy', 'Asia/Kolkata', 'INR', now())`,
+        `${business} SELECT id, code, name, timezone, currency, now() FROM businesses ON CONFLICT (id) DO UPDATE SET name = 'x'`,
+        "INSERT INTO businesses DEFAULT VALUES",
+        `${user} VALUES (gen_random_uuid(), 'Spy', 'spy@example.test', now())`,
+        `${user} SELECT id, name, email, now() FROM users ON CONFLICT (id) DO UPDATE SET name = 'x'`,
+        "INSERT INTO users DEFAULT VALUES",
+        // Never granted.
+        "DELETE FROM businesses", "DELETE FROM users", "TRUNCATE businesses CASCADE",
+      ]) {
+        await assertRejected(on.api.run(tenant, (s) => s.query(sql)), DENIED);
+      }
+    }
+    // It reads and changes both as before, and adds an existing account as a member.
+    await on.api.run(shop.tenantId, async (s) => {
+      await s.update("businesses", shop.tenantId, { phone: "9000000000" });
+      await s.update("users", shop.userId, { name: "Renamed" });
+      assert.equal((await s.query("SELECT 1 FROM businesses b, users u WHERE b.id = $1 AND u.id = $2", [shop.tenantId, shop.userId])).length, 1);
+      await s.insert("business_memberships", {
+        tenant_id: shop.tenantId, user_id: other.userId, role_id: shop.roleId, updated_at: new Date(),
+      });
+    });
+  });
+
   it("is an ordinary role that owns nothing and cannot become another", async () => {
     const roles = await on.sql(`
       SELECT rolname, rolcanlogin, rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication AS special,

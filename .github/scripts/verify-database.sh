@@ -181,6 +181,14 @@ BEGIN
       RAISE EXCEPTION 'the application role reaches %', t;
     END IF;
   END LOOP;
+  FOREACH t IN ARRAY ARRAY['businesses', 'users'] LOOP
+    IF has_table_privilege(t, 'INSERT') OR has_any_column_privilege(t, 'INSERT') THEN
+      RAISE EXCEPTION 'the application role may insert into %', t;
+    END IF;
+    IF NOT (has_table_privilege(t, 'SELECT') AND has_table_privilege(t, 'UPDATE')) THEN
+      RAISE EXCEPTION 'the application role lost its rights on %', t;
+    END IF;
+  END LOOP;
   BEGIN
     UPDATE businesses SET status = 'SUSPENDED', status_before_suspension = status WHERE code = 'CI-A';
     RAISE EXCEPTION 'the application may suspend a business' USING ERRCODE = 'raise_exception';

@@ -23,14 +23,13 @@ let counter = 0;
 export const next = (prefix: string) => `${prefix}-${++counter}`;
 
 export async function createShop(db: TestDatabase): Promise<Shop> {
-  return db.run(null, async (s) => {
-    const updated_at = now();
-    const tenantId = await s.insert("businesses", {
-      code: next("BIZ"), name: "Test Business", state_code: "24", timezone: "Asia/Kolkata", currency: "INR", updated_at,
-    });
-    await s.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
+  const updated_at = now();
+  const tenantId = await db.insert("businesses", {
+    code: next("BIZ"), name: "Test Business", state_code: "24", timezone: "Asia/Kolkata", currency: "INR", updated_at,
+  });
+  const userId = await db.insert("users", { name: "Test User", email: `${next("user")}@example.test`, updated_at });
+  return db.run(tenantId, async (s) => {
     const t = { tenant_id: tenantId, updated_at };
-    const userId = await s.insert("users", { name: "Test User", email: `${next("user")}@example.test`, updated_at });
     const roleId = await s.insert("roles", { ...t, code: "owner", name: "Owner" });
     await s.insert("business_memberships", { ...t, user_id: userId, role_id: roleId });
     const yearId = await s.insert("financial_years", {

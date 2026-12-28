@@ -36,7 +36,7 @@ Business keys are unique per tenant: product code, barcode, supplier code, custo
 
 ### Roles and grants
 
-The migration creates `shop_erp_app`, a group role without login or password. It can only read and insert into history tables (stock movements, ledgers, audit log), can change stock adjustments only as drafts and dispatches only by cancelling them (triggers enforce both), and cannot delete dispatches, payments, allocations, opening balances or stock balances.
+The migration creates `shop_erp_app`, a group role without login or password. It can only read and insert into history tables (stock movements, ledgers, audit log), can change stock adjustments only as drafts and dispatches only by cancelling them (triggers enforce both), and cannot delete dispatches, payments, allocations, opening balances or stock balances. It reads and updates businesses and users, and cannot create them.
 
 The migration `platform_foundation` needs `shop_erp_platform`, the group role of the platform, and creates it where the schema owner may create roles. Its [grants and guards](platform-super-admin-database-design.md#grants) are described with the platform.
 

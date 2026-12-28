@@ -41,13 +41,12 @@ describe("tenant isolation", () => {
     await membership(b);
   });
 
-  it("rejects a role from another business", () =>
-    assertRejected(db.run(a.tenantId, async (s) => {
-      const user = await s.insert("users", { name: "New", phone: "9000000001", updated_at: new Date() });
-      await s.insert("business_memberships", {
-        tenant_id: a.tenantId, user_id: user, role_id: b.roleId, updated_at: new Date(),
-      });
-    }), /business_memberships_tenant_id_role_id_fkey/));
+  it("rejects a role from another business", async () => {
+    const user = await db.insert("users", { name: "New", phone: "9000000001", updated_at: new Date() });
+    await assertRejected(db.run(a.tenantId, (s) => s.insert("business_memberships", {
+      tenant_id: a.tenantId, user_id: user, role_id: b.roleId, updated_at: new Date(),
+    })), /business_memberships_tenant_id_role_id_fkey/);
+  });
 
   it("rejects references that do not exist or belong to another business", async () => {
     for (const category_id of [randomUUID(), b.categoryId]) {

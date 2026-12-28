@@ -67,3 +67,4 @@ Approval records the direction. It does not approve implementation: each task ne
 | 2026-12-28 | Task 1.2: claim about activated businesses limited to what the guards cover |
 | 2026-12-28 | Approved, with OD-05 |
 | 2026-12-28 | OD-16 deferred: no runtime connection in R-A. Role, grants and guards unchanged |
+| 2026-12-28 | The maintainer decided NF-04: `shop_erp_app` loses `INSERT` on `businesses` and `users`. Its other rights stay |
