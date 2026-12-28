@@ -1,8 +1,8 @@
 import { Eye } from "lucide-react";
 import { Link } from "react-router";
 import type { Column } from "@/components/shared/data-table";
-import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import { PageHeader } from "@/components/shared/page-header";
+import { PeriodFilter, ReversedDates } from "@/components/shared/period-filter";
 import { PermissionGuard } from "@/components/shared/permission-guard";
 import { ResourceList } from "@/components/shared/resource-list";
 import { FilterDropdown } from "@/components/shared/simple-select";
@@ -10,6 +10,7 @@ import { EmptyState, ErrorState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { PARTIES, PartyBalances, type PartyKind, PartySelect } from "@/features/accounting";
 import { NO_VALUE, formatAmount, formatDate, formatMoney } from "@/lib/format";
+import { isReversed } from "@/lib/periods";
 import { type Requirement, useAllowed, useCan } from "@/lib/permissions";
 import { useListParams } from "@/lib/use-list-params";
 import { isBusinessDate } from "@/lib/validation";
@@ -163,14 +164,41 @@ function LedgerPage({ kind }: { kind: PartyKind }) {
   const { type, dateFrom, dateTo } = params.filters;
   const partyId = params.filters[filter] ?? "";
   const { page, pageSize, search } = params;
-  const query = useLedgerEntries(kind, {
-    ...{ page, pageSize, search, type, dateFrom, dateTo },
-    partyId: partyId || undefined,
-    // One account is read from its beginning, and the entries of everybody from the latest.
-    sortOrder: partyId ? "asc" : "desc",
-  });
+  const areDatesReversed = isReversed(dateFrom, dateTo);
+  const query = useLedgerEntries(
+    kind,
+    {
+      ...{ page, pageSize, search, type, dateFrom, dateTo },
+      partyId: partyId || undefined,
+      // One account is read from its beginning, and the entries of everybody from the latest.
+      sortOrder: partyId ? "asc" : "desc",
+    },
+    !areDatesReversed,
+  );
   // Entries of suppliers are shown to more users than their amounts.
   const mayViewAmounts = can(...ledger);
+  const filters = (
+    <>
+      <PermissionGuard require={[view]}>
+        <PartySelect
+          kind={kind}
+          value={partyId}
+          onChange={(id) => params.setFilter(filter, id)}
+          noneLabel={`All ${noun}s`}
+          placeholder={`All ${noun}s`}
+          className="w-full sm:w-64"
+        />
+      </PermissionGuard>
+      <FilterDropdown
+        label="Transaction type"
+        all="All types"
+        value={type}
+        onChange={(value) => params.setFilter("type", value)}
+        options={TYPE_OPTIONS[kind].map((value) => ({ value, label: TYPES[value] ?? value }))}
+      />
+      <PeriodFilter from={dateFrom} to={dateTo} onChange={params.setFilters} isOptional />
+    </>
+  );
   return (
     <>
       <PageHeader
@@ -187,39 +215,27 @@ function LedgerPage({ kind }: { kind: PartyKind }) {
       {partyId !== "" && mayViewAmounts && (
         <>
           <PartyBalances kind={kind} partyId={partyId} />
-          <Sums {...{ kind, partyId, dateFrom, dateTo }} />
+          {!areDatesReversed && <Sums {...{ kind, partyId, dateFrom, dateTo }} />}
         </>
       )}
-      <ResourceList
-        label="Ledger entries"
-        searchLabel="Search by voucher number or description"
-        params={params}
-        query={query}
-        columns={columnsOf(kind)}
-        filters={
-          <>
-            <PermissionGuard require={[view]}>
-              <PartySelect
-                kind={kind}
-                value={partyId}
-                onChange={(id) => params.setFilter(filter, id)}
-                noneLabel={`All ${noun}s`}
-                placeholder={`All ${noun}s`}
-                className="w-full sm:w-64"
-              />
-            </PermissionGuard>
-            <FilterDropdown
-              label="Transaction type"
-              all="All types"
-              value={type}
-              onChange={(value) => params.setFilter("type", value)}
-              options={TYPE_OPTIONS[kind].map((value) => ({ value, label: TYPES[value] ?? value }))}
-            />
-            <DateRangeFilter from={dateFrom} to={dateTo} onChange={params.setFilter} />
-          </>
-        }
-        empty={<EmptyState title="No entries">Nothing is recorded in this ledger yet.</EmptyState>}
-      />
+      {areDatesReversed ? (
+        <>
+          <div className="mb-4 flex flex-wrap items-center gap-2">{filters}</div>
+          <div className="rounded-lg border bg-card shadow-xs">
+            <ReversedDates />
+          </div>
+        </>
+      ) : (
+        <ResourceList
+          label="Ledger entries"
+          searchLabel="Search by voucher number or description"
+          params={params}
+          query={query}
+          columns={columnsOf(kind)}
+          filters={filters}
+          empty={<EmptyState title="No entries">Nothing is recorded in this ledger yet.</EmptyState>}
+        />
+      )}
     </>
   );
 }

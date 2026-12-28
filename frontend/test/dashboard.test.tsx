@@ -70,6 +70,20 @@ describe("dashboard", () => {
     expect(await screen.findByText("No sales yet.")).toBeInTheDocument();
   });
 
+  it("shows what is still loading, and no figure for it", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    await openAs(undefined, "/", {
+      ...routes,
+      "GET /customers": () => new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    const customers = await card("Total debtors");
+    expect(within(customers).getByRole("status", { name: "Loading Total debtors" })).toBeInTheDocument();
+    expect(customers).not.toHaveTextContent(/\d/);
+    expect(await within(await card("Total products")).findByText("1,234")).toBeInTheDocument();
+    answer(page([{}], 5));
+    expect(await within(customers).findByText("5")).toBeInTheDocument();
+  });
+
   it("shows an error instead of a figure, and keeps the rest", async () => {
     await openAs(undefined, "/", { ...routes, "GET /outstanding/suppliers": () => fail(500, "ERROR", "Broken") });
     const outstanding = await card("Creditor outstanding");

@@ -37,8 +37,9 @@ const statementSchema = z.object({
 export type LedgerEntry = z.infer<typeof partyEntrySchema>;
 
 /** Entries of all debtors or creditors, or of one. Each has the balance of its party after it. */
-export const useLedgerEntries = (kind: PartyKind, query: QueryValues) =>
+export const useLedgerEntries = (kind: PartyKind, query: QueryValues, enabled: boolean) =>
   useQuery({
+    enabled,
     queryKey: [`/${kind}-ledgers`, "entries", query],
     queryFn: ({ signal }) => getPage(`/${kind}-ledgers`, partyEntrySchema, query, signal),
     // Never the entries of another party.

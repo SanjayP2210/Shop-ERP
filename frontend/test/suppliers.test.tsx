@@ -53,7 +53,7 @@ describe("suppliers", () => {
       "PATCH /suppliers/:id": () => ok(supplier, { message: "Creditor updated", meta: { warnings: [] } }),
     });
     await user.type(await screen.findByLabelText("City"), " West");
-    expect(screen.queryByLabelText(/^Creditor code|^Supplier code/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^(Creditor|Supplier) code/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText("Creditor updated");
     expect(api.to("PATCH /suppliers/supplier-1")[0]?.body).toEqual({ city: "Ahmedabad West" });

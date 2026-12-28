@@ -68,7 +68,7 @@ describe("customers", () => {
       "POST /customers": () => ok(customer, { message: "Debtor created", meta: noWarnings }),
     });
     expect(await screen.findByRole("heading", { name: "Create debtor" })).toBeInTheDocument();
-    expect(screen.queryByLabelText(/^Debtor code|^Customer code/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^(Debtor|Customer) code/)).not.toBeInTheDocument();
     expect(screen.getAllByLabelText(/D\.L\./)).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Create debtor" }));
     expect(await screen.findByText("This field is required")).toBeInTheDocument();

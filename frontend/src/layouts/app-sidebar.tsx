@@ -1,22 +1,24 @@
 import { ShoppingBag } from "lucide-react";
-import { NavLink } from "react-router";
+import { Link, useLocation } from "react-router";
 import { cn } from "cn";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMembership } from "@/lib/permissions";
-import { type NavigationItem, visibleNavigation } from "./navigation";
+import { type NavigationItem, currentPath, visibleNavigation } from "./navigation";
 
 const ITEM = "flex h-9 items-center gap-3 rounded-md px-3 text-sm";
 
 function Item({
   item,
+  isCurrent,
   isCollapsed,
   onNavigate,
 }: {
   item: NavigationItem;
+  isCurrent: boolean;
   isCollapsed: boolean;
   onNavigate?: () => void;
 }) {
-  const { label, icon: Icon, to } = item;
+  const { label, icon: Icon, to, number } = item;
   if (!to) {
     return (
       <span aria-disabled="true" className={cn(ITEM, "text-muted-foreground/80")}>
@@ -32,30 +34,34 @@ function Item({
       </span>
     );
   }
+  const name = number === undefined ? label : `${number}. ${label}`;
   const link = (
-    <NavLink
+    <Link
       to={to}
-      end={to === "/"}
-      aria-label={isCollapsed ? label : undefined}
+      aria-label={isCollapsed || number !== undefined ? name : undefined}
+      aria-current={isCurrent ? "page" : undefined}
       onClick={onNavigate}
-      className={({ isActive }) =>
-        cn(
-          ITEM,
-          "outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          isActive ? "bg-primary/10 font-medium text-primary" : "text-foreground/80 hover:bg-accent",
-          isCollapsed && "justify-center px-0",
-        )
-      }
+      className={cn(
+        ITEM,
+        "outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        isCurrent ? "bg-primary/10 font-medium text-primary" : "text-foreground/80 hover:bg-accent",
+        isCollapsed && (number === undefined ? "justify-center px-0" : "justify-center gap-1 px-0"),
+      )}
     >
+      {number !== undefined && (
+        <span className={cn("shrink-0 text-right tabular-nums", isCollapsed ? "w-4 text-xs" : "w-5")}>
+          {isCollapsed ? number : `${number}.`}
+        </span>
+      )}
       <Icon className="size-4 shrink-0" aria-hidden />
       {!isCollapsed && <span className="truncate">{label}</span>}
-    </NavLink>
+    </Link>
   );
   if (!isCollapsed) return link;
   return (
     <Tooltip>
       <TooltipTrigger asChild>{link}</TooltipTrigger>
-      <TooltipContent side="right">{label}</TooltipContent>
+      <TooltipContent side="right">{name}</TooltipContent>
     </Tooltip>
   );
 }
@@ -65,6 +71,7 @@ export function AppSidebar({ isCollapsed = false, onNavigate }: { isCollapsed?: 
   const sections = visibleNavigation(useMembership()?.permissions ?? [])
     .map((section) => ({ ...section, items: section.items.filter(({ to }) => to !== undefined || !isCollapsed) }))
     .filter(({ items }) => items.length > 0);
+  const current = currentPath(sections, useLocation().pathname);
   return (
     <div className="flex h-full flex-col bg-card">
       <div className={cn("flex h-14 shrink-0 items-center gap-2 border-b px-4", isCollapsed && "justify-center px-0")}>
@@ -83,7 +90,12 @@ export function AppSidebar({ isCollapsed = false, onNavigate }: { isCollapsed?: 
             <ul>
               {items.map((item) => (
                 <li key={item.label}>
-                  <Item item={item} isCollapsed={isCollapsed} onNavigate={onNavigate} />
+                  <Item
+                    item={item}
+                    isCurrent={item.to !== undefined && item.to === current}
+                    isCollapsed={isCollapsed}
+                    onNavigate={onNavigate}
+                  />
                 </li>
               ))}
             </ul>

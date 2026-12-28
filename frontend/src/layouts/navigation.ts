@@ -31,7 +31,6 @@ import {
   ShieldCheck,
   ShoppingCart,
   SlidersHorizontal,
-  Store,
   Tag,
   Tags,
   TrendingUp,
@@ -45,6 +44,7 @@ import {
   Warehouse,
   Waypoints,
 } from "lucide-react";
+import { matchPath } from "react-router";
 import {
   REPORTS,
   type Requirement,
@@ -61,6 +61,10 @@ export interface NavigationItem {
   to?: string;
   /** Missing if every member may see it. */
   require?: Requirement;
+  /** What the page calls itself, if the menu calls it something else. The search finds it by both. */
+  pageName?: string;
+  /** The place in the main menu. It is the same for everybody, also for users who do not see every item. */
+  number?: number;
 }
 
 export interface NavigationSection {
@@ -68,12 +72,58 @@ export interface NavigationSection {
   items: readonly NavigationItem[];
 }
 
+/** What is used every day, in the order that the shop asked for. These items are not repeated in the other sections. */
+const MAIN_MENU: readonly NavigationItem[] = [
+  { label: "Dashboard", icon: LayoutDashboard, to: "/" },
+  {
+    label: "Counter Sell",
+    pageName: "Counter Sale",
+    icon: ShoppingCart,
+    to: "/counter-sale",
+    require: ["sales:create", "customers:view", "products:view", "customers:create"],
+  },
+  { label: "Sale Bill", pageName: "Sales Bills", icon: ReceiptText, to: "/sales-bills", require: ["sales:view"] },
+  {
+    label: "Purchase Bill",
+    pageName: "Purchase Bills",
+    icon: ClipboardList,
+    to: "/purchase-bills",
+    require: ["purchases:view"],
+  },
+  {
+    label: "Debtor Outstanding",
+    icon: Hourglass,
+    to: "/customer-outstanding",
+    require: { any: ["customer-ledgers:view", "reports:view-operational"] },
+  },
+  {
+    label: "Creditor Outstanding",
+    icon: Hourglass,
+    to: "/supplier-outstanding",
+    require: ["supplier-ledgers:view", "inventory:view-cost"],
+  },
+  {
+    label: "Debtor Receipts",
+    icon: HandCoins,
+    to: "/customer-receipts",
+    require: { any: ["payments:view", "customer-receipts:create"] },
+  },
+  {
+    label: "Creditor Payments",
+    icon: CreditCard,
+    to: "/supplier-payments",
+    require: { any: ["payments:view", "supplier-payments:create"] },
+  },
+  { label: "Stock", pageName: "Stock List", icon: Warehouse, to: "/stock", require: ["inventory:view"] },
+  { label: "Reports Menu", pageName: "All Reports", icon: ChartColumn, to: "/reports", require: VIEW_REPORTS },
+  { label: "Product Master", pageName: "Products", icon: Package, to: "/products", require: ["products:view"] },
+];
+
 const NAVIGATION: readonly NavigationSection[] = [
-  { label: "Overview", items: [{ label: "Dashboard", icon: LayoutDashboard, to: "/" }] },
+  { label: "Main Menu", items: MAIN_MENU.map((item, index) => ({ ...item, number: index + 1 })) },
   {
     label: "Masters",
     items: [
-      { label: "Products", icon: Package, to: "/products", require: ["products:view"] },
       { label: "Categories", icon: Tags, to: "/categories", require: ["categories:view"] },
       { label: "Brands", icon: Tag, to: "/brands", require: ["categories:view"] },
       { label: "Units", icon: Ruler, to: "/units", require: ["categories:view"] },
@@ -85,7 +135,6 @@ const NAVIGATION: readonly NavigationSection[] = [
     label: "Inventory",
     items: [
       { label: "Stock Overview", icon: Boxes, to: "/stock-overview", require: ["inventory:view"] },
-      { label: "Stock List", icon: Warehouse, to: "/stock", require: ["inventory:view"] },
       { label: "Low Stock", icon: TriangleAlert, to: "/low-stock", require: ["inventory:view"] },
       { label: "Batch & Expiry", icon: CalendarClock, to: "/batches", require: ["inventory:view"] },
       {
@@ -105,21 +154,11 @@ const NAVIGATION: readonly NavigationSection[] = [
   },
   {
     label: "Purchase",
-    items: [
-      { label: "Purchase Bills", icon: ClipboardList, to: "/purchase-bills", require: ["purchases:view"] },
-      { label: "Purchase Returns", icon: Undo2, to: "/purchase-returns", require: ["purchase-returns:view"] },
-    ],
+    items: [{ label: "Purchase Returns", icon: Undo2, to: "/purchase-returns", require: ["purchase-returns:view"] }],
   },
   {
     label: "Sales",
     items: [
-      {
-        label: "Counter Sale",
-        icon: Store,
-        to: "/counter-sale",
-        require: ["sales:create", "customers:view", "products:view", "customers:create"],
-      },
-      { label: "Sales Bills", icon: ReceiptText, to: "/sales-bills", require: ["sales:view"] },
       { label: "Sales Returns", icon: Undo2, to: "/sales-returns", require: ["sales-returns:view"] },
       { label: "Dispatches", icon: PackageCheck, to: "/dispatches", require: ["dispatches:view"] },
     ],
@@ -134,18 +173,6 @@ const NAVIGATION: readonly NavigationSection[] = [
         require: { any: ["payments:view", "reports:view-operational", "reports:view-financial"] },
       },
       {
-        label: "Debtor Receipts",
-        icon: HandCoins,
-        to: "/customer-receipts",
-        require: { any: ["payments:view", "customer-receipts:create"] },
-      },
-      {
-        label: "Creditor Payments",
-        icon: CreditCard,
-        to: "/supplier-payments",
-        require: { any: ["payments:view", "supplier-payments:create"] },
-      },
-      {
         label: "Debtor Refunds",
         icon: Undo2,
         to: "/customer-refunds",
@@ -156,18 +183,6 @@ const NAVIGATION: readonly NavigationSection[] = [
         icon: Undo2,
         to: "/supplier-refunds",
         require: { any: ["payments:view", "refunds:create"] },
-      },
-      {
-        label: "Debtor Outstanding",
-        icon: Hourglass,
-        to: "/customer-outstanding",
-        require: { any: ["customer-ledgers:view", "reports:view-operational"] },
-      },
-      {
-        label: "Creditor Outstanding",
-        icon: Hourglass,
-        to: "/supplier-outstanding",
-        require: ["supplier-ledgers:view", "inventory:view-cost"],
       },
       {
         label: "Debtor Advances",
@@ -226,7 +241,6 @@ const NAVIGATION: readonly NavigationSection[] = [
   {
     label: "Reports",
     items: [
-      { label: "All Reports", icon: ChartColumn, to: "/reports", require: VIEW_REPORTS },
       { label: "Sales Report", icon: TrendingUp, to: "/sales-report", require: REPORTS.sales },
       { label: "Purchase Report", icon: ShoppingCart, to: "/purchase-report", require: REPORTS.purchases },
       { label: "GST Summary", icon: Percent, to: "/gst-summary", require: REPORTS.gst },
@@ -248,6 +262,16 @@ const NAVIGATION: readonly NavigationSection[] = [
     ],
   },
 ];
+
+/**
+ * The path of the item whose page is open, if it has one. The longest match counts, so that a page is under one
+ * item only.
+ */
+export const currentPath = (sections: readonly NavigationSection[], pathname: string): string | undefined =>
+  sections
+    .flatMap(({ items }) => items.flatMap(({ to }) => to ?? []))
+    .filter((to) => matchPath({ path: to, end: to === "/" }, pathname) !== null)
+    .reduce<string | undefined>((best, to) => (best && best.length >= to.length ? best : to), undefined);
 
 /** The sections and items that a user with these permissions may see. */
 export const visibleNavigation = (granted: readonly string[]): NavigationSection[] =>

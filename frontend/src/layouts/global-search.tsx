@@ -40,7 +40,9 @@ export function GlobalSearch() {
     change(false);
     void navigate(to);
   };
-  const matching = pages.filter(({ label }) => label.toLowerCase().includes(search.toLowerCase()));
+  const matching = pages.filter(({ label, pageName = "" }) =>
+    [label, pageName].some((name) => name.toLowerCase().includes(search.toLowerCase())),
+  );
 
   return (
     <>
@@ -70,7 +72,7 @@ export function GlobalSearch() {
                 <CommandGroup heading="Search in">
                   {pages
                     .filter(({ to }) => SEARCHABLE.includes(to))
-                    .map(({ to, label, icon: Icon }) => (
+                    .map(({ to, label, pageName, icon: Icon }) => (
                       <CommandItem
                         key={to}
                         value={`search ${to}`}
@@ -78,7 +80,7 @@ export function GlobalSearch() {
                       >
                         <Icon />
                         <span className="truncate">
-                          {label}: “{search}”
+                          {pageName ?? label}: “{search}”
                         </span>
                       </CommandItem>
                     ))}

@@ -163,7 +163,7 @@ describe("new receipt", () => {
     expect(screen.getByText("This receipt may already be recorded")).toBeInTheDocument();
     expect(screen.getByLabelText(/^Amount/)).toBeDisabled();
 
-    await user.click(screen.getByRole("link", { name: "Dashboard" }));
+    await user.click(screen.getByRole("link", { name: "1. Dashboard" }));
     expect(await screen.findByText("Leave without knowing if it was saved?")).toBeInTheDocument();
   });
 

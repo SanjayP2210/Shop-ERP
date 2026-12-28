@@ -59,14 +59,21 @@ describe("navigation", () => {
 
   it("shows an owner everything", () => {
     expect(labels(permissionsOf("BUSINESS_OWNER"))).toEqual(
-      expect.arrayContaining(["Creditors", "Purchase Bills", "Transfers", "Expenses", "Users & Members", "Audit Logs"]),
+      expect.arrayContaining(["Creditors", "Purchase Bill", "Transfers", "Expenses", "Users & Members", "Audit Logs"]),
     );
   });
 
   it("follows the permissions of staff", () => {
     const staff = labels(permissionsOf("STAFF"));
     expect(staff).toEqual(
-      expect.arrayContaining(["Products", "Creditors", "Debtors", "Debtor Receipts", "All Reports", "Sales Report"]),
+      expect.arrayContaining([
+        "Product Master",
+        "Creditors",
+        "Debtors",
+        "Debtor Receipts",
+        "Reports Menu",
+        "Sales Report",
+      ]),
     );
     for (const hidden of [
       "Purchase Returns",
@@ -107,8 +114,8 @@ describe("navigation", () => {
   it("collapses the sidebar and remembers it", async () => {
     const { user } = await openAs(undefined, "/categories", { "GET /product-categories": () => page([category]) });
     await user.click(await screen.findByRole("button", { name: "Toggle navigation" }));
-    expect(screen.queryByText("Sales Bills")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Products" })).toBeInTheDocument();
+    expect(screen.queryByText("Sale Bill")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "11. Product Master" })).toBeInTheDocument();
     expect(localStorage.getItem("shop-erp.sidebar-collapsed")).toBe("true");
   });
 
