@@ -154,8 +154,10 @@ TEXT
 }
 
 # Exactly the roles of 01-roles.sh: superuser, bypass RLS, create roles, create databases, log in.
+# The two roles of the platform may be missing: an operator adds them to a server from before them, and a
+# version from before them must still run on a server that has them.
 verify_roles() {
-  local actual
+  local actual roles members platform_roles platform_members
   actual=$(
     sql postgres postgres <<'SQL'
 SELECT string_agg(rolname || ':' || concat(rolsuper::int, rolbypassrls::int, rolcreaterole::int, rolcreatedb::int,
@@ -165,8 +167,28 @@ SELECT string_agg(m.rolname || '<' || r.rolname, ' ' ORDER BY m.rolname, r.rolna
   WHERE m.rolname LIKE 'shop\_erp\_%';
 SQL
   )
-  [ "$actual" = "shop_erp_api:00001 shop_erp_app:00000 shop_erp_backup:01001 shop_erp_owner:00001
-shop_erp_api<shop_erp_app shop_erp_backup<pg_read_all_data" ] || die "The database roles are not as expected: $actual"
+  roles="shop_erp_api:00001 shop_erp_app:00000 shop_erp_backup:01001 shop_erp_owner:00001"
+  members="shop_erp_api<shop_erp_app shop_erp_backup<pg_read_all_data"
+  platform_roles="shop_erp_platform:00000 shop_erp_platform_api:00001"
+  platform_members="shop_erp_platform_api<shop_erp_platform"
+  [ "$actual" = "$roles"$'\n'"$members" ] ||
+    [ "$actual" = "$roles $platform_roles"$'\n'"$members $platform_members" ] ||
+    die "The database roles are not as expected: $actual"
+}
+
+# verify_platform_roles <commit>: the schema owner may not create roles, so without them the migration that
+# needs them would fail, and only after the API was stopped.
+verify_platform_roles() {
+  local migrations found
+  migrations=$(IMAGE_TAG=$1 run migrate sh -c 'cat prisma/migrations/*/migration.sql')
+  [[ $migrations == *shop_erp_platform* ]] || return 0
+  found=$(
+    sql postgres postgres <<'SQL'
+SELECT count(*) FROM pg_roles WHERE rolname IN ('shop_erp_platform', 'shop_erp_platform_api');
+SQL
+  )
+  [ "$found" = 2 ] ||
+    die "Version $1 needs the database roles of the platform. See \"Add the platform roles\" in the runbook. Nothing was changed"
 }
 
 # verify_migrations <commit> <database>: it has exactly the migrations of that version, with the same
@@ -223,7 +245,8 @@ verify_service_account() {
 }
 
 # verify_isolation <database>: every table of a tenant has forced Row-Level Security, except the two that
-# are read to find the tenant, and without a tenant the application sees no rows.
+# are read to find the tenant, and without a tenant the application sees no rows. Any other table without it
+# must be known here, so that a new one is not overlooked. A version may lack some of them.
 verify_isolation() {
   local actual
   actual=$(
@@ -232,11 +255,18 @@ SELECT string_agg(c.relname, ' ' ORDER BY c.relname) FILTER (WHERE NOT (c.relrow
   count(*) FILTER (WHERE c.relrowsecurity AND c.relforcerowsecurity) > 0
   FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
   WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND a.attname = 'tenant_id' AND NOT a.attisdropped;
+SELECT coalesce(string_agg(c.relname, ' ' ORDER BY c.relname), 'none') FROM pg_class c
+  WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
+  AND NOT (c.relrowsecurity AND c.relforcerowsecurity)
+  AND c.relname NOT IN ('_prisma_migrations', 'business_memberships', 'businesses', 'owner_invitations',
+    'password_reset_tokens', 'permissions', 'platform_administrators', 'platform_audit_logs', 'refresh_tokens',
+    'sessions', 'user_credentials', 'users');
 SET ROLE shop_erp_api;
 SELECT count(*) FROM roles;
 SQL
   )
   [ "$actual" = "business_memberships sessions|t
+none
 0" ] || die "Tenant isolation in $1 is not as expected: $actual"
 }
 
@@ -386,6 +416,7 @@ release() {
   pull "$1"
   verify_host "$1"
   verify_current
+  verify_platform_roles "$1"
 
   # Stopped before the backup, so that nothing is saved after it.
   ADVICE="Nothing was migrated. The version is still $previous."
@@ -433,6 +464,7 @@ restore() {
 BEGIN;
 REVOKE ALL ON DATABASE $copy FROM PUBLIC;
 GRANT CONNECT ON DATABASE $copy TO shop_erp_app, shop_erp_backup;
+SELECT 'GRANT CONNECT ON DATABASE $copy TO shop_erp_platform' FROM pg_roles WHERE rolname = 'shop_erp_platform' \gexec
 ALTER DATABASE shop_erp RENAME TO shop_erp_replaced_$stamp;
 ALTER DATABASE $copy RENAME TO shop_erp;
 COMMIT;
