@@ -42,7 +42,19 @@ Task IDs use `<phase>.<sequence>`. Task statuses are `NOT STARTED`, `IN PROGRESS
 | F5 | Cash, bank and expense screens | `feature/frontend-cash-bank-expenses` | DONE | F4, 10 | [Screens](frontend/cash-bank-expense-screens.md) for cash and bank accounts, statements, default accounts, transfers, adjustments, expense categories and expenses with GST details, on the existing API. No backend change and no demo data. Merged (PR #32, `719c828`). **Not deployed.** Open: [known limitations](frontend/cash-bank-expense-screens.md#known-limitations). |
 | F6 | Admin, settings and report screens | `feature/frontend-admin-settings-reports` | DONE | F5, 4 | [Screens](frontend/admin-settings-reports.md) for the business profile, settings, payment methods, members, roles, and reports on sales, purchases, GST, payments, expenses and stock value, on the existing API. No backend change and no demo data. Merged (PR #34, `0591ceb`). **Not deployed.** Open: [known limitations](frontend/admin-settings-reports.md#known-limitations). The screen for the audit log is task F7. |
 | F7 | Audit log screen | `feature/audit-log-frontend` | DONE | F6, 11 | [List and detail pages](frontend/admin-settings-reports.md#audit-log) for the audit log, read-only, with `audit-logs:view`, on the existing API. No backend change. Merged (PR #39, `4176b0d`). **Not deployed.** Open: [follow-ups of its security review](#task-f7-security-follow-ups). |
-| 7.1 | Continuous integration | `chore/github-actions-ci-foundation` | IN REVIEW | 2 | [GitHub Actions](ci-cd/github-actions-ci.md) checks each pull request: frontend, backend, database, API tests, security and Docker images. No application change. Open: [branch protection](ci-cd/github-actions-ci.md#branch-protection) is not enabled, and [test gaps](ci-cd/github-actions-ci.md#gaps). |
+| 7.1 | Continuous integration | `chore/github-actions-ci-foundation` | DONE | 2 | [GitHub Actions](ci-cd/github-actions-ci.md) checks each pull request: frontend, backend, database, API tests, security and Docker images. No application change. Merged (PR #42, `a8c3086`). [Branch protection](ci-cd/github-actions-ci.md#branch-protection) is enabled. Open: [test gaps](ci-cd/github-actions-ci.md#gaps). |
+
+## Platform Super Admin
+
+| Stage | Status |
+| --- | --- |
+| Architecture design | **Under review** (`docs/platform-super-admin-architecture`, PR #41). The merge blockers are verified as fixed in the design. [Independent AI reviews](architecture/platform-super-admin-security-review.md): approved with conditions, no open merge blocker. Implementation blockers are in the risk register |
+| Implementation | Not Started |
+| Database changes | Not Started |
+| Testing | Not Started |
+| Deployment | Not Started |
+
+[Requirements](requirements/platform-super-admin-requirements.md), [architecture](architecture/platform-super-admin-architecture.md) and [roadmap](platform-super-admin-implementation-roadmap.md). Implementation waits for approval of the design.
 
 ## Task F7: security follow-ups
 
