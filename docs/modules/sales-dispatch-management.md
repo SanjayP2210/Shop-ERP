@@ -143,7 +143,7 @@ list value = sum of quantity x list price, without GST
 sold value = sum of the lines after line and invoice discounts, without GST
 ```
 
-The list price is the selling price of the product on the price basis of the invoice, as it is when the draft is saved or confirmed. Both values take the GST out without rounding it, so that exactly 5 percent stays 5. A lowered unit price counts like a discount. The measure is over the whole invoice, so a line sold above its list price lowers the result.
+The list price is the selling price of the product on the price basis of the invoice, as it is when the draft is saved or confirmed. Both values take the GST out without rounding it, so that exactly 5 percent stays 5: the list price at the rate of the product, the sold value at that of the line, which [can be another](business-owner-requirements.md#sales). A lowered unit price counts like a discount. The measure is over the whole invoice, so a line sold above its list price lowers the result.
 
 Goods without a list price (selling price 0) cannot be measured. Their lines are left out of both values, and the whole invoice discount counts against the other lines.
 

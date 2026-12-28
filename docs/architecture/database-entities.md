@@ -706,7 +706,7 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `line_discount_amount` | numeric(18,2) | No | Default `0` |
 | `invoice_discount_share` | numeric(18,2) | No | Default `0`. This line's share of the invoice-level discount |
 | `gst_rate` | numeric(7,4) | No | |
-| `gst_rate_entered` | boolean | No | Default `false`. The rate was entered for this line, and is not that of the product |
+| `list_gst_rate` | numeric(7,4) | Yes | The rate of the product when the line was saved, which its list price can include. Null on lines from before the line could have another one |
 | `taxable_amount` | numeric(18,2) | No | |
 | `cgst_amount` | numeric(18,2) | No | Default `0` |
 | `sgst_amount` | numeric(18,2) | No | Default `0` |

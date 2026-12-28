@@ -69,15 +69,16 @@ A draft is changed with `PATCH`. A confirmed bill is corrected with `POST /purch
 
 - A correction does not start another 30 days: they count from the first bill.
 - The date of the corrected bill may stay as it was. Another date more than 7 days back needs `ownership:backdate`, as always.
+- The new bill has the details that the creditor and the products have now, such as a GSTIN or HSN code that was missing. That alone is reason enough for a correction.
 - The expiry date and MRP of a batch are corrected with the bill if all goods of the batch came with it. Otherwise `409 BATCH_MISMATCH`.
 - **Cost.** Goods that were sold keep the cost they left with. The whole difference goes to what is left in stock.
 - The database refuses at commit a cancelled bill whose stock or debt was not taken back, and a correction of a bill that is still valid.
 
 ## Sales
 
-- **GST rate.** Each line has its price and its GST rate. The rate starts with that of the product. Another one needs `products:update-prices`, the permission for the rate of the product itself; otherwise `403 GST_RATE_NOT_ALLOWED`. Whoever changes or confirms a draft keeps rates that were entered in it. A line without its own rate follows the product until it is confirmed, as before.
+- **GST rate.** Each line has its price and its GST rate. The rate starts with that of the product. Another one needs `products:update-prices`, the permission for the rate of the product itself; otherwise `403 GST_RATE_NOT_ALLOWED`. Whoever changes or confirms a draft keeps rates that were entered in it. A line without its own rate follows the product until it is confirmed, as before. The line keeps the rate of the product too (`listGstRate`), because a [discount is measured](sales-dispatch-management.md#exceptional-discounts) without GST: the list price contains the rate of the product, and the price of the line its own.
 - **Counter sale** (`POST /sales/counter`, with `sales:create` and `customers:create`) takes `customer` with `name`, `phone` and `billingAddress` instead of `customerId`, of which only the name is required. The debtor and the draft are saved together or not at all. Everything after that is the ordinary sale: tax, confirmation, stock and ledger.
-- **Who is the same debtor?** The same phone number and name, ignoring case. Without a phone number, the same name and address. Anybody else is added. The answer warns when an existing debtor was used, and an inactive one is refused (`409 CUSTOMER_INACTIVE`).
+- **Who is the same debtor?** The same phone number and name, ignoring case. An Indian mobile number is the same with `+91`, `91`, `0` or nothing in front. Without a phone number, the same name and address, unless that fits several people. Anybody else is added. The answer warns when an existing debtor was used, or when another one has the same name or number. An inactive one is refused (`409 CUSTOMER_INACTIVE`). The form offers debtors with the same name or number while it is filled in.
 - A new debtor of a counter sale has the state of the business, so CGST and SGST apply. An existing one from another state gets IGST, as on any bill (AD-42).
 
 ## Printing
@@ -91,8 +92,8 @@ A draft is changed with `PATCH`. A confirmed bill is corrected with `POST /purch
 ## Stock
 
 - **Details of a stock item** open when the mouse rests on it in the stock list or the list of batches, and with a button for touch and keyboard: company (brand), GST rate and HSN code, and for each batch its purchase rate, MRP and expiry date. `GET /inventory/products/:productId/details`, optionally with `batchId`, sends at most 20 batches.
-- The purchase rate is the price on the latest bill that brought the batch, without GST and discounts, or the cost of opening stock. Without `inventory:view-cost` the API does not send it.
-- **History of a product:** movements have `party`, the name on their document, and sales and their returns now have their document too. A reversal has those of the movement it takes back. The name needs a permission to view the parties or their documents.
+- The purchase rate is the price of the goods of the batch that arrived last, without GST and discounts, or the cost of opening stock. Correcting an older bill does not make its goods the latest. Without `inventory:view-cost` the API does not send it.
+- **History of a product**, which the page of the product now leads to: movements have `party`, the name on their document, and sales and their returns now have their document too. A reversal has those of the movement it takes back. The name needs a permission to view the parties or their documents.
 
 ## Ledgers
 
@@ -108,7 +109,7 @@ A draft is changed with `PATCH`. A confirmed bill is corrected with `POST /purch
 | --- | --- |
 | `20261229000000_party_and_business_details` | New nullable columns, `TradeType`, table `business_bank_details`. `customer_type` and `supplier_type` become nullable |
 | `20261229010000_purchase_amendment` | `purchases.amends_purchase_id`, `first_entered_at`, and the checks of corrections |
-| `20261229020000_entered_gst_rate` | `sale_items.gst_rate_entered`, false for every existing line |
+| `20261229020000_sale_line_list_gst_rate` | `sale_items.list_gst_rate`, null for every existing line, which has the rate of its product |
 | `20261229030000_ledger_entry_date_index` | An index by date on both ledgers |
 
 No existing value changes and no row is rewritten. On a copy with 585 documents, a checksum of every existing column was the same before and after, and each migration took less than 0.1 s. There are no new permissions.
