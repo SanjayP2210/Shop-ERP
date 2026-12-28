@@ -36,4 +36,33 @@ export class SupplierLedgerService {
       select: { id: true },
     });
   }
+
+  /**
+   * Takes back the entry of a cancelled purchase with an opposite one that names it. A purchase of nothing has no
+   * entry. The database refuses to reverse an entry twice.
+   */
+  async reversePurchase(
+    tx: TenantClient,
+    { tenantId, userId }: TenantScope,
+    { purchaseId, date, description }: { purchaseId: string; date: BusinessDate; description: string },
+  ): Promise<void> {
+    const entry = await tx.supplierLedgerEntry.findFirst({
+      where: { tenantId, purchaseId },
+      select: { id: true, supplierId: true, credit: true },
+    });
+    if (!entry) return;
+    await tx.supplierLedgerEntry.create({
+      data: {
+        tenantId,
+        supplierId: entry.supplierId,
+        entryDate: toDate(date),
+        entryType: "REVERSAL",
+        debit: entry.credit,
+        reversesEntryId: entry.id,
+        description,
+        createdById: userId,
+      },
+      select: { id: true },
+    });
+  }
 }

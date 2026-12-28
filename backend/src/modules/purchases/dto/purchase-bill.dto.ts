@@ -90,6 +90,12 @@ export class CreatePurchaseBillDto extends OptionalPurchaseFields {
   items!: PurchaseItemDto[];
 }
 
+/** The whole corrected bill, and why the confirmed one is corrected. */
+export class AmendPurchaseBillDto extends CreatePurchaseBillDto {
+  @IsLine(500)
+  reason!: string;
+}
+
 /** Fields left out stay as they are. `items` replaces all of them. */
 export class UpdatePurchaseBillDto extends OptionalPurchaseFields {
   @IsOmittable()

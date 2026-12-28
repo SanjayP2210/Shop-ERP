@@ -117,6 +117,53 @@ export class BatchesService {
     return batch.id;
   }
 
+  /**
+   * Corrects the expiry date and MRP of a batch whose goods all came with one purchase that is being corrected. If
+   * the batch has goods from elsewhere, nothing happens here, and {@link receive} refuses what differs.
+   *
+   * @param purchaseItemIds The lines of the purchase that is corrected.
+   */
+  async correct(tx: TenantClient, scope: TenantScope, details: BatchDetails, purchaseItemIds: string[]): Promise<void> {
+    const batch = await this.find(tx, scope.tenantId, details);
+    if (!batch) return;
+    const known = { expiryDate: batch.expiryDate && fromDate(batch.expiryDate), mrp: batch.mrp?.toFixed() ?? null };
+    const given = { expiryDate: details.expiryDate ?? null, mrp: details.mrp ? exact(details.mrp).toFixed() : null };
+    const changed = (["expiryDate", "mrp"] as const).filter(
+      (name) => known[name] !== null && given[name] !== null && known[name] !== given[name],
+    );
+    if (changed.length === 0) return;
+    const elsewhere = await tx.stockMovement.findFirst({
+      where: {
+        tenantId: scope.tenantId,
+        productId: details.productId,
+        batchId: batch.id,
+        movementType: { in: ["PURCHASE", "OPENING_STOCK", "ADJUSTMENT"] },
+        quantity: { gt: 0 },
+        reversedByMovement: null,
+        OR: [{ purchaseItemId: null }, { purchaseItemId: { notIn: purchaseItemIds } }],
+      },
+      select: { id: true },
+    });
+    if (elsewhere) return;
+    const pick = (values: typeof known) => Object.fromEntries(changed.map((name) => [name, values[name]]));
+    await tx.productBatch.update({
+      where: { id: batch.id, tenantId: scope.tenantId },
+      data: {
+        ...(changed.includes("expiryDate") && { expiryDate: toDate(given.expiryDate!) }),
+        ...(changed.includes("mrp") && { mrp: given.mrp }),
+        updatedById: scope.userId,
+      },
+      select: { id: true },
+    });
+    await this.audit.record(tx, {
+      action: "batch.update",
+      entityType: "product_batch",
+      entityId: batch.id,
+      before: pick(known),
+      after: pick(given),
+    });
+  }
+
   private async find(
     tx: TenantClient,
     tenantId: string,

@@ -137,7 +137,7 @@ describe("purchase bills", () => {
       expect(free.body.meta.warnings).toEqual([]);
       const taxed = await create({ supplierId: unregistered, items: [p.line({ gstRate: "5" })] });
       expect(taxed.body.meta.warnings).toEqual([
-        { field: "supplierId", message: "The bill has GST, but the supplier has no GSTIN" },
+        { field: "supplierId", message: "The bill has GST, but the creditor has no GSTIN" },
       ]);
     });
 

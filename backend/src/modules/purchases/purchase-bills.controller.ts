@@ -2,7 +2,12 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, P
 import { ApiSuccess } from "../../common/types/api-response.ts";
 import { Permissions } from "../access/index.ts";
 import { IdempotencyKey } from "../settings/index.ts";
-import { CreatePurchaseBillDto, ListPurchaseBillsDto, UpdatePurchaseBillDto } from "./dto/purchase-bill.dto.ts";
+import {
+  AmendPurchaseBillDto,
+  CreatePurchaseBillDto,
+  ListPurchaseBillsDto,
+  UpdatePurchaseBillDto,
+} from "./dto/purchase-bill.dto.ts";
 import { type PurchaseBill, type PurchaseBillDetails, PurchaseBillsService } from "./purchase-bills.service.ts";
 
 /** Bills of suppliers. The service leaves out every amount for users who may not see costs. */
@@ -58,5 +63,17 @@ export class PurchaseBillsController {
     @IdempotencyKey() key: string | undefined,
   ): Promise<ApiSuccess<PurchaseBillDetails>> {
     return new ApiSuccess(await this.bills.confirm(id, key), { message: "Purchase bill confirmed" });
+  }
+
+  /** Corrects a confirmed bill. The answer is the bill that takes its place. */
+  @Permissions(["purchases:update", "purchases:cancel", "purchases:confirm"])
+  @Post(":id/amend")
+  async amend(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: AmendPurchaseBillDto,
+    @IdempotencyKey() key: string | undefined,
+  ): Promise<ApiSuccess<PurchaseBillDetails>> {
+    const { bill, warnings } = await this.bills.amend(id, body, key);
+    return new ApiSuccess(bill, { message: "Purchase bill corrected", meta: { warnings } });
   }
 }

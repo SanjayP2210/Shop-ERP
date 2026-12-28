@@ -6,7 +6,7 @@ import type { TenantClient, TenantScope } from "../../database/tenant-database.t
 import type { Prisma } from "../../generated/prisma/client.ts";
 import { AuditService } from "../audit/index.ts";
 import { type LockedProduct, ProductLookupService } from "../catalog/index.ts";
-import { averageAfterReceipt } from "./average-cost.ts";
+import { averageAfterReceipt, averageAfterReversedReceipt } from "./average-cost.ts";
 
 /** The document line behind a movement. The database refuses a second movement for the same one. */
 export type StockSource =
@@ -26,6 +26,8 @@ export interface StockEntry {
   quantity: Decimal;
   /** Of stock in only. Without it, the goods come in at the average cost. */
   unitCost?: Decimal | null;
+  /** Takes back a receipt: the goods leave at `unitCost`, which is what they came in at. */
+  isReversedReceipt?: boolean;
   reason?: string | null;
   /** The part of the document that an error points to, for example `items.0`. */
   field?: string;
@@ -99,16 +101,20 @@ export class StockLedgerService {
 
       const current = averages.get(productId);
       const received = quantity.isPositive();
-      const unitCost = (received ? entry.unitCost : null) ?? current;
+      const unitCost = (received || entry.isReversedReceipt ? entry.unitCost : null) ?? current;
       if (!unitCost) {
         throw invalid("UNIT_COST_REQUIRED", "unitCost", "The product has no cost yet, so a unit cost is required");
       }
       // An extreme price for a tiny quantity, whose amount was rounded up.
       if (!fits(unitCost, 4))
         throw invalid("AMOUNT_TOO_HIGH", at(field, "unitPrice"), "The cost is too high to record");
+      const stock = { quantity: total, averageCost: current ?? ZERO };
       const averageCost = received
-        ? averageAfterReceipt({ quantity: total, averageCost: current ?? ZERO }, { quantity, unitCost })
-        : unitCost;
+        ? averageAfterReceipt(stock, { quantity, unitCost })
+        : entry.isReversedReceipt
+          ? averageAfterReversedReceipt(stock, { quantity: quantity.negated(), unitCost })
+          : unitCost;
+      if (!averageCost) throw costNotCorrectable();
 
       movements.push({
         tenantId,
@@ -173,6 +179,35 @@ export class StockLedgerService {
         batchId,
         quantity: quantity.negated(),
         unitCost,
+        reason,
+      })),
+    });
+  }
+
+  /**
+   * Takes back what the lines of a purchase brought in, at the cost it came in at, as new movements that each name
+   * the one they reverse. Goods that have left stay sold at the cost they left with.
+   */
+  async reversePurchase(
+    tx: TenantClient,
+    scope: TenantScope,
+    { purchaseId, date, reason }: { purchaseId: string; date: BusinessDate; reason: string },
+  ): Promise<void> {
+    const movements = await tx.stockMovement.findMany({
+      where: { tenantId: scope.tenantId, purchaseItem: { purchaseId } },
+      select: { id: true, productId: true, batchId: true, quantity: true, unitCost: true },
+      orderBy: { postingSeq: "asc" },
+    });
+    await this.post(tx, scope, {
+      date,
+      document: { type: "purchase", id: purchaseId },
+      entries: movements.map(({ id, productId, batchId, quantity, unitCost }) => ({
+        source: { movementType: "REVERSAL", reversesMovementId: id },
+        productId,
+        batchId,
+        quantity: quantity.negated(),
+        unitCost,
+        isReversedReceipt: true,
         reason,
       })),
     });
@@ -247,6 +282,14 @@ function assertValid({ quantity, batchId }: StockEntry, product: LockedProduct |
 }
 
 const at = (field: string | undefined, name: string) => (field ? `${field}.${name}` : name);
+
+const costNotCorrectable = () =>
+  new ConflictException({
+    code: "COST_NOT_CORRECTABLE",
+    message:
+      "Most of these goods have left the stock at their previous cost, so the cost cannot be corrected any more. " +
+      "Use a purchase return or ask the accountant",
+  });
 
 function insufficientStock(field: string | undefined, available: Decimal): ConflictException {
   return new ConflictException({

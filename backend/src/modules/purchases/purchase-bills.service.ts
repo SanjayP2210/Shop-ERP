@@ -1,6 +1,6 @@
-import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, HttpException, Injectable, NotFoundException } from "@nestjs/common";
 import { type BusinessDate, fromDate, toDate } from "../../common/business-date.ts";
-import { type Decimal, exact, toUnitCost } from "../../common/decimal.ts";
+import { type Decimal, ZERO, exact, toUnitCost } from "../../common/decimal.ts";
 import { conflict, invalid } from "../../common/errors.ts";
 import type { FieldError } from "../../common/types/api-response.ts";
 import { type TenantClient, TenantDatabase, type TenantScope } from "../../database/tenant-database.ts";
@@ -15,11 +15,13 @@ import { DocumentDatesService, DocumentNumbersService, IdempotencyService } from
 import { SuppliersService } from "../suppliers/index.ts";
 import { type DocumentSettings, TenantsService } from "../tenants/index.ts";
 import type {
+  AmendPurchaseBillDto,
   CreatePurchaseBillDto,
   ListPurchaseBillsDto,
   PurchaseItemDto,
   UpdatePurchaseBillDto,
 } from "./dto/purchase-bill.dto.ts";
+import { EDIT_DAYS, editableUntil, isEditWindowOpen } from "./edit-window.ts";
 import { calculatePurchase } from "./purchase-calculation.ts";
 
 /** Every amount, because each of them reveals the cost of the goods. */
@@ -69,6 +71,9 @@ const BILL = {
   financialYear: { select: { id: true, name: true } },
   confirmedAt: true,
   confirmedById: true,
+  cancelledAt: true,
+  cancelledById: true,
+  cancellationReason: true,
   createdAt: true,
   createdById: true,
   updatedAt: true,
@@ -100,8 +105,33 @@ export type PurchaseBill = Dated<Prisma.PurchaseGetPayload<{ select: typeof BILL
   BillAmounts;
 export type PurchaseBillDetails = PurchaseBill & {
   supplierAddress: string | null;
+  /** The bill that this one corrected, and the one that corrected this one. */
+  amends: BillReference | null;
+  amendedBy: BillReference | null;
+  /** The last day on which the bill can be edited. */
+  editableUntil: BusinessDate;
+  /** Why it cannot be edited now, or null if it can. A draft is changed, a confirmed bill is amended. */
+  editBlockedBy: EditBlock | null;
   items: (Omit<ItemRow, "expiryDate"> & { expiryDate: BusinessDate | null })[];
 };
+
+export interface BillReference {
+  id: string;
+  purchaseNumber: string | null;
+}
+
+export type EditBlock = "CANCELLED" | "WINDOW_CLOSED" | "RETURNS" | "PAYMENTS";
+
+/** What decides whether a bill can be edited. */
+const EDITING = {
+  status: true,
+  createdAt: true,
+  firstEnteredAt: true,
+  paymentStatus: true,
+  grandTotal: true,
+  returns: { where: { status: { not: "CANCELLED" } }, select: { id: true }, take: 1 },
+} satisfies Prisma.PurchaseSelect;
+type Editing = Prisma.PurchaseGetPayload<{ select: typeof EDITING }>;
 
 export interface SavedPurchaseBill {
   bill: PurchaseBillDetails;
@@ -138,7 +168,10 @@ type Values = Prisma.PurchaseGetPayload<{ select: typeof VALUES }>;
 /** A bill that was checked and calculated, but not saved. */
 type Prepared = Awaited<ReturnType<PurchaseBillsService["prepare"]>>;
 
-/** Purchase bills and the stock they bring. Only drafts can be changed; a confirmed bill is corrected with a return. */
+/**
+ * Purchase bills and the stock they bring. Only drafts are changed. A confirmed bill is corrected with a return, or for
+ * 30 days by {@link PurchaseBillsService.amend}, which puts another bill in its place.
+ */
 @Injectable()
 export class PurchaseBillsService {
   constructor(
@@ -206,10 +239,110 @@ export class PurchaseBillsService {
     });
   }
 
+  /**
+   * Corrects a confirmed bill within {@link EDIT_DAYS} days. The bill stays as it was confirmed and is cancelled. Its
+   * stock movements and its ledger entry are taken back by opposite ones, and a new confirmed bill takes its place.
+   * All of it is saved together, or nothing is.
+   *
+   * The reversal has the date of the bill, so that the balance of every day since is that of the corrected bill.
+   */
+  async amend(
+    id: string,
+    { reason, ...request }: AmendPurchaseBillDto,
+    key: string | undefined,
+  ): Promise<SavedPurchaseBill> {
+    return this.database.post(async (tx, scope) => {
+      const { tenantId, userId } = scope;
+      const body = { id, reason, ...request };
+      const newId = await this.idempotency.once(tx, scope, key, "purchase.amend", body, async () => {
+        const settings = await this.tenants.documentSettings(tx, { lock: true });
+        const { purchaseNumber, financialYearId, ...bill } = await this.lockForAmendment(tx, tenantId, id, settings);
+        await this.dates.assertYearOpen(tx, tenantId, financialYearId);
+
+        // The products of both bills at once, because a stronger lock later could block another posting.
+        const productIds = [...bill.items, ...request.items].map(({ productId }) => productId);
+        await this.products.lock(tx, tenantId, productIds, "stock");
+        const corrected = await this.prepare(tx, tenantId, settings, request, "stock");
+        if (Object.keys(differences(snapshot(bill), snapshot(corrected))[1]).length === 0) {
+          throw new BadRequestException({ code: "NOTHING_CHANGED", message: "The bill is the same as before" });
+        }
+
+        // First, because an invoice of a supplier can be confirmed only once.
+        await tx.purchase.update({
+          where: { id, tenantId },
+          data: {
+            status: "CANCELLED",
+            outstandingAmount: ZERO,
+            paymentStatus: "UNPAID",
+            cancelledAt: new Date(),
+            cancelledById: userId,
+            cancellationReason: reason,
+            updatedById: userId,
+          },
+          select: { id: true },
+        });
+        const date = fromDate(bill.purchaseDate);
+        const description = `Corrected purchase bill ${purchaseNumber}`;
+        await this.supplierLedger.reversePurchase(tx, scope, { purchaseId: id, date, description });
+
+        const replacement = await tx.purchase.create({
+          data: {
+            ...corrected.header,
+            tenantId,
+            amendsPurchaseId: id,
+            firstEnteredAt: bill.firstEnteredAt ?? bill.createdAt,
+            createdById: userId,
+            updatedById: userId,
+          },
+          select: { id: true },
+        });
+        await this.saveItems(tx, tenantId, replacement.id, corrected.items, []);
+        await this.record(tx, replacement.id, "create", { after: { ...snapshot(corrected), amendsPurchaseId: id } });
+
+        const itemIds = bill.items.map((item) => item.id);
+        for (const { productId, batchNumber, expiryDate, mrp } of corrected.items) {
+          if (batchNumber === null) continue;
+          const batch = { productId, batchNumber, expiryDate: expiryDate && fromDate(expiryDate), mrp: mrp?.toFixed() };
+          await this.batches.correct(tx, scope, batch, itemIds);
+        }
+        // The corrected goods come in before the others leave, so that goods which were sold meanwhile are covered.
+        await this.postDraft(tx, scope, replacement.id, { acceptedDate: date });
+        await this.takeBackStock(tx, scope, { purchaseId: id, date, reason });
+
+        await this.record(tx, id, "amend", {
+          before: { status: "CONFIRMED" },
+          after: { status: "CANCELLED", reason, amendedById: replacement.id },
+        });
+        return replacement.id;
+      });
+      return this.saved(tx, tenantId, newId);
+    });
+  }
+
+  private async takeBackStock(
+    tx: TenantClient,
+    scope: TenantScope,
+    reversal: { purchaseId: string; date: BusinessDate; reason: string },
+  ): Promise<void> {
+    try {
+      await this.stock.reversePurchase(tx, scope, reversal);
+    } catch (error) {
+      const response = error instanceof HttpException ? error.getResponse() : undefined;
+      if ((response as { code?: string } | undefined)?.code !== "INSUFFICIENT_STOCK") throw error;
+      throw new ConflictException({
+        code: "PURCHASE_GOODS_USED",
+        message:
+          "Goods of this bill have already been sold or used. " +
+          "Keep at least their quantity, in the same batch, or use a purchase return",
+      });
+    }
+  }
+
   async update(id: string, request: UpdatePurchaseBillDto): Promise<SavedPurchaseBill> {
     return this.database.post(async (tx, { tenantId, userId }) => {
       const settings = await this.tenants.documentSettings(tx, { lock: true });
       const draft = await this.lockDraft(tx, tenantId, id);
+      if (!isEditWindowOpen(draft, settings.timezone)) throw windowClosed();
       const bill = await this.prepare(tx, tenantId, settings, { ...asRequest(draft), ...given(request) }, "document");
       const [before, after] = differences(snapshot(draft), snapshot(bill));
       if (Object.keys(after).length > 0) {
@@ -248,13 +381,24 @@ export class PurchaseBillsService {
     });
   }
 
-  /** Locks in the fixed order of transaction-architecture.md. */
-  private async postDraft(tx: TenantClient, scope: TenantScope, id: string): Promise<void> {
+  /**
+   * Locks in the fixed order of transaction-architecture.md.
+   *
+   * @param acceptedDate Of the confirmed bill that the draft corrects. It was allowed when that one was confirmed.
+   */
+  private async postDraft(
+    tx: TenantClient,
+    scope: TenantScope,
+    id: string,
+    { acceptedDate }: { acceptedDate?: BusinessDate } = {},
+  ): Promise<void> {
     const { tenantId, userId } = scope;
     const settings = await this.tenants.documentSettings(tx, { lock: true });
     const draft = await this.lockDraft(tx, tenantId, id);
     const date = fromDate(draft.purchaseDate);
-    const year = await this.dates.yearForPosting(tx, tenantId, settings.timezone, "purchaseDate", date);
+    const year = await this.dates.yearForPosting(tx, tenantId, settings.timezone, "purchaseDate", date, {
+      isAccepted: date === acceptedDate,
+    });
 
     // Everything is checked and calculated again, because the supplier, the products or the state of the
     // business may have changed since the draft was saved. Nobody has seen another result yet.
@@ -299,7 +443,7 @@ export class PurchaseBillsService {
       date,
       source: { purchaseId: id },
       amount: grandTotal,
-      description: `Supplier invoice ${supplierInvoiceNumber}`,
+      description: `Creditor invoice ${supplierInvoiceNumber}`,
     });
     const purchaseNumber = await this.numbers.next(tx, tenantId, "PURCHASE", year);
     await refuseSameInvoice(
@@ -341,7 +485,7 @@ export class PurchaseBillsService {
     }
     const supplier = await this.suppliers.findActive(tx, tenantId, supplierId);
     if (!supplier) {
-      throw invalid("SUPPLIER_NOT_AVAILABLE", "supplierId", "The business has no such active supplier");
+      throw invalid("SUPPLIER_NOT_AVAILABLE", "supplierId", "The business has no such active creditor");
     }
     const ids = request.items.map(({ productId }) => productId);
     const products = await this.products.lock(tx, tenantId, ids, purpose);
@@ -354,7 +498,7 @@ export class PurchaseBillsService {
       assertItem(item, product, purchaseDate, field);
       const gstRate = item.gstRate ?? (supplier.gstin === null ? undefined : product.gstRate);
       if (gstRate === undefined) {
-        const message = "The supplier has no GSTIN, so enter the GST rate on the invoice, or 0 if there is none";
+        const message = "The creditor has no GSTIN, so enter the GST rate on the invoice, or 0 if there is none";
         throw invalid("GST_RATE_REQUIRED", `${field}.gstRate`, message);
       }
       return {
@@ -427,22 +571,70 @@ export class PurchaseBillsService {
       select: {
         ...BILL,
         ...billAmounts(visible),
+        ...EDITING,
         supplierAddress: true,
+        amendsPurchase: { select: { id: true, purchaseNumber: true } },
+        amendedBy: { select: { id: true, purchaseNumber: true } },
         items: { select: { ...ITEM, ...itemAmounts(visible) }, orderBy: { lineNumber: "asc" } },
       },
     });
     if (!row) throw notFound();
-    const { items, supplierAddress, ...bill } = row;
+    const { items, supplierAddress, amendsPurchase, amendedBy, returns, firstEnteredAt, grandTotal, ...bill } = row;
+    const { timezone } = await this.tenants.documentSettings(tx, { lock: false });
+    const editing = { ...bill, returns, firstEnteredAt, grandTotal };
     return {
       ...viewBill(bill),
+      ...(visible && { grandTotal }),
       supplierAddress,
+      amends: amendsPurchase,
+      amendedBy,
+      editableUntil: editableUntil(editing, timezone),
+      editBlockedBy: editBlock(editing, timezone),
       items: items.map(({ expiryDate, ...item }) => ({ ...item, expiryDate: expiryDate && fromDate(expiryDate) })),
     };
   }
 
-  private async lockDraft(tx: TenantClient, tenantId: string, id: string): Promise<Values> {
+  /** A confirmed bill that may be corrected now. Its values stay as they are until the transaction ends. */
+  private async lockForAmendment(tx: TenantClient, tenantId: string, id: string, { timezone }: DocumentSettings) {
     await tx.$queryRaw`SELECT 1 FROM purchases WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
-    const row = await tx.purchase.findFirst({ where: { tenantId, id }, select: { ...VALUES, status: true } });
+    const row = await tx.purchase.findFirst({
+      where: { tenantId, id },
+      select: {
+        ...VALUES,
+        ...EDITING,
+        items: { ...VALUES.items, select: { ...VALUES.items.select, id: true } },
+        purchaseNumber: true,
+        financialYearId: true,
+      },
+    });
+    if (!row) throw notFound();
+    if (row.status !== "CONFIRMED") {
+      const message = "Only a confirmed purchase bill is corrected in this way";
+      throw new ConflictException({ code: "PURCHASE_BILL_NOT_CONFIRMED", message });
+    }
+    const block = editBlock(row, timezone);
+    if (block === "WINDOW_CLOSED") throw windowClosed();
+    if (block === "RETURNS") {
+      const message = "Goods of this bill were returned, so it cannot be edited. Delete the return if it is a draft";
+      throw new ConflictException({ code: "PURCHASE_HAS_RETURNS", message });
+    }
+    if (block === "PAYMENTS") {
+      const message = "Payments or credits are allocated to this bill. Release them first, and allocate them again";
+      throw new ConflictException({ code: "PURCHASE_HAS_PAYMENTS", message });
+    }
+    return { ...row, financialYearId: row.financialYearId! };
+  }
+
+  private async lockDraft(
+    tx: TenantClient,
+    tenantId: string,
+    id: string,
+  ): Promise<Values & Pick<Editing, "createdAt" | "firstEnteredAt">> {
+    await tx.$queryRaw`SELECT 1 FROM purchases WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
+    const row = await tx.purchase.findFirst({
+      where: { tenantId, id },
+      select: { ...VALUES, status: true, createdAt: true, firstEnteredAt: true },
+    });
     if (!row) throw notFound();
     const { status, ...values } = row;
     if (status !== "DRAFT") {
@@ -464,11 +656,11 @@ export class PurchaseBillsService {
         AND lower(btrim(supplier_invoice_number)) = lower(btrim(${bill.supplierInvoiceNumber}))
         AND status <> 'CANCELLED' LIMIT 1`;
     if (same) {
-      const message = "Another purchase bill of this supplier has this invoice number";
+      const message = "Another purchase bill of this creditor has this invoice number";
       warnings.push({ field: "supplierInvoiceNumber", message });
     }
     if (bill.supplierGstin === null && bill.items.some(({ gstRate }) => !gstRate.isZero())) {
-      warnings.push({ field: "supplierId", message: "The bill has GST, but the supplier has no GSTIN" });
+      warnings.push({ field: "supplierId", message: "The bill has GST, but the creditor has no GSTIN" });
     }
     for (const [index, { batchNumber, expiryDate }] of bill.items.entries()) {
       if (batchNumber === null || expiryDate !== null) continue;
@@ -515,7 +707,13 @@ function assertItem(item: PurchaseItemDto, product: LockedProduct, purchaseDate:
 }
 
 /** A saved draft in the form of a request, to be checked and calculated like a new one. */
-const asRequest = ({ invoiceDate, purchaseDate, notes, items, ...bill }: Values): CreatePurchaseBillDto => ({
+const asRequest = ({
+  invoiceDate,
+  purchaseDate,
+  notes,
+  items,
+  ...bill
+}: Omit<Values, "supplyType" | "grandTotal">): CreatePurchaseBillDto => ({
   supplierId: bill.supplierId,
   supplierInvoiceNumber: bill.supplierInvoiceNumber,
   invoiceDate: fromDate(invoiceDate),
@@ -572,9 +770,24 @@ async function refuseSameInvoice(confirming: Promise<unknown>): Promise<void> {
     await confirming;
   } catch (error) {
     if (violatedIndex(error) !== "purchases_supplier_invoice_confirmed_key") throw error;
-    const message = "This invoice of the supplier is already confirmed in this financial year";
+    const message = "This invoice of the creditor is already confirmed in this financial year";
     throw conflict("SUPPLIER_INVOICE_EXISTS", "supplierInvoiceNumber", message);
   }
 }
+
+/** A bill of nothing counts as paid from the start, so only what is paid of a bill with an amount is in the way. */
+function editBlock(bill: Editing, timezone: string): EditBlock | null {
+  if (bill.status === "CANCELLED") return "CANCELLED";
+  if (!isEditWindowOpen(bill, timezone)) return "WINDOW_CLOSED";
+  if (bill.status === "DRAFT") return null;
+  if (bill.returns.length > 0) return "RETURNS";
+  return bill.paymentStatus !== "UNPAID" && !bill.grandTotal.isZero() ? "PAYMENTS" : null;
+}
+
+const windowClosed = () =>
+  new ConflictException({
+    code: "PURCHASE_EDIT_WINDOW_CLOSED",
+    message: `A purchase bill can be edited for ${EDIT_DAYS} days after it was entered. That time is over`,
+  });
 
 const notFound = () => new NotFoundException({ code: "PURCHASE_BILL_NOT_FOUND", message: "Purchase bill not found" });
