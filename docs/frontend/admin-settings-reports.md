@@ -61,7 +61,7 @@ The API decides everything that counts: what is saved, who may do it, and every 
 
 The list of reports also links to those that other modules already have: stock valuation, low stock, batch and expiry, movements, adjustments, outstanding amounts, advances, ledgers, account statements and transfers.
 
-- **Period:** this month unless another one is chosen. Financial years go from April to March. The period is always shown, with the time at which it was read. Sales and purchase reports can also be for one customer or supplier. All filters are sent to the API.
+- **Period:** this month unless another one is chosen: today, yesterday, the last 7 or 15 days (with today), this or last month, this or last financial year, or a custom date range. Days are those of the business (users who may not see its settings get those of their device). Financial years go from April to March. The ledgers and account statements have the same filter, and start with all dates. Nothing is requested if the first day is after the last one. The period is always shown, with the time at which it was read. Sales and purchase reports can also be for one customer or supplier. All filters are sent to the API.
 - **Dates:** a bill and its return each count on their own date, purchases on the day of purchase, and expenses on the day of payment. In the GST summary, expenses count on the date of their bill.
 - **Included:** confirmed documents, and payments and expenses that are not reversed. A past period can still change, because documents can be backdated.
 - **Charts** are shown by day or month. The table below has the same figures.

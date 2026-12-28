@@ -96,6 +96,16 @@ test/
 - Routes, navigation and buttons follow the permissions that the API returns for the selected business, never the name of a role. This is only convenience: the API decides about every request.
 - A new permission code goes into `lib/permissions.ts`. A test compares the codes with the [catalogue](../backend/src/modules/access/permission-catalogue.ts) of the backend.
 
+## Navigation
+
+`layouts/navigation.ts` has every item, with the permissions that its page needs.
+
+- The main menu comes first: 11 numbered items for everyday work, in the order that the shop asked for. The other pages follow in their sections, and no page is listed twice.
+- A number belongs to its item. A user who may not see an item sees a gap, so that number 9 is Stock for everybody.
+- "Counter Sell" opens a new sales bill. There is no separate page for sales at the counter.
+- The most specific item is marked as current: a new sales bill is under "Counter Sell", and an existing one under "Sale Bill".
+- An item whose page has another name keeps that name as `pageName`, and the search finds both.
+
 ## Demo data
 
 There is none. Every figure comes from the API, and a figure that cannot be loaded shows an error. A module without screens would be marked as coming soon in the navigation; there is none at present.
