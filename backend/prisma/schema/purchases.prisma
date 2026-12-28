@@ -50,6 +50,11 @@ model Purchase {
   cancelledById         String?             @map("cancelled_by_id") @db.Uuid
   cancelledBy           BusinessMembership? @relation("PurchaseCancelledBy", fields: [tenantId, cancelledById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
   cancellationReason    String?             @map("cancellation_reason") @db.Text
+  /// The confirmed bill that this one corrects. That one is CANCELLED, with its stock and ledger entries reversed.
+  amendsPurchaseId      String?             @map("amends_purchase_id") @db.Uuid
+  amendsPurchase        Purchase?           @relation("PurchaseAmendment", fields: [tenantId, amendsPurchaseId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  /// When the first bill of a chain of corrections was entered. A correction does not extend the time for the next.
+  firstEnteredAt        DateTime?           @map("first_entered_at") @db.Timestamptz(3)
   createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   createdById           String              @map("created_by_id") @db.Uuid
   createdBy             BusinessMembership  @relation("PurchaseCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
@@ -58,6 +63,7 @@ model Purchase {
   updatedBy             BusinessMembership? @relation("PurchaseUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
 
   // Relations from other models
+  amendedBy   Purchase?            @relation("PurchaseAmendment")
   items       PurchaseItem[]
   returns     PurchaseReturn[]
   allocations PaymentAllocation[]
@@ -66,6 +72,7 @@ model Purchase {
   @@unique([tenantId, id])
   @@unique([tenantId, supplierId, id])
   @@unique([tenantId, purchaseNumber])
+  @@unique([tenantId, amendsPurchaseId])
   @@index([tenantId, financialYearId])
   @@index([tenantId, purchaseDate])
   @@index([tenantId, supplierId, purchaseDate])

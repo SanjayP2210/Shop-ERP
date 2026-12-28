@@ -93,6 +93,7 @@ model CustomerLedgerEntry {
   @@unique([tenantId, customerId, salesReturnId])
   @@unique([tenantId, customerId, reversesEntryId])
   @@index([tenantId, customerId, entryDate, postingSeq])
+  @@index([tenantId, entryDate, postingSeq])
   @@map("customer_ledger_entries")
 }
 
@@ -135,5 +136,6 @@ model SupplierLedgerEntry {
   @@unique([tenantId, supplierId, purchaseReturnId])
   @@unique([tenantId, supplierId, reversesEntryId])
   @@index([tenantId, supplierId, entryDate, postingSeq])
+  @@index([tenantId, entryDate, postingSeq])
   @@map("supplier_ledger_entries")
 }
