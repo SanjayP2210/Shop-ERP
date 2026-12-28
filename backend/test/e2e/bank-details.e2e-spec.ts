@@ -1,0 +1,170 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "@jest/globals";
+import type { NestExpressApplication } from "@nestjs/platform-express";
+import { QR_IMAGE_MAX_BYTES } from "../../src/modules/tenants/qr-image.ts";
+import { Browser, createAccount, joinBusiness } from "../support/accounts.ts";
+import { ApplicationDatabase, createApplication } from "../support/application.ts";
+import { databaseUrl } from "../support/database.ts";
+import { type Shop, createShop } from "../support/fixtures.ts";
+import { runSeed } from "../support/seed.ts";
+
+const BUSINESS = "/api/v1/business";
+const BANK = `${BUSINESS}/bank-details`;
+const QR = `${BANK}/qr-image`;
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("image")]);
+const VALUES = {
+  accountHolder: "Demo Shop",
+  bankName: "Demo Bank",
+  branch: "Rajkot",
+  accountNumber: "123456789012",
+  ifsc: "DEMO0123456",
+};
+
+describe("owner, licences and bank details of a business", () => {
+  let database: ApplicationDatabase;
+  let app: NestExpressApplication;
+  let a: Shop;
+  let b: Shop;
+  let admin: Browser;
+  const sql = async (text: string, values: unknown[] = []) => (await database.owner.pool.query(text, values)).rows;
+  const signIn = async (shop: Shop, role: string, permissions: string[] = []) => {
+    const account = await createAccount(database.owner);
+    await joinBusiness(database.owner, account.id, shop.tenantId, role, permissions);
+    const browser = new Browser(app);
+    expect((await browser.login(account.email)).status).toBe(200);
+    return browser;
+  };
+  const upload = (browser: Browser, image: Buffer, type = "image/png") =>
+    browser.http.put(QR).set("Authorization", `Bearer ${browser.accessToken}`).set("Content-Type", type).send(image);
+  const audits = () => sql("SELECT * FROM audit_logs WHERE tenant_id = $1 ORDER BY created_at, id", [a.tenantId]);
+
+  beforeAll(async () => {
+    database = await ApplicationDatabase.create();
+    app = await createApplication({ DATABASE_URL: database.url, TRUST_PROXY_HOPS: "1" });
+  });
+  afterAll(async () => {
+    await app?.close();
+    await database?.drop();
+  });
+  beforeEach(async () => {
+    [a, b] = [await createShop(database.owner), await createShop(database.owner)];
+    await runSeed(databaseUrl(database.owner.name));
+    admin = await signIn(a, "BUSINESS_ADMIN");
+  });
+
+  it("are part of the profile", async () => {
+    const values = { ownerName: "Asha Rao", pan: "ABCDE1234F", drugLicenceNumbers: "20B-1, 21B-1" };
+    const { status, body } = await admin.patch(BUSINESS, values);
+    expect(status).toBe(200);
+    expect(body.data).toMatchObject({ ...values, drugLicenceNumbers: "20B-1,21B-1", name: "Test Business" });
+    expect((await admin.patch(BUSINESS, { pan: "abcde1234f" })).body.errors[0].field).toBe("pan");
+    expect((await admin.patch(BUSINESS, { accountNumber: "1" })).status).toBe(400);
+  });
+
+  it("start empty, and are saved field by field", async () => {
+    const empty = (await admin.get(BANK)).body.data;
+    expect(empty).toEqual({
+      ...{
+        accountHolder: null,
+        bankName: null,
+        branch: null,
+        accountNumber: null,
+        accountNumberLast4: null,
+        ifsc: null,
+      },
+      ...{ hasQrImage: false, updatedAt: null },
+    });
+    const saved = await admin.patch(BANK, VALUES);
+    expect([saved.status, saved.body.data]).toEqual([
+      200,
+      { ...VALUES, accountNumberLast4: "9012", hasQrImage: false, updatedAt: expect.any(String) },
+    ]);
+    expect((await admin.patch(BANK, { branch: null })).body.data).toMatchObject({ ...VALUES, branch: null });
+    for (const [field, value] of [
+      ["accountNumber", "12345"],
+      ["accountNumber", "1234 5678"],
+      ["ifsc", "DEMO1123456"],
+      ["ifsc", "demo0123456"],
+    ]) {
+      const { status, body } = await admin.patch(BANK, { [field!]: value });
+      expect([status, body.errors[0].field]).toEqual([400, field]);
+    }
+  });
+
+  it("show the whole account number only to users who may change it, and never in the audit log", async () => {
+    await admin.patch(BANK, VALUES);
+    const viewer = await signIn(a, "VIEWER", ["business:view"]);
+    const { data } = (await viewer.get(BANK)).body;
+    expect(data.accountNumberLast4).toBe("9012");
+    expect(data).not.toHaveProperty("accountNumber");
+    const [audit] = await audits();
+    expect(audit).toMatchObject({
+      action: "business.update-bank-details",
+      entity_id: a.tenantId,
+      after: { accountNumberLast4: "9012", ifsc: VALUES.ifsc },
+    });
+    expect(JSON.stringify(await audits())).not.toContain(VALUES.accountNumber);
+  });
+
+  it("need the permissions of the profile", async () => {
+    const [viewer, staff] = [await signIn(a, "VIEWER", ["business:view"]), await signIn(a, "STAFF")];
+    const statuses = async (browser: Browser) => [
+      (await browser.get(BANK)).status,
+      (await browser.patch(BANK, VALUES)).status,
+      (await upload(browser, PNG)).status,
+      (await browser.get(QR)).status,
+      (await browser.delete(QR)).status,
+    ];
+    expect(await statuses(staff)).toEqual([403, 403, 403, 403, 403]);
+    expect(await statuses(viewer)).toEqual([200, 403, 403, 404, 403]);
+    expect(await statuses(new Browser(app))).toEqual([401, 401, 401, 401, 401]);
+    expect(await sql("SELECT id FROM business_bank_details WHERE tenant_id = $1", [a.tenantId])).toEqual([]);
+  });
+
+  it("keep a QR code, whose type is that of its content", async () => {
+    const saved = await upload(admin, PNG, "image/jpeg");
+    expect([saved.status, saved.body.data.hasQrImage]).toEqual([200, true]);
+    expect((await admin.get(QR)).body.data).toEqual({ type: "image/png", content: PNG.toString("base64") });
+    expect((await admin.delete(QR)).body.data.hasQrImage).toBe(false);
+    expect((await admin.get(QR)).body.code).toBe("QR_IMAGE_NOT_FOUND");
+    expect((await audits()).map(({ action }) => action)).toEqual([
+      "business.update-qr-image",
+      "business.remove-qr-image",
+    ]);
+    expect(JSON.stringify(await audits())).not.toContain(PNG.toString("base64"));
+  });
+
+  it("refuse anything but a small image", async () => {
+    const svg = Buffer.from("<svg><script>alert(1)</script></svg>");
+    for (const [body, type] of [
+      [svg, "image/png"],
+      [svg, "image/svg+xml"],
+      [Buffer.alloc(0), "image/png"],
+      [PNG, "text/plain"],
+    ] as const) {
+      const response = await upload(admin, body, type);
+      expect([type, response.status, response.body.code]).toEqual([type, 400, "IMAGE_NOT_VALID"]);
+    }
+    expect((await admin.put(QR, { content: PNG.toString("base64") })).status).toBe(400);
+    const large = Buffer.concat([PNG, Buffer.alloc(QR_IMAGE_MAX_BYTES)]);
+    expect((await upload(admin, large)).status).toBe(413);
+    // Images are no JSON for any other route.
+    const profile = admin.http.patch(BUSINESS).set("Authorization", `Bearer ${admin.accessToken}`);
+    expect((await profile.set("Content-Type", "image/png").send(PNG)).status).toBe(400);
+    expect(await audits()).toEqual([]);
+  });
+
+  it("belong to one business", async () => {
+    await admin.patch(BANK, VALUES);
+    await upload(admin, PNG);
+    const other = await signIn(b, "BUSINESS_OWNER");
+    expect((await other.get(BANK)).body.data).toMatchObject({ accountNumber: null, hasQrImage: false });
+    expect((await other.get(QR)).status).toBe(404);
+    await other.patch(BANK, { bankName: "Other Bank" });
+    expect((await admin.get(BANK)).body.data.bankName).toBe("Demo Bank");
+    // Row-Level Security holds without the filter of the application, and without any business.
+    const visible = (tenantId: string | null) =>
+      database.owner.run(tenantId, (s) => s.query("SELECT bank_name FROM business_bank_details"));
+    expect(await visible(b.tenantId)).toEqual([{ bank_name: "Other Bank" }]);
+    expect(await visible(null)).toEqual([]);
+  });
+});

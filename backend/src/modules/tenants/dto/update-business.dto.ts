@@ -1,8 +1,10 @@
 import { IsEmail, IsOptional, Matches, MaxLength } from "class-validator";
 import {
+  IsDrugLicenceNumbers,
   IsGstin,
   IsLine,
   IsOmittable,
+  IsPan,
   IsStateCode,
   IsText,
   Trim,
@@ -15,8 +17,21 @@ export class UpdateBusinessDto {
   name?: string;
 
   @IsOptional()
+  @IsLine(200)
+  ownerName?: string | null;
+
+  @IsOptional()
   @IsGstin()
   gstin?: string | null;
+
+  @IsOptional()
+  @IsPan()
+  pan?: string | null;
+
+  /** All of them in one text, separated by commas. */
+  @IsOptional()
+  @IsDrugLicenceNumbers()
+  drugLicenceNumbers?: string | null;
 
   @IsOptional()
   @IsStateCode()
