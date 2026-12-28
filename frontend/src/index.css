@@ -73,3 +73,23 @@
     cursor: pointer;
   }
 }
+
+/* What usePrintout prints is only for paper, and then nothing else is. */
+.printout {
+  display: none;
+}
+@media print {
+  body:has(> .printout) > :not(.printout) {
+    display: none !important;
+  }
+  .printout {
+    display: block;
+    --foreground: black;
+    --muted-foreground: black;
+    --border: black;
+  }
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+}

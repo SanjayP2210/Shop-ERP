@@ -1,5 +1,6 @@
 import * as z from "zod";
-import { createDocuments, documentFields } from "@/lib/documents";
+import { createDocuments, documentFields, useDocumentAction } from "@/lib/documents";
+import { addDecimals } from "@/lib/format";
 import type { BillInput, ReturnInput } from "./schemas";
 
 /** Absent for users who may not see costs, never null. */
@@ -53,8 +54,18 @@ const billItemSchema = z.object({
   invoiceDiscountShare: amount,
   lineTotal: amount,
 });
+const billReference = z.object({ id: z.string(), purchaseNumber: z.string().nullable() }).nullable();
 const billDetailsSchema = billSchema.extend({
   supplierAddress: z.string().nullable(),
+  cancelledAt: z.string().nullable(),
+  cancelledById: z.string().nullable(),
+  cancellationReason: z.string().nullable(),
+  /** The bill that this one corrected, and the one that corrected this one. */
+  amends: billReference,
+  amendedBy: billReference,
+  editableUntil: z.string(),
+  /** Why the bill cannot be edited, or null if it can. The API decides. */
+  editBlockedBy: z.enum(["CANCELLED", "WINDOW_CLOSED", "RETURNS", "PAYMENTS"]).nullable(),
   items: z.array(billItemSchema),
 });
 export type Bill = z.infer<typeof billSchema>;
@@ -112,3 +123,19 @@ export const returns = createDocuments<Return, ReturnDetails, ReturnInput>({
   details: returnDetailsSchema,
   affects: ["/purchase-bills", ...affected],
 });
+
+/** Corrects a confirmed bill. The answer is the bill that takes its place. */
+export const useAmendBill = () =>
+  useDocumentAction(
+    "/purchase-bills",
+    "amend",
+    billDetailsSchema,
+    affected,
+    ({ bill, reason }: { id: string; bill: BillInput; reason: string }) => ({ ...bill, reason }),
+  );
+
+/** The GST of a line, or undefined for users who may not see it. */
+export const taxOf = ({ cgstAmount, sgstAmount, igstAmount }: BillItem): string | undefined =>
+  cgstAmount === undefined || sgstAmount === undefined || igstAmount === undefined
+    ? undefined
+    : addDecimals([cgstAmount, sgstAmount, igstAmount]);

@@ -57,10 +57,10 @@ export function GlobalSearch() {
       <Dialog open={open} onOpenChange={change}>
         <DialogContent showCloseButton={false} className="top-24 translate-y-0 overflow-hidden p-0">
           <DialogTitle className="sr-only">Search</DialogTitle>
-          <DialogDescription className="sr-only">Find a page, product, customer or supplier</DialogDescription>
+          <DialogDescription className="sr-only">Find a page, product, debtor or creditor</DialogDescription>
           <Command shouldFilter={false} label="Search">
             <CommandInput
-              placeholder="Find a page, product, customer or supplier"
+              placeholder="Find a page, product, debtor or creditor"
               maxLength={200}
               value={text}
               onValueChange={setText}

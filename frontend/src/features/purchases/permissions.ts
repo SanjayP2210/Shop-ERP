@@ -9,6 +9,14 @@ export const EDIT_BILLS = [
   "products:view",
 ] as const satisfies Requirement;
 
+/** Correcting a confirmed bill cancels it and confirms another. Its prices are needed to enter it again. */
+export const AMEND_BILLS = [
+  ...EDIT_BILLS,
+  "purchases:cancel",
+  "purchases:confirm",
+  "inventory:view-cost",
+] as const satisfies Requirement;
+
 /** A return is entered on the lines of its bill. */
 export const ENTER_RETURNS = ["purchase-returns:create", "purchases:view"] as const satisfies Requirement;
 export const EDIT_RETURNS = [

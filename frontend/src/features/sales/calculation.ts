@@ -31,6 +31,8 @@ export interface Preview {
   roundOff?: string;
   grandTotal?: string;
   effectiveDiscountPercent?: string;
+  /** In the order of the sale. */
+  lines?: { taxableAmount: string; taxAmount: string; total: string }[];
 }
 
 /** The price that the line will have. */
@@ -112,6 +114,10 @@ export function previewSale(
     roundOff: text(grandTotal.minus(beforeRoundOff)),
     grandTotal: text(grandTotal),
     effectiveDiscountPercent: effectiveDiscount(entered, invoiceDiscount, pricesIncludeTax),
+    lines: taxed.map((line) => {
+      const tax = line.half.times(2).plus(line.igst);
+      return { taxableAmount: text(line.taxable), taxAmount: text(tax), total: text(line.taxable.plus(tax)) };
+    }),
   };
 }
 

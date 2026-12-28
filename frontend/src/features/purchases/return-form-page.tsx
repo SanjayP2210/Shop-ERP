@@ -185,7 +185,7 @@ function PurchaseReturnForm({ bill, saved, today }: { bill: BillDetails; saved?:
             {...register("returnDate")}
           />
           <TextField
-            label="Supplier credit note number"
+            label="Creditor credit note number"
             hint="If you have it already. It cannot be added after confirming"
             error={errors.supplierCreditNoteNumber?.message}
             {...register("supplierCreditNoteNumber")}

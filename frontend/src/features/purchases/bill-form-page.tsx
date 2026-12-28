@@ -1,5 +1,8 @@
+import { Plus, Printer } from "lucide-react";
+import { useState } from "react";
 import { type Control, Controller, useWatch } from "react-hook-form";
 import { Navigate, useParams } from "react-router";
+import { toast } from "sonner";
 import { AmountSummary } from "@/components/shared/amounts";
 import {
   DateField,
@@ -11,17 +14,27 @@ import {
 } from "@/components/shared/form-fields";
 import { FormPage } from "@/components/shared/form-page";
 import { PageHeader } from "@/components/shared/page-header";
+import { PrintedBill, type PrintedBillProps } from "@/components/shared/printed-bill";
+import { ReasonDialog } from "@/components/shared/reason-dialog";
 import { RecordSelect } from "@/components/shared/record-select";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
+import { usePrintout } from "@/components/shared/use-printout";
 import { useUnsavedChanges } from "@/components/shared/use-unsaved-changes";
-import { type Supplier, suppliers } from "@/features/suppliers";
-import { useBusinessState, useToday } from "@/lib/business";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { NewSupplierDialog, type Supplier, suppliers } from "@/features/suppliers";
+import { isRefused, showServerErrors } from "@/lib/form-errors";
+import { formatDate } from "@/lib/format";
+import { useBusinessIdentity, useBusinessState, useToday } from "@/lib/business";
 import { stateLabel } from "@/lib/gst-states";
+import { notifySaved } from "@/lib/notify";
+import { useAllowed, useCan } from "@/lib/permissions";
 import { useRecordForm } from "@/lib/use-record-form";
-import { type BillDetails, type SupplyType, bills } from "./api";
+import { type BillDetails, type SupplyType, bills, useAmendBill } from "./api";
 import { BillLines, LockedLines } from "./bill-lines";
 import { previewBill } from "./calculation";
 import { BILLS_CRUMB } from "./crumbs";
+import { AMEND_BILLS } from "./permissions";
 import { type BillForm, type BillInput, billSchema } from "./schemas";
 
 /** A saved 0 is shown as an empty field. */
@@ -38,7 +51,7 @@ const initialValues = (today: string, bill?: BillDetails): BillForm => ({
   items:
     bill?.items.map((item) => ({
       productId: item.productId,
-      product: { name: item.productName, code: item.productCode, unit: item.unitSymbol },
+      product: { name: item.productName, code: item.productCode, unit: item.unitSymbol, hsnCode: item.hsnCode },
       quantity: item.quantity,
       unitPrice: item.unitPrice ?? "",
       discountAmount: unlessZero(item.lineDiscountAmount),
@@ -79,17 +92,15 @@ function Totals({
 
 function SupplierNote({ supplier }: { supplier: Supplier | undefined }) {
   if (!supplier) return null;
-  const { supplierCode, gstin, stateCode, phone } = supplier;
+  const { gstin, stateCode, phone } = supplier;
   return (
     <div className="text-sm sm:col-span-2 lg:col-span-3">
       <p className="text-muted-foreground">
-        {[supplierCode, gstin ? `GSTIN ${gstin}` : "No GSTIN", stateLabel(stateCode), phone]
-          .filter(Boolean)
-          .join(" · ")}
+        {[gstin ? `GSTIN ${gstin}` : "No GSTIN", stateLabel(stateCode), phone].filter(Boolean).join(" · ")}
       </p>
       {gstin === null && (
         <p className="mt-1 text-warning">
-          This supplier has no GSTIN. For each product, enter the GST rate that is on the invoice, or 0 if there is
+          This creditor has no GSTIN. For each product, enter the GST rate that is on the invoice, or 0 if there is
           none.
         </p>
       )}
@@ -97,7 +108,50 @@ function SupplierNote({ supplier }: { supplier: Supplier | undefined }) {
   );
 }
 
+/** What is in the form now on paper, or undefined while something is missing or wrong. */
+function printedForm(
+  values: BillInput,
+  form: BillForm,
+  supplyType: SupplyType | undefined,
+  supplier: Supplier,
+  business: ReturnType<typeof useBusinessIdentity>,
+): PrintedBillProps | undefined {
+  const preview = previewBill(form.items, form.invoiceDiscountAmount, form.roundOff, supplyType);
+  if (!preview) return undefined;
+  return {
+    title: "Purchase bill",
+    notice: "Not saved or confirmed in this form yet. Not in stock or accounts.",
+    issuer: {
+      role: "Creditor",
+      name: supplier.name,
+      details: [supplier.billingAddress, supplier.gstin && `GSTIN ${supplier.gstin}`],
+    },
+    recipient: { role: "Purchased by", ...business },
+    facts: [
+      { label: "Creditor invoice number", value: values.supplierInvoiceNumber },
+      { label: "Invoice date", value: formatDate(values.invoiceDate) },
+      { label: "Purchase date", value: formatDate(values.purchaseDate) },
+    ],
+    priceNote: "Prices are without GST.",
+    lines: values.items.map((item, index) => ({
+      name: form.items[index]?.product.name ?? "",
+      hsnCode: form.items[index]?.product.hsnCode,
+      batchNumber: item.batchNumber,
+      expiryDate: item.expiryDate,
+      quantity: item.quantity,
+      unit: form.items[index]?.product.unit ?? "",
+      unitPrice: item.unitPrice,
+      gstRate: item.gstRate,
+      ...preview.lines[index],
+    })),
+    amounts: { amounts: preview, isTaxDivided: supplyType !== undefined },
+    notes: values.notes,
+  };
+}
+
+/** @param bill A draft, or a confirmed bill that is corrected. */
 function PurchaseBillForm({ bill, today }: { bill?: BillDetails; today: string }) {
+  const isAmendment = bill?.status === "CONFIRMED";
   // Amounts are absent for users who may not see costs.
   const isCostHidden = bill !== undefined && bill.grandTotal === undefined;
   const initial = initialValues(today, bill);
@@ -112,6 +166,13 @@ function PurchaseBillForm({ bill, today }: { bill?: BillDetails; today: string }
   const { register, control, formState } = form;
   const { errors } = formState;
   const { leave, dialog } = useUnsavedChanges(formState.isDirty);
+  const can = useCan();
+  const business = useBusinessIdentity();
+  const amend = useAmendBill();
+  const { print, printout } = usePrintout();
+  const [isAddingSupplier, setIsAddingSupplier] = useState(false);
+  /** The corrected bill, while the user is asked for the reason. */
+  const [correction, setCorrection] = useState<BillInput>();
 
   const supplierId = useWatch({ control, name: "supplierId" });
   // Fresh, because a draft can be outdated for the very reason that the supplier was changed.
@@ -119,19 +180,57 @@ function PurchaseBillForm({ bill, today }: { bill?: BillDetails; today: string }
   const businessState = useBusinessState();
   const supplyType =
     supplier && businessState ? (supplier.stateCode === businessState ? "INTRA_STATE" : "INTER_STATE") : undefined;
+  const printForm = form.handleSubmit((values) => {
+    const content = supplier && printedForm(values, form.getValues(), supplyType, supplier, business);
+    if (!content) return void toast.error("The bill cannot be printed yet. Check its amounts, or save it first.");
+    print(<PrintedBill {...content} />);
+  });
+  const correct = async (values: BillInput, reason: string) => {
+    if (!bill) return;
+    try {
+      const saved = await amend.mutateAsync({ id: bill.id, bill: values, reason });
+      notifySaved(saved);
+      leave(`/purchase-bills/${saved.data.id}`);
+    } catch (problem) {
+      // What is wrong with a line is shown there. Anything unclear stays in the dialog.
+      if (!isRefused(problem)) throw problem;
+      setCorrection(undefined);
+      showServerErrors(form, problem);
+    }
+  };
   const hidden = isCostHidden ? "Hidden from your role. Leave it empty to keep it" : undefined;
 
   return (
     <>
       <FormPage
-        submitLabel={bill ? "Save draft" : "Save as draft"}
+        submitLabel={isAmendment ? "Save correction" : bill ? "Save draft" : "Save as draft"}
         cancelTo={bill ? `/purchase-bills/${bill.id}` : "/purchase-bills"}
         {...{ error, isPending }}
-        onSubmit={() => submit((id) => leave(`/purchase-bills/${id}`))}
+        actions={
+          !isCostHidden && (
+            <Button type="button" variant="outline" disabled={isPending} onClick={() => void printForm()}>
+              <Printer /> Print
+            </Button>
+          )
+        }
+        onSubmit={() =>
+          isAmendment ? void form.handleSubmit(setCorrection)() : submit((id) => leave(`/purchase-bills/${id}`))
+        }
       >
-        <FormSection title="Supplier and invoice">
+        {isAmendment && (
+          <Alert role="note">
+            <AlertDescription>
+              <p>
+                This bill is confirmed. Saving cancels it and puts a corrected bill with a new number in its place. Its
+                stock and the creditor's ledger are corrected with new entries, and nothing is deleted. Possible until{" "}
+                {formatDate(bill.editableUntil)}.
+              </p>
+            </AlertDescription>
+          </Alert>
+        )}
+        <FormSection title="Creditor and invoice">
           <FormField
-            label="Supplier"
+            label="Creditor"
             required
             error={errors.supplierId?.message}
             className="sm:col-span-2 lg:col-span-1"
@@ -145,9 +244,9 @@ function PurchaseBillForm({ bill, today }: { bill?: BillDetails; today: string }
                     {...props}
                     resource={suppliers}
                     status="ACTIVE"
-                    label="Supplier"
-                    placeholder="Search suppliers…"
-                    describe={({ supplierCode, gstin }) => [supplierCode, gstin].filter(Boolean).join(" · ")}
+                    label="Creditor"
+                    placeholder="Search creditors…"
+                    describe={({ phone, city, gstin }) => [phone, city, gstin].filter(Boolean).join(" · ")}
                     value={field.value}
                     selectedLabel={bill?.supplierId === field.value ? bill.supplierName : undefined}
                     onChange={field.onChange}
@@ -157,8 +256,18 @@ function PurchaseBillForm({ bill, today }: { bill?: BillDetails; today: string }
               />
             )}
           </FormField>
+          {can("suppliers:create") && (
+            <Button
+              type="button"
+              variant="outline"
+              className="self-end justify-self-start"
+              onClick={() => setIsAddingSupplier(true)}
+            >
+              <Plus /> New creditor
+            </Button>
+          )}
           <TextField
-            label="Supplier invoice number"
+            label="Creditor invoice number"
             required
             error={errors.supplierInvoiceNumber?.message}
             {...register("supplierInvoiceNumber")}
@@ -216,6 +325,25 @@ function PurchaseBillForm({ bill, today }: { bill?: BillDetails; today: string }
           {!isCostHidden && <Totals control={control} supplyType={supplyType} />}
         </div>
       </FormPage>
+      {isAddingSupplier && (
+        <NewSupplierDialog
+          onCreated={(id) => {
+            form.setValue("supplierId", id, { shouldDirty: true, shouldValidate: true });
+            setIsAddingSupplier(false);
+          }}
+          onClose={() => setIsAddingSupplier(false)}
+        />
+      )}
+      {correction && (
+        <ReasonDialog
+          title="Correct this confirmed bill?"
+          description={`${bill?.purchaseNumber ?? "The bill"} is cancelled and replaced. Stock and the creditor's ledger change accordingly. The reason is recorded.`}
+          submitLabel="Correct bill"
+          onClose={() => setCorrection(undefined)}
+          onSubmit={(reason) => correct(correction, reason)}
+        />
+      )}
+      {printout}
       {dialog}
     </>
   );
@@ -235,15 +363,18 @@ export function EditPurchaseBillPage() {
   const { id = "" } = useParams();
   const today = useToday();
   const { data: bill, error, isFetchedAfterMount, refetch } = bills.useDetails(id, { fresh: "once" });
+  const mayAmend = useAllowed(AMEND_BILLS);
   if (error) return <ErrorState error={error} onRetry={() => void refetch()} />;
   // Not from the cache, or old values could be saved again.
   if (!bill || !isFetchedAfterMount || !today) return <LoadingSkeleton lines={8} />;
-  if (bill.status !== "DRAFT") return <Navigate to={`/purchase-bills/${id}`} replace />;
+  const isConfirmed = bill.status === "CONFIRMED";
+  if (bill.editBlockedBy !== null || (isConfirmed && !mayAmend))
+    return <Navigate to={`/purchase-bills/${id}`} replace />;
   return (
     <>
       <PageHeader
         crumb="Edit"
-        title="Edit draft purchase bill"
+        title={isConfirmed ? `Edit ${bill.purchaseNumber}` : "Edit draft purchase bill"}
         description={`${bill.supplierName} · Invoice ${bill.supplierInvoiceNumber}`}
         parents={[BILLS_CRUMB, { label: `Invoice ${bill.supplierInvoiceNumber}`, to: `/purchase-bills/${id}` }]}
       />

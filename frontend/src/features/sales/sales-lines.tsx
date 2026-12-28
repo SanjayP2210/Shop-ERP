@@ -15,12 +15,12 @@ import { Input } from "@/components/ui/input";
 import { type Product, products } from "@/features/catalog";
 import { BatchSelect, useProductStock } from "@/features/inventory";
 import { isMore } from "@/lib/amounts";
-import { formatMoney, formatPercent, formatQuantity, formatUnitPrice, NO_VALUE } from "@/lib/format";
+import { formatMoney, formatQuantity, formatUnitPrice, NO_VALUE } from "@/lib/format";
 import { useCan } from "@/lib/permissions";
 import { exceedsMrp, lineAmount, onPriceBasis, priceOf } from "./calculation";
-import type { SaleForm, SaleInput, SaleLineForm } from "./schemas";
+import type { SaleForm, SaleValues, SaleLineForm } from "./schemas";
 
-type Form = UseFormReturn<SaleForm, unknown, SaleInput>;
+type Form = UseFormReturn<SaleForm, unknown, SaleValues>;
 
 export interface PriceBasis {
   /** Of this sale. Undefined for a new one of a user who may not see the settings. */
@@ -48,7 +48,9 @@ function newLine(product: Product, basis: PriceBasis): SaleLineForm {
       unit: product.unit.symbol,
       decimalPlaces: product.unit.decimalPlaces,
       trackBatches: product.trackBatches,
+      hsnCode: product.hsnCode,
       mrp: product.mrp ?? "",
+      gstRate: product.gstRate,
     },
     batchId: "",
     mrp: product.mrp ?? "",
@@ -61,10 +63,10 @@ function newLine(product: Product, basis: PriceBasis): SaleLineForm {
   };
 }
 
-const priceLabel = (pricesIncludeTax: boolean | undefined) =>
-  pricesIncludeTax === undefined ? "Price" : pricesIncludeTax ? "Price with GST" : "Price without GST";
+const basisHint = (pricesIncludeTax: boolean | undefined) =>
+  pricesIncludeTax === undefined ? undefined : pricesIncludeTax ? "Includes GST" : "GST is added";
 
-function LineAmount({ control, index }: { control: Control<SaleForm, unknown, SaleInput>; index: number }) {
+function LineAmount({ control, index }: { control: Control<SaleForm, unknown, SaleValues>; index: number }) {
   // The line that was just removed is watched once more.
   const line = useWatch({ control, name: `items.${index}` }) as SaleLineForm | undefined;
   const amount = line && lineAmount(line);
@@ -78,7 +80,7 @@ function StockNote({
   product,
   productId,
 }: {
-  control: Control<SaleForm, unknown, SaleInput>;
+  control: Control<SaleForm, unknown, SaleValues>;
   index: number;
   product: SaleLineForm["product"];
   productId: string;
@@ -121,16 +123,10 @@ function PriceField({
     ) : (
       "Empty takes the selling price of the product"
     )
-  ) : undefined;
-  return (
-    <DecimalField
-      label={priceLabel(pricesIncludeTax)}
-      prefix="₹"
-      error={error}
-      hint={hint}
-      {...register(`items.${index}.unitPrice`)}
-    />
+  ) : (
+    basisHint(pricesIncludeTax)
   );
+  return <DecimalField label="Price" prefix="₹" error={error} hint={hint} {...register(`items.${index}.unitPrice`)} />;
 }
 
 function Line({
@@ -153,11 +149,14 @@ function Line({
   onDone: () => void;
 }) {
   const { register, control, setValue } = form;
-  const canViewStock = useCan()("inventory:view");
+  const can = useCan();
+  const canViewStock = can("inventory:view");
+  // As for the rate of the product itself. The API decides.
+  const canChangeRate = can("products:update-prices");
   const [hasBatch, setHasBatch] = useState(product.trackBatches ?? batchId !== "");
   // The product can have got batch tracking after the line was entered. The API then asks for the batch.
   if (errors?.batchId && !hasBatch) setHasBatch(true);
-  const [gstRate, mrp] = useWatch({ control, name: [`items.${index}.gstRate`, `items.${index}.mrp`] });
+  const mrp = useWatch({ control, name: `items.${index}.mrp` });
 
   const onKeyDown = (event: KeyboardEvent) => {
     // Enter would save the bill. The lists that open over the line are not part of it.
@@ -175,14 +174,7 @@ function Line({
             {product.name}
           </p>
           <p className="truncate text-xs text-muted-foreground">
-            {[
-              product.code,
-              product.unit,
-              gstRate && `GST ${formatPercent(gstRate)}`,
-              mrp && `MRP ${formatUnitPrice(mrp)}`,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
+            {[product.code, product.unit, mrp && `MRP ${formatUnitPrice(mrp)}`].filter(Boolean).join(" · ")}
           </p>
           {canViewStock && <StockNote control={control} index={index} product={product} productId={productId} />}
           {errors?.productId?.message && <p className="text-xs text-destructive">{errors.productId.message}</p>}
@@ -200,7 +192,7 @@ function Line({
           </Button>
         </div>
       </div>
-      <div className="grid grid-cols-2 items-start gap-3 @xl:grid-cols-4 @3xl:grid-cols-5">
+      <div className="grid grid-cols-2 items-start gap-3 @xl:grid-cols-4 @3xl:grid-cols-6">
         {hasBatch && (
           <FormField
             label="Batch"
@@ -228,6 +220,8 @@ function Line({
                       onChange={(id, batch) => {
                         field.onChange(id);
                         setValue(`items.${index}.mrp`, batch?.mrp ?? product.mrp ?? "");
+                        setValue(`items.${index}.product.batchNumber`, batch?.batchNumber);
+                        setValue(`items.${index}.product.expiryDate`, batch?.expiryDate);
                       }}
                     />
                   )}
@@ -243,6 +237,14 @@ function Line({
           {...register(`items.${index}.quantity`)}
         />
         <PriceField form={form} index={index} error={errors?.unitPrice?.message} pricesIncludeTax={pricesIncludeTax} />
+        <DecimalField
+          label="GST rate (%)"
+          required
+          readOnly={!canChangeRate}
+          hint={canChangeRate ? undefined : "That of the product"}
+          error={errors?.gstRate?.message}
+          {...register(`items.${index}.gstRate`)}
+        />
         <DecimalField
           label="Line discount"
           prefix="₹"
@@ -269,7 +271,7 @@ export function SalesLines({ form, basis }: { form: Form; basis: PriceBasis }) {
     <FormSection
       title="Products"
       isGrid={false}
-      description="Search by name or code, or scan a barcode. Press Enter in a line to add the next product."
+      description="Search by name or code. Press Enter in a line to add the next product."
     >
       {fields.length > 0 && (
         <ol className="mb-4 divide-y border-b">

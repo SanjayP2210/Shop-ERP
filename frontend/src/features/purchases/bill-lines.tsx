@@ -18,6 +18,7 @@ const newLine = (product: Product, hasGstin: boolean): LineForm => ({
     name: product.name,
     code: product.productCode,
     unit: product.unit.symbol,
+    hsnCode: product.hsnCode,
     decimalPlaces: product.unit.decimalPlaces,
     trackBatches: product.trackBatches,
   },
@@ -57,6 +58,8 @@ function Line({
   onDone: () => void;
 }) {
   const [hasBatch, setHasBatch] = useState(isBatchTracked);
+  // New lines have none. One that was entered earlier still counts, so it is shown and sent again.
+  const earlierDiscount = useWatch({ control, name: `items.${index}.discountAmount` }) as string | undefined;
   // The product can have got batch tracking after the line was entered. The API then asks for the batch.
   if (errors?.batchNumber && !hasBatch) setHasBatch(true);
   const onKeyDown = (event: KeyboardEvent) => {
@@ -75,6 +78,8 @@ function Line({
           </p>
           <p className="truncate text-xs text-muted-foreground">
             {product.code} · {product.unit}
+            {earlierDiscount && ` · Less an earlier line discount of ${formatAmount(earlierDiscount)}`}
+            {!hasBatch && " · No batch tracking, so no expiry date"}
           </p>
           {errors?.productId?.message && <p className="text-xs text-destructive">{errors.productId.message}</p>}
         </div>
@@ -91,7 +96,7 @@ function Line({
           </Button>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4 @4xl:grid-cols-7">
+      <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4 @4xl:grid-cols-6">
         <DecimalField
           label={`Quantity (${product.unit})`}
           required
@@ -104,12 +109,6 @@ function Line({
           required
           error={errors?.unitPrice?.message}
           {...register(`items.${index}.unitPrice`)}
-        />
-        <DecimalField
-          label="Line discount"
-          prefix="₹"
-          error={errors?.discountAmount?.message}
-          {...register(`items.${index}.discountAmount`)}
         />
         <DecimalField
           label="GST rate (%)"
@@ -182,7 +181,7 @@ export function BillLines({ form, hasGstin }: { form: Form; hasGstin: boolean })
     <FormSection
       title="Products"
       isGrid={false}
-      description="Search by name or code, or scan a barcode. Press Enter in a line to add the next product."
+      description="Search by name or code. Press Enter in a line to add the next product."
     >
       {fields.length > 0 && (
         <ol className="mb-4 divide-y border-b">

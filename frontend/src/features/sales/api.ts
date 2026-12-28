@@ -3,7 +3,7 @@ import * as z from "zod";
 import { createDocuments, documentFields, useDocumentAction, useRequestKey } from "@/lib/documents";
 import { createResource, refresh, toSaved, withoutEmpty } from "@/lib/resource";
 import { api } from "@/lib/session";
-import type { DispatchInput, ReturnInput, SaleInput } from "./schemas";
+import type { CounterSaleInput, DispatchInput, ReturnInput, SaleInput } from "./schemas";
 
 const supplyType = z.enum(["INTRA_STATE", "INTER_STATE"]);
 export type SupplyType = z.infer<typeof supplyType>;
@@ -63,6 +63,8 @@ const saleItemSchema = z.object({
   lineDiscountAmount: z.string(),
   invoiceDiscountShare: z.string(),
   gstRate: z.string(),
+  /** The rate was entered for this line, and is not that of the product. */
+  gstRateEntered: z.boolean(),
   lineTotal: z.string(),
   returnedQuantity: z.string(),
   dispatchableQuantity: z.string(),
@@ -91,6 +93,23 @@ export const sales = createDocuments<Sale, SaleDetails, SaleInput>({
   affects: ISSUED,
   confirmsVersion: true,
 });
+
+/** A sale to somebody who may not be a debtor yet. The API adds them together with the sale. */
+export function useCreateCounterSale() {
+  const client = useQueryClient();
+  const key = useRequestKey();
+  return useMutation({
+    mutationFn: async (input: CounterSaleInput) => {
+      const body = withoutEmpty({ ...input, customer: withoutEmpty(input.customer) });
+      return toSaved(await api.post("/sales/counter", saleDetailsSchema, body, { idempotencyKey: key.of(body) }));
+    },
+    onSuccess: (saved) => {
+      key.finish();
+      client.setQueryData(["/sales", "details", saved.data.id], saved.data);
+      refresh(client, ["/sales", "/customers"]);
+    },
+  });
+}
 
 export const useCancelSale = () =>
   useDocumentAction("/sales", "cancel", saleDetailsSchema, ISSUED, ({ reason }: { id: string; reason: string }) => ({

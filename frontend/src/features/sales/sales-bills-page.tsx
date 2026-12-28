@@ -195,12 +195,12 @@ export function SalesBillsPage() {
     <>
       <PageHeader
         title="Sales bills"
-        description="Invoices to customers. Confirming one takes its goods out of stock."
+        description="Invoices to debtors. Confirming one takes its goods out of stock."
         actions={addButton}
       />
       <ResourceList
         label="Sales bills"
-        searchLabel="Search by bill number or customer"
+        searchLabel="Search by bill number or debtor"
         params={params}
         query={query}
         columns={columns}
@@ -230,9 +230,9 @@ export function SalesBillsPage() {
             <PermissionGuard require={["customers:view"]}>
               <RecordSelect
                 resource={customers}
-                label="Customer"
-                noneLabel="All customers"
-                placeholder="All customers"
+                label="Debtor"
+                noneLabel="All debtors"
+                placeholder="All debtors"
                 value={params.filters.customerId ?? ""}
                 onChange={(id) => params.setFilter("customerId", id)}
                 className="w-48"
@@ -243,7 +243,7 @@ export function SalesBillsPage() {
         }
         empty={
           <EmptyState title="No sales bills yet" action={addButton}>
-            Bill a customer to sell goods.
+            Bill a debtor to sell goods.
           </EmptyState>
         }
       />
