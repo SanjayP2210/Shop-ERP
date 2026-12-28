@@ -49,6 +49,15 @@ export interface Warning {
 /** The same text in any case. Prisma does not escape the wildcards here either. */
 export const equalsText = (text: string) => ({ equals: containsText(text).contains, mode: "insensitive" }) as const;
 
+/**
+ * How the same Indian mobile number can have been entered: with the country code, with a zero, or without both. Any
+ * other number is only the same as itself.
+ */
+export function samePhones(phone: string): string[] {
+  const mobile = /^(?:\+?91|0)?([6-9][0-9]{9})$/.exec(phone)?.[1];
+  return mobile ? [mobile, `0${mobile}`, `91${mobile}`, `+91${mobile}`] : [phone];
+}
+
 type SameParty = { name: ReturnType<typeof equalsText> } | { phone: string };
 
 /**

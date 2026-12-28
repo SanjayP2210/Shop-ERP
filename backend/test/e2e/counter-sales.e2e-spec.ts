@@ -85,6 +85,31 @@ describe("counter sales and entered GST rates", () => {
       expect((await customers("Meena Shah"))[0]!.billing_address).toBeNull();
     });
 
+    it("finds a debtor by the same number in another form, and by the address without a number", async () => {
+      const productId = await stocked();
+      const sell = async (customer: Row) => {
+        const response = await p.staff.post(COUNTER, request(productId, customer));
+        return { id: data(response, 201).customerId as string, warnings: response.body.meta.warnings as Row[] };
+      };
+      const number = phone();
+      const first = await sell({ name: "Leela Nair", phone: `+91 ${number}`, billingAddress: "7 Lake View" });
+      for (const spelling of [number, `0${number}`, `91${number}`]) {
+        expect((await sell({ name: "Leela Nair", phone: spelling })).id).toBe(first.id);
+      }
+      expect((await sell({ name: "leela nair", billingAddress: "7 lake view" })).id).toBe(first.id);
+      expect(await customers("Leela Nair")).toHaveLength(1);
+
+      // Two people of one name at one address. Without a number nobody can tell which of them it is.
+      const father = await sell({ name: "Kiran Rao", phone: phone(), billingAddress: "5 Lane" });
+      const son = await sell({ name: "Kiran Rao", phone: phone(), billingAddress: "5 Lane" });
+      expect(son.id).not.toBe(father.id);
+      const unknown = await sell({ name: "Kiran Rao", billingAddress: "5 Lane" });
+      expect([father.id, son.id]).not.toContain(unknown.id);
+      expect(unknown.warnings).toEqual([{ field: "name", message: "Another debtor has this name" }]);
+      // From now on it is the one without a number.
+      expect((await sell({ name: "Kiran Rao", billingAddress: "5 Lane" })).id).toBe(unknown.id);
+    });
+
     it("does not take two people for one", async () => {
       const productId = await stocked();
       const number = phone();
@@ -186,7 +211,7 @@ describe("counter sales and entered GST rates", () => {
         igstAmount: "0",
         grandTotal: "105",
       });
-      expect(intra.items[0]).toMatchObject({ gstRate: "5", gstRateEntered: true });
+      expect(intra.items[0]).toMatchObject({ gstRate: "5", listGstRate: "18" });
 
       const customerId = data(await p.admin.post(CUSTOMERS, { name: "Mumbai Clinic", stateCode: "27" }), 201).id;
       const inter = await draft(items, { customerId });
@@ -227,17 +252,40 @@ describe("counter sales and entered GST rates", () => {
       expect(data(await p.staff.post(`${SALES}/${id}/confirm`, {}), 200).items[0].gstRate).toBe("12");
       // The rate of the product is no change.
       const usual = await draft([{ ...line, gstRate: "18.00" }], {}, p.staff);
-      expect(usual.items[0]).toMatchObject({ gstRate: "18", gstRateEntered: false });
+      expect(usual.items[0]).toMatchObject({ gstRate: "18", listGstRate: "18" });
     });
 
     it("is no longer that of the product, whose later changes only outdate other lines", async () => {
       const productId = await stocked();
       const entered = await draft([{ productId, quantity: "1", gstRate: "12" }]);
       const usual = await draft([{ productId, quantity: "1" }]);
-      data(await p.admin.patch(`/api/v1/products/${productId}`, { gstRate: "5" }), 200);
+      data(await p.admin.patch(`/api/v1/products/${productId}`, { gstRate: "28" }), 200);
       const confirm = (id: string) => p.admin.post(`${SALES}/${id}/confirm`, {});
       await p.refused(() => confirm(usual.id), 409, "SALE_OUTDATED");
-      expect(data(await confirm(entered.id), 200).items[0].gstRate).toBe("12");
+      expect(data(await confirm(entered.id), 200).items[0]).toMatchObject({ gstRate: "12", listGstRate: "28" });
+    });
+
+    it("neither looks like a discount nor hides one, because each price is compared without its own GST", async () => {
+      const confirm = (id: string, browser = p.staff) => browser.post(`${SALES}/${id}/confirm`, {});
+      // 118 with 18% and 105 with 5% are both 100 without GST.
+      const same = [{ productId: await stocked(), quantity: "1", unitPrice: "105", gstRate: "5" }];
+      const level = await draft(same);
+      expect(level.effectiveDiscountPercent).toBe("0");
+      data(await confirm(level.id), 200);
+
+      // 105 with 5% is 100 without GST, and 105 with 18% only 88.98. That is more than staff may give.
+      const productId = await stocked({ gst_rate: "5", selling_price: "105" });
+      const line = { productId, quantity: "1", unitPrice: "105", gstRate: "18" };
+      const lowered = await draft([line]);
+      expect(lowered.effectiveDiscountPercent).toBe("11.017");
+      await p.refused(() => confirm(lowered.id), 403, "DISCOUNT_NOT_AUTHORIZED");
+      // Five percent less with GST is 15 percent less without it, also when staff change the price of the draft.
+      const items = [{ ...line, unitPrice: "99.75" }];
+      const cheaper = data(await p.staff.patch(`${SALES}/${lowered.id}`, { items }), 200);
+      expect(cheaper.effectiveDiscountPercent).toBe("15.4662");
+      await p.refused(() => confirm(lowered.id), 403, "DISCOUNT_NOT_AUTHORIZED");
+      const authorized = p.admin.post(`${SALES}/${lowered.id}/confirm`, { updatedAt: cheaper.updatedAt });
+      expect(data(await authorized, 200).discountAuthorizedById).toBe(p.adminAccount.id);
     });
 
     it("counts for the MRP, and must be a rate", async () => {

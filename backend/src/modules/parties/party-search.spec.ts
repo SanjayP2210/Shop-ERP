@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
-import { duplicateWarnings } from "./duplicates.ts";
+import { duplicateWarnings, samePhones } from "./duplicates.ts";
 import { partyMatches } from "./party-search.ts";
 
 const fields = (search: string) => partyMatches(search).flatMap((filter) => Object.keys(filter));
@@ -32,4 +32,19 @@ describe("duplicateWarnings", () => {
     ]);
     expect(compared).toEqual([{ name: { equals: "A\\_B", mode: "insensitive" } }, { phone: "9876543210" }]);
   });
+});
+
+describe("samePhones", () => {
+  it.each(["9876543210", "09876543210", "919876543210", "+919876543210"])("knows %s as one mobile number", (phone) => {
+    expect(samePhones(phone).sort()).toEqual(["+919876543210", "09876543210", "919876543210", "9876543210"]);
+  });
+
+  it.each(["9198765432", "0281234567", "+447911123456", "123456"])(
+    "leaves %s as it is, or finds only itself",
+    (phone) => {
+      // The first is a mobile number that happens to start like the country code.
+      expect(samePhones(phone)).toContain(phone);
+      expect(samePhones(phone)).toHaveLength(phone === "9198765432" ? 4 : 1);
+    },
+  );
 });

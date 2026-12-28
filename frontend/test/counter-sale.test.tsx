@@ -81,14 +81,26 @@ describe("counter sale", () => {
       "POST /sales": () => ok(draftSale, { message: "Sale created", meta: { warnings: [] } }),
     });
     await addMask(user, "1");
-    await user.type(screen.getByLabelText("Mobile number"), "98000 00001");
-    await user.click(await screen.findByRole("button", { name: /Use Example Hospital/ }));
+    // The country code does not matter, whichever way the number was saved.
+    await user.type(screen.getByLabelText("Mobile number"), "+91 98000 00001");
+    await user.click(await screen.findByRole("button", { name: "Use Example Hospital · 9800000001 · Ahmedabad" }));
     expect(await screen.findByRole("combobox", { name: "Debtor: Example Hospital" })).toBeInTheDocument();
     await save(user);
     await waitFor(() => expect(api.to("POST /sales")).toHaveLength(1));
     expect(api.to("POST /sales")[0]?.body).toMatchObject({ customerId: "customer-1" });
     expect(api.to("POST /sales")[0]?.body).not.toHaveProperty("customer");
     expect(api.to("POST /sales/counter")).toHaveLength(0);
+  });
+
+  it("offers a debtor of the same name, but not one whose name only contains it", async () => {
+    const other = { ...customer, id: "customer-2", name: "Example Hospital Annex" };
+    const { user } = await openAs(undefined, "/counter-sale", {
+      ...routes,
+      "GET /customers": () => page([customer, other]),
+    });
+    await user.type(await screen.findByLabelText(/^Customer name/), "example hospital");
+    expect(await screen.findByRole("button", { name: /^Use Example Hospital · / })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Annex/ })).not.toBeInTheDocument();
   });
 
   it("shows what the API refuses at the field of the debtor", async () => {
@@ -161,7 +173,7 @@ describe("the GST rate of a sales line", () => {
   });
 
   it("is sent again for a line that was saved with another rate", async () => {
-    const sale = { ...draftSale, items: [{ ...saleItem, gstRate: "5", gstRateEntered: true }] };
+    const sale = { ...draftSale, items: [{ ...saleItem, gstRate: "5", listGstRate: "12" }] };
     const { user, api } = await openAs(undefined, "/sales-bills/sale-1/edit", {
       ...created,
       "GET /sales/:id": () => ok(sale),

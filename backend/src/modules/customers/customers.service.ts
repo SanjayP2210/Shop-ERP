@@ -14,6 +14,7 @@ import {
   nextPartyCode,
   partyMatches,
   rejectDuplicates,
+  samePhones,
   stateOf,
 } from "../parties/index.ts";
 import { TenantsService } from "../tenants/index.ts";
@@ -167,8 +168,7 @@ export class CustomersService {
   }
 
   /**
-   * The customer of a counter sale. Somebody with the same phone number and name is the same customer. Without a phone
-   * number, only the same name and address count, because two people can share a name. Anybody else is added.
+   * The customer of a counter sale: somebody who is known already, or a new customer with these details.
    *
    * @param stateCode Where the goods are handed over, which is the shop.
    */
@@ -180,22 +180,11 @@ export class CustomersService {
   ): Promise<{ id: string; warnings: Warning[] }> {
     const { tenantId } = scope;
     await lockNewParties(tx, tenantId, "customer");
-    const same = phone
-      ? { phone, name: equalsText(name) }
-      : billingAddress && { phone: null, name: equalsText(name), billingAddress: equalsText(billingAddress) };
-    const known =
-      same &&
-      (await tx.customer.findFirst({
-        where: { tenantId, ...same },
-        select: { id: true, status: true, billingAddress: true },
-        // An active one first, then the oldest.
-        orderBy: [{ status: "asc" }, { createdAt: "asc" }, { id: "asc" }],
-      }));
+    const known = await this.findSame(tx, tenantId, { name, phone, billingAddress });
     if (!known) {
       const customerCode = await nextPartyCode(tx, tenantId, "customer");
       const customer = await this.insert(tx, scope, { name, phone, billingAddress, stateCode, customerCode });
-      const others = phone ? await this.warnings(tx, tenantId, customer.id, { phone }) : [];
-      return { id: customer.id, warnings: others };
+      return { id: customer.id, warnings: await this.warnings(tx, tenantId, customer.id, { name, phone }) };
     }
     if (known.status !== "ACTIVE") {
       const message = "This debtor exists already, but is inactive. Activate it first";
@@ -205,6 +194,31 @@ export class CustomersService {
     const isOtherAddress = billingAddress !== null && billingAddress !== known.billingAddress;
     const kept = { field: "customer.billingAddress", message: "The address of the debtor was not changed" };
     return { id: known.id, warnings: [{ field: "customer.name", message }, ...(isOtherAddress ? [kept] : [])] };
+  }
+
+  /**
+   * Somebody with the same phone number and name is the same customer. Without a phone number, the name and the address
+   * have to be the same, because two people can share a name. If that fits several, they cannot be told apart, and only
+   * one who gave no phone number either is meant. An inactive one is found only if no active one fits.
+   */
+  private async findSame(
+    tx: TenantClient,
+    tenantId: string,
+    { name, phone, billingAddress }: { name: string; phone: string | null; billingAddress: string | null },
+  ) {
+    if (phone === null && billingAddress === null) return undefined;
+    const matches = await tx.customer.findMany({
+      where: {
+        tenantId,
+        name: equalsText(name),
+        ...(phone === null ? { billingAddress: equalsText(billingAddress!) } : { phone: { in: samePhones(phone) } }),
+      },
+      select: { id: true, status: true, phone: true, billingAddress: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    const active = matches.filter(({ status }) => status === "ACTIVE");
+    if (active.length === 0) return matches[0];
+    return phone !== null || active.length === 1 ? active[0] : active.find((match) => match.phone === null);
   }
 
   /** Also changes an inactive customer. Documents keep the details they were confirmed with. */
