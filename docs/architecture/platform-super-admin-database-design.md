@@ -1,6 +1,6 @@
 # Platform Super Admin: Database Design
 
-**Status: Proposed (2026-12-28). No model, migration, role or grant exists for anything here.** Context: [architecture](platform-super-admin-architecture.md), [ADR-011](../decisions/ADR-011-platform-tenant-data-isolation.md).
+**Status: the parts of [R-A](../platform-super-admin-implementation-roadmap.md#r-a-identity-and-database-foundation-mvp) are implemented (2026-12-28) in the migration `platform_foundation`; the rest is proposed.** No application code uses them yet. Context: [architecture](platform-super-admin-architecture.md), [ADR-011](../decisions/ADR-011-platform-tenant-data-isolation.md).
 
 Conventions as in the [database architecture](database-architecture.md): UUID v7 primary keys, `timestamptz(3)` in UTC, foreign keys with `RESTRICT`, names in `snake_case`. Everything stays in the one schema, `public`.
 
@@ -219,6 +219,7 @@ Grants alone are not enough, because this role manages identities and can set `a
 | Guard | Kind | Stops |
 | --- | --- | --- |
 | Membership insert only while `first_activated_at` is empty, after locking the business row; only as `ACTIVE` without the platform mark, and only for an account without a password | Trigger | Adding itself to a running business, also in parallel with activation, or planting a member to enable later |
+| Only the platform sets `disabled_by_platform_at`, and only on an `INACTIVE` membership. Any status that another role writes clears it, also an unchanged one | Trigger and check | Undoing what the business decided (NF-11) |
 | Membership update only `ACTIVE` to `INACTIVE` setting `disabled_by_platform_at`, or back when it was set, after locking the business row | Trigger | Re-activating someone the business removed, or faking the mark |
 | Invitation insert only while `first_activated_at` is empty and the user has no password, after locking the business row; `consumed_at` and `revoked_at` must be empty (the last part for every role) | Trigger | Taking over an account or a running business |
 | `consumed_at` and `revoked_at` only from empty to set; business, user, token, creation and expiry never change (every role) | Trigger | Reviving or extending an invitation |
@@ -236,7 +237,11 @@ Grants alone are not enough, because this role manages identities and can set `a
 
 The guards for the platform group do not apply to other roles, a superuser included, so test setup still works. Guards marked "every role" also bind `shop_erp_owner`, which runs the migrations and is not a superuser. The migration therefore fills `first_activated_at` of existing businesses **before** it creates the triggers. A trigger that cannot read what it needs refuses.
 
-**What enforces what.** The guards above are database rules. That a password is created only through redemption is **application** logic: the business role can insert credentials. The schema owner and the server operator are restrained by none of this. None of it has been run in PostgreSQL.
+**What enforces what.** The guards above are database rules. That a password is created only through redemption is **application** logic: the business role can insert credentials. The schema owner and the server operator are restrained by none of this. The guards of R-A are [tested](#proof-by-tests) in PostgreSQL; the redemption steps are, too, as SQL, because the endpoint comes with R-E.
+
+The time of a platform audit record, and of a record that the platform adds to a business's log, is always that of the database. `setup_completed_at` cannot be cleared.
+
+Not restricted by the database: the platform may set `ACTIVE` to `INACTIVE` ([OD-13](platform-super-admin-architecture.md#open-decisions) is open), and disable the last owner (a rule of R-F).
 
 ## Views, functions and procedures
 
@@ -264,7 +269,7 @@ Code that uses the business connection with another tenant's ID is not stopped b
 
 ## Proof by tests
 
-Against PostgreSQL, signed in as `shop_erp_platform_api`:
+Against PostgreSQL, signed in as a login of `shop_erp_platform`: `backend/test/platform-role.test.ts`, `platform-lifecycle.test.ts` and `platform-migration.test.ts`. [`verify-database.sh`](../../.github/scripts/verify-database.sh) repeats the main checks as `shop_erp_platform_api`, with the roles of staging.
 
 | Test | Expects |
 | --- | --- |
@@ -284,7 +289,9 @@ Against PostgreSQL, signed in as `shop_erp_platform_api`:
 
 ## Deploying to an existing installation
 
+The steps are in the [runbook](../deployment/staging-runbook.md#add-the-platform-roles).
+
 1. An operator creates both new roles: `01-roles.sh` runs only on an empty volume. On a server, the login gets **no password** until OD-16 is decided, so nothing can use it. Tests set one in their own throwaway database.
 2. The migration fails without changing anything if they are missing, because the schema owner may not create roles.
-3. `staging.sh` compares the list of roles exactly, and its `restore` grants `CONNECT` to named roles only. Both gain the new roles in the same release, or a restored database keeps the API down.
-4. Dumps then hold platform password hashes and encrypted TOTP secrets. The MFA key is kept apart and must survive for a restore to work.
+3. `staging.sh` compares the list of roles exactly, and its `restore` grants `CONNECT` to named roles only. Both accept a server with and without the new roles, from the release before R-A on (NF-08).
+4. From R-B on, dumps hold platform password hashes and encrypted TOTP secrets. The MFA key is kept apart and must survive for a restore to work.

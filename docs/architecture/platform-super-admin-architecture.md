@@ -1,6 +1,6 @@
 # Platform Super Admin: Architecture
 
-**Status: ADR-005, 009, 011 and 012 [approved](#decided) (2026-12-28); the rest is proposed. Nothing under "Proposed architecture" exists.** [Requirements](../requirements/platform-super-admin-requirements.md) | [Testing and CI](../platform-super-admin-testing.md) | [Security review](platform-super-admin-security-review.md) | [Security](platform-super-admin-security-design.md) | [Database](platform-super-admin-database-design.md) | [API](platform-super-admin-api-design.md) | [Screens](../frontend/platform-super-admin-ui-design.md) | [Roadmap](../platform-super-admin-implementation-roadmap.md)
+**Status: ADR-005, 009, 011 and 012 [approved](#decided) (2026-12-28); the rest is proposed. Of the "Proposed architecture" only the database foundation (R-A) exists.** [Requirements](../requirements/platform-super-admin-requirements.md) | [Testing and CI](../platform-super-admin-testing.md) | [Security review](platform-super-admin-security-review.md) | [Security](platform-super-admin-security-design.md) | [Database](platform-super-admin-database-design.md) | [API](platform-super-admin-api-design.md) | [Screens](../frontend/platform-super-admin-ui-design.md) | [Roadmap](../platform-super-admin-implementation-roadmap.md)
 
 ## Current implementation
 

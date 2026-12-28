@@ -2,7 +2,7 @@
 
 ## Status
 
-**Approved** by the maintainer on 2026-12-28. Not implemented. [Approval](#approval), [revisions](#revisions).
+**Approved** by the maintainer on 2026-12-28. Role, grants and guards are implemented (R-A), the connection is not. [Approval](#approval), [revisions](#revisions).
 
 ## Context
 
@@ -12,7 +12,7 @@ The API signs in to PostgreSQL with one restricted role (`shop_erp_app`). Tenant
 
 - A second group role, `shop_erp_platform`, with its login `shop_erp_platform_api`, used only by the platform module and its commands, through their own connection. Neither inherits from the business roles.
 - It has column-level grants on platform tables, on the registry and identity data it manages, and on the configuration of a new business. It has **no grant** on any table of products, stock, parties, documents, payments, ledgers, account entries or expenses, nor on business sessions or password reset tokens.
-- Because it manages identities and can set any tenant, [triggers and restrictive RLS policies](../architecture/platform-super-admin-database-design.md#guards) are designed to refuse it in a business that an owner has activated. This is not yet tested, and does not cover code that uses the business connection (NF-04).
+- Because it manages identities and can set any tenant, [triggers and restrictive RLS policies](../architecture/platform-super-admin-database-design.md#guards) are designed to refuse it in a business that an owner has activated. This is [tested](../architecture/platform-super-admin-database-design.md#proof-by-tests), and does not cover code that uses the business connection (NF-04).
 - The business role has no grant on platform identity, and cannot read the platform log. With support access it may insert one kind of row there.
 - Platform-owned tables that refer to a business use `business_id`, not `tenant_id`, which keeps its meaning of "tenant-owned".
 - One schema, `public`. No `SECURITY DEFINER` function and no view without `security_invoker`; tests enforce it.

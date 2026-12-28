@@ -2,7 +2,7 @@
 
 ## Status
 
-**Approved** by the maintainer on 2026-12-28. Not implemented. [Approval](#approval), [revisions](#revisions).
+**Approved** by the maintainer on 2026-12-28. The table is implemented (R-A), its writer is not. [Approval](#approval), [revisions](#revisions).
 
 ## Context
 

@@ -1,6 +1,6 @@
 # Platform Super Admin: Implementation Roadmap
 
-**Status: Proposed (2026-12-28). Only R-0 (CI) is done; no platform task has started.** Each task is its own branch and pull request, and needs approval. Tests and CI: [testing](platform-super-admin-testing.md).
+**Status (2026-12-28): R-0 (CI) is done and R-A is in review. The other tasks are proposed.** Each task is its own branch and pull request, and needs approval. Tests and CI: [testing](platform-super-admin-testing.md).
 
 ## Before the first task
 
@@ -42,17 +42,17 @@ Approving the ADRs does not start R-A. It is a separate task with its own review
 
 **Before R-A starts**
 
-- [ ] The maintainer approves R-A as a task.
+- [x] The maintainer approved R-A as a task on 2026-12-28.
 - [x] `status_before_suspension` is kept ([ADR-012](decisions/ADR-012-business-lifecycle-and-owner-provisioning.md#settled-on-2026-12-28)).
 - [x] OD-16 is [deferred](architecture/platform-super-admin-architecture.md#deferred-od-16) and does not block R-A: the platform role is used only in controlled tests and database validation.
 
 **R-A delivers**
 
-- [ ] The platform identity table, `platform_administrators`, with no credential.
-- [ ] The separate platform role and login, with least-privilege grants and guards.
-- [ ] `BusinessStatus` and `first_activated_at`.
-- [ ] The platform audit table: append-only, no automatic deletion, no IP address collected.
-- [ ] Owner provisioning data: `owner_invitations` and the membership and user columns.
+- [x] The platform identity table, `platform_administrators`, with no credential.
+- [x] The separate platform role and login, with least-privilege grants and guards.
+- [x] `BusinessStatus` and `first_activated_at`.
+- [x] The platform audit table: append-only, no automatic deletion, no IP address collected.
+- [x] Owner provisioning data: `owner_invitations` and the membership and user columns.
 
 **R-A does not deliver** `platform_credentials`, `platform_recovery_codes`, `platform_setup_tokens`, `platform_mfa_replacements`, `platform_sessions` or `platform_refresh_tokens`. They are deferred until ADR-006 and ADR-008 are reviewed and approved. An invitation token belongs to owner provisioning (ADR-012, approved) and stays in R-A.
 
@@ -60,15 +60,15 @@ Until R-B is built, **no platform administrator can sign in**. R-A adds no tempo
 
 **R-A is accepted when**
 
-- [ ] Tests signed in as the restricted PostgreSQL roles, not only a superuser, cover grants, RLS, triggers and cross-tenant isolation, and show that the platform role cannot reach business operational records ([proof by tests](architecture/platform-super-admin-database-design.md#proof-by-tests)).
-- [ ] The migration runs as `shop_erp_owner` on a copy with data, and rollback is rehearsed: restoring the backup taken before the release. The previous version does not run on a migrated database ([runbook](deployment/staging-runbook.md)), so data entered since is lost.
-- [ ] Database-level security tests cover invitation redemption and business activation, replay and parallel attempts included. The public endpoint and its tests come with R-E.
-- [ ] The R-A rows of the [risk register](architecture/platform-super-admin-security-review.md#risk-register) are closed or explicitly deferred.
+- [x] Tests signed in as the restricted PostgreSQL roles, not only a superuser, cover grants, RLS, triggers and cross-tenant isolation, and show that the platform role cannot reach business operational records ([proof by tests](architecture/platform-super-admin-database-design.md#proof-by-tests)).
+- [x] The migration runs as `shop_erp_owner` on data, and rollback is rehearsed, both outside the VM: restoring the backup taken before the release. The previous version does not run on a migrated database ([runbook](deployment/staging-runbook.md)), so data entered since is lost.
+- [x] Database-level security tests cover invitation redemption and business activation, replay and parallel attempts included. The public endpoint and its tests come with R-E.
+- [ ] The R-A rows of the [risk register](architecture/platform-super-admin-security-review.md#risk-register) are closed or explicitly deferred. All but **NF-04**, where two documents contradict each other and the maintainer decides.
 
 **Before the new roles are deployed**
 
 - [ ] A release that makes `staging.sh` accept the new roles is deployed first (NF-08).
-- [ ] An operator creates the roles. Each deployment step needs approval.
+- [ ] An operator creates the roles ([steps](deployment/staging-runbook.md#add-the-platform-roles)). Each deployment step needs approval.
 
 ### R-B: Authentication and authorization (MVP)
 

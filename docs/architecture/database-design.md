@@ -38,6 +38,8 @@ Business keys are unique per tenant: product code, barcode, supplier code, custo
 
 The migration creates `shop_erp_app`, a group role without login or password. It can only read and insert into history tables (stock movements, ledgers, audit log), can change stock adjustments only as drafts and dispatches only by cancelling them (triggers enforce both), and cannot delete dispatches, payments, allocations, opening balances or stock balances.
 
+The migration `platform_foundation` needs `shop_erp_platform`, the group role of the platform, and creates it where the schema owner may create roles. Its [grants and guards](platform-super-admin-database-design.md#grants) are described with the platform.
+
 A new tenant-owned table needs its own grants and policy in its migration. Tests fail if the policy is missing.
 
 ## Integrity enforced by the database
@@ -71,6 +73,7 @@ A new tenant-owned table needs its own grants and policy in its migration. Tests
 | An account has one posted opening balance | Partial unique index |
 | Allocation source and target are in effect and belong to one party | `check_allocation_parties` |
 | A supplier invoice number is confirmed once per supplier and financial year | Partial unique index |
+| A business is suspended only from, and returns only to, its recorded status; its first activation is permanent; invitations are used once; the platform audit log is append-only | [Platform guards](platform-super-admin-database-design.md#guards) |
 
 ### Left to the services
 

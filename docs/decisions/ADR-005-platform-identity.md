@@ -2,7 +2,7 @@
 
 ## Status
 
-**Approved** by the maintainer on 2026-12-28. Not implemented. [Approval](#approval). See the [platform architecture](../architecture/platform-super-admin-architecture.md).
+**Approved** by the maintainer on 2026-12-28. The registry is implemented (R-A), sign-in is not. [Approval](#approval). See the [platform architecture](../architecture/platform-super-admin-architecture.md).
 
 ## Context
 
