@@ -52,10 +52,22 @@ Each rejection rests on several independent checks (key, audience, issuer, type,
 | Refresh | Opaque, hashed, rotated; reuse revokes. Checks the session and the administrator again. Never raises what the session may do |
 | Sign-out | Ends the session; "everywhere" ends all |
 | Expiry | 30 minutes idle, 8 hours at most |
-| Revocation | Deactivation, reset, password or factor change end sessions at once |
+| Revocation | Deactivation, reset, password or factor change end sessions at once, including one that is just being opened ([order](#sign-in-and-revocation-at-the-same-moment)) |
 | Rate limit | Per address and account, stricter than business sign-in; also on setup, password change and step-up |
 | Lockout | After 5 failures, a delay doubling from 1 to 15 minutes, stored in the database. Never permanent. Failed step-up codes count. Unlocked by another administrator or the server command |
 | Step-up | A new TOTP code with the action (`X-Platform-Otp`) on every endpoint marked **S** in the [API design](platform-super-admin-api-design.md). Nothing is remembered. Recovery codes do not count |
+
+### Sign-in and revocation at the same moment
+
+A sign-in that checked the old credential must not open a session after that credential was replaced. Both sides take the same lock, `FOR NO KEY UPDATE` on the row in `platform_credentials`, and hold it until they commit.
+
+| Side | Under the lock |
+| --- | --- |
+| Sign-in, with a TOTP or a recovery code | Read again: password hash unchanged since it was verified, account `ACTIVE`, no lockout. Then check the code, mark it used and insert the session. A failure is counted and committed |
+| Step-up | Check the code and mark it used |
+| Confirming a new authenticator, password change, reset, disabling | Change the credential or status, **then** end the sessions |
+
+Whichever comes second sees what the first committed: the revocation ends the new session, or the sign-in finds a changed credential, or none, and gets the usual answer for a failure. The password is hashed before the lock is taken, so that slow hashing does not hold it. An operation that also needs the lock for the last administrator takes that one first. Business sign-in already works this way.
 
 ### Replacing the authenticator
 
@@ -67,7 +79,7 @@ The working authenticator stays in force until the new one is proven. The new se
 | Confirm | A code of the **new** authenticator, in the same open session. Locks the credential row and checks the pending row again |
 | Success, one transaction | New secret becomes active, its code marked used, new recovery codes, pending row deleted, **every session ended** including this one, audit record |
 | Wrong code | Counted and committed; after 5 the pending row is deleted. The old authenticator is unchanged |
-| Abandoned | Refused once expired; deleted at the next start or sign-in |
+| Abandoned | Refused once expired; deleted at the next start or sign-in, and by the [cleanup](platform-super-admin-database-design.md#cleanup-of-platform-sessions) |
 | Cancelled | Sign-out, password change, reset or disabling deletes it |
 
 A second start replaces the first, whose confirmation then fails. If confirmation keeps failing, sign in with the old authenticator, or with another recovery code, and start again. Recovery codes change only on success.
@@ -124,7 +136,7 @@ The first activation of a business is recorded once. After it, the platform API 
 
 ### Invitation redemption
 
-The business row is locked, activation and the token are checked again under the lock, the password is **inserted**, never updated, and activation revokes everything else prepared for that business ([steps](platform-super-admin-database-design.md#redemption-and-first-activation)). No session is issued.
+The business row is locked, activation and the token are checked again under the lock, the password is **inserted**, never updated, and activation revokes every other invitation and deactivates every other membership of that business ([steps](platform-super-admin-database-design.md#redemption-and-first-activation)). No session is issued.
 
 ### Manual links are for tests only
 
@@ -132,8 +144,11 @@ A manual link lets whoever holds it set the owner's password, and then hand that
 
 - **Forbidden for any real business, and never enabled in production.** This is not a workaround that can be accepted in writing.
 - Allowed only in an isolated test environment holding synthetic data.
-- A required setting `DEPLOYMENT_ENVIRONMENT` (`production`, `staging`, `test`; treated as `production` when unset) decides. **Startup fails** if `PLATFORM_MANUAL_INVITATIONS` is on in anything but `test`. `NODE_ENV` cannot decide this: staging runs with `production`.
-- The setting guards against mistakes. It does not restrain someone who controls the server.
+- The setting `DEPLOYMENT_ENVIRONMENT` decides: `production`, `staging` or `test`, written exactly so. It is optional, and unset means `production`. **Startup fails** for any other value, and if `PLATFORM_MANUAL_INVITATIONS` is on in anything but `test`. `NODE_ENV` cannot decide this: staging runs with `production`.
+- **Redeeming checks it too.** An invitation with `MANUAL` delivery is refused outside `test`, with the same answer as an unknown token. So a link does not work in a copy of a test database either.
+- `staging.sh` writes `DEPLOYMENT_ENVIRONMENT=staging`, and refuses to start or release with `test` or with the switch on.
+- With the switch on, every start logs a warning that manual links are enabled and that the server must not hold real data or be reachable from the internet.
+- This guards against mistakes. It does not restrain someone who controls the server, and a server started without `staging.sh` that is wrongly labelled `test` is only warned about.
 
 Staging is reachable from the internet, so it is not treated as isolated. Without an approved delivery method, the portal can create no business outside a test environment.
 
@@ -212,7 +227,7 @@ The platform log is separate from business audit logs in table, writer, permissi
 
 ## Secrets
 
-- New: `PLATFORM_JWT_SECRET`, `PLATFORM_MFA_KEY`, `PLATFORM_DATABASE_URL`, validated at startup.
+- New secrets: `PLATFORM_JWT_SECRET`, `PLATFORM_MFA_KEY`, `PLATFORM_DATABASE_URL`. New settings: `DEPLOYMENT_ENVIRONMENT`, `PLATFORM_MANUAL_INVITATIONS`. All are validated at startup.
 - Monitoring returns states and versions only.
 
 ## Support access controls (Phase 2, not in the first release)
@@ -240,18 +255,18 @@ No emergency override.
 | SR-06 | Tenant isolation is unchanged | The existing isolation tests pass |
 | SR-07 | A second factor is required | No session without a verified factor; a used code is refused; a recovery-code session can only replace the authenticator |
 | SR-08 | Guessing is limited | The sixth failure is delayed; answers do not reveal whether an account exists |
-| SR-09 | Revocation is immediate | The next request after disabling, sign-out or reset is refused |
+| SR-09 | Revocation is immediate | The next request after disabling, sign-out or reset is refused, also in a session whose sign-in overlapped it |
 | SR-10 | One first administrator | A second or concurrent bootstrap changes nothing; none is possible after any setup completed |
 | SR-11 | No plaintext credentials | No password, code or token in the database, logs, audit values or process arguments |
 | SR-12 | Every change and refusal is audited | A test per endpoint finds the record; a failed audit write leaves no change; a refused action leaves a record |
 | SR-13 | No administrator chooses a password for another account through the API | No endpoint accepts one; redemption only inserts |
 | SR-14 | Suspension is effective | Members are refused at once; neither the business role nor `business:reactivate` lifts it |
-| SR-15 | An activated business is closed to the platform role and API | After first activation, adding a member, inviting and changing its configuration are refused, also when attempted in parallel with activation |
+| SR-15 | An activated business is closed to the platform role and API | After first activation, adding a member, inviting and changing its configuration are refused, also when attempted in parallel with activation. Of what the platform prepared before, no invitation and no membership but the redeemer's stays active; the configuration stays. Nobody can use a business that was never activated |
 | SR-16 | Support access expires and is revocable | Refused after expiry, revocation and sign-out |
 | SR-17 | Support access is read-only and recorded | No support route changes data; each request has a record |
 | SR-18 | Step-up is enforced | A marked action without a new code answers `403 STEP_UP_REQUIRED` |
 | SR-19 | Invitations work once, before activation only | A used, revoked or expired token, one for an account with a password or for an activated business is refused; revoked and used marks cannot be cleared, nor expiry extended |
 | SR-20 | No IDOR | An ID of another business or a non-owner in a path answers `404` |
 | SR-21 | Audit records cannot be altered | Update, delete and truncate are refused to every application role |
-| SR-22 | Replacing an authenticator is safe | The old one works until the new one is confirmed; failure, expiry and a second start change nothing active; success ends all sessions and is audited |
-| SR-23 | Manual links exist only in tests | Startup fails with the switch on outside `test`; no link is returned there |
+| SR-22 | Replacing an authenticator is safe | The old one works until the new one is confirmed; failure, expiry and a second start change nothing active; success ends all sessions, one being opened at that moment included, and is audited |
+| SR-23 | Manual links exist only in tests | Outside `test`, unset and misspelt values included: startup fails with the switch on, no link is returned and none can be redeemed. `staging.sh` refuses `test` |

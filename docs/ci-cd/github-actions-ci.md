@@ -89,17 +89,14 @@ The `Code scanning` job fails only if the analysis fails. Its findings are in th
 
 ## Branch protection
 
-**Not enabled by this work.** When it was written, `main` was not protected, and the repository had one ruleset, `Protect`, which was disabled and applied to no branch. To enable it, after the workflow has run at least once:
+Enabled on 2026-12-28 with the ruleset `Protect`, under **Settings > Rules > Rulesets**. It applies to the default branch, and nobody can bypass it:
 
-1. Open **Settings > Rules > Rulesets > Protect**.
-2. Set **Enforcement status** to **Active**.
-3. Under **Target branches**, add **Include default branch**.
-4. Keep **Restrict deletions** and **Block force pushes**.
-5. Select **Require a pull request before merging**.
-   - **Required approvals:** 0 while one person works on the repository, because an author cannot approve their own pull request. With a second reviewer, 1, together with **Dismiss stale pull request approvals when new commits are pushed**.
-6. Select **Require status checks to pass**, then **Require branches to be up to date before merging**, and add the check **`CI required`** with **GitHub Actions** as its source. It covers every job.
-7. Optional: **Require code scanning results** with the tool **CodeQL**, for security alerts of severity high or higher.
-8. Save. Leave the bypass list empty.
+- Changes only through a pull request. **0 approvals** are required while one person works on the repository, because an author cannot approve their own pull request. With a second reviewer, require 1 and dismiss stale approvals.
+- The check **`CI required`** from GitHub Actions must pass. It covers every job.
+- The branch must be up to date with `main`.
+- No force push, and `main` cannot be deleted.
+
+Not enabled: **Require code scanning results** for CodeQL, which would block a merge on security alerts.
 
 ## Running the checks locally
 

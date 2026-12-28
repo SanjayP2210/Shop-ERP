@@ -5,11 +5,11 @@
 ## Before the first task
 
 1. An independent [security review](architecture/platform-super-admin-security-review.md) and approval of the design.
-2. **R-0: CI**, its own pull request: the [recommended jobs](platform-super-admin-testing.md#recommended-pipeline) for the existing application, required on `main`. No platform code.
+2. **R-0: CI. Done** (PR #42): the [jobs](platform-super-admin-testing.md#ci-today) for the existing application, required on `main`. No platform code.
 
 ## Recommended order
 
-Before R-A is deployed, a small release makes `staging.sh` tolerate the new roles (NF-08). R-0, then A, B, C, E, F, G, H, D, L1 (the **MVP**), then I, K, L2 (**Phase 2**), and J (**Future**).
+Before R-A is deployed, a small release makes `staging.sh` tolerate the new roles (NF-08). R-0 (done), then A, B, C, E, F, G, H, D, L1 (the **MVP**), then I, K, L2 (**Phase 2**), and J (**Future**).
 
 Changes to the suggested order:
 
@@ -34,7 +34,7 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 | Security | Exact grant list; guards that hold without a tenant setting |
 | Testing | Grant matrix and guards, existing isolation tests, migration on a copy with data |
 | Accept | SR-04, 05, 06, 14, 21; current behaviour unchanged |
-| Open risks | NF-04, 08, 11, 12, 15, 16, 17 |
+| Open risks | NF-04, 08, 11, 12, 15, 16, 17; N-1, 3, 4 |
 
 ### R-B: Authentication and authorization (MVP)
 
@@ -46,9 +46,9 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 | Frontend | Portal entry, sign-in, set-up, profile, security |
 | Database | No new migration: it uses the R-A tables. A change found necessary is its own migration in this task |
 | Security | Separate keys, cookie, host |
-| Testing | Authentication, token confusion both ways, route inventory |
+| Testing | Authentication, token confusion both ways, route inventory, sign-in overlapping each revocation, session cleanup |
 | Accept | SR-01, 02, 03, 07, 08, 09, 11, 18, 22 |
-| Open risks | NF-10, 13, 14 |
+| Open risks | NF-10, 13, 14; N-2, 6 |
 
 ### R-C: Bootstrap and recovery (MVP)
 
@@ -70,13 +70,14 @@ The IDs `R-A` to `R-L` avoid a clash with the phase numbers in [Project status](
 | --- | --- |
 | Scope | List, view, create with owner and invitation, accept invitation, suspend, reactivate |
 | Depends on | R-B; OD-03, 11 |
-| Backend | Single-business forms of the four seeds; provisioning transaction; endpoints; `POST /auth/accept-invitation`, which creates the credential; delivery: email if approved, and the test-only manual switch that startup refuses elsewhere |
+| Backend | Single-business forms of the four seeds; provisioning transaction; endpoints; `POST /auth/accept-invitation`, which creates the credential; delivery: email if approved, and the test-only manual switch that startup and redemption refuse elsewhere; no access to a business before its activation |
 | Frontend | Businesses and details; accept invitation screen, suspended message and audit labels in the Business Portal |
 | Database | None |
+| Deployment | `staging.sh` writes `DEPLOYMENT_ENVIRONMENT=staging` and refuses `test` and the manual switch |
 | Security | Both audit logs; platform actions classified for the business log |
 | Testing | All or nothing on each failing step; the new business works end to end; suspension |
 | Accept | SR-12, 13, 14, 19, 23; a new owner can sign in and record a sale without SQL |
-| Open risks | NF-02, 05, 06, 17 |
+| Open risks | NF-02, 05, 06, 17; N-1, 5 |
 
 ### R-F: Owner management (MVP)
 

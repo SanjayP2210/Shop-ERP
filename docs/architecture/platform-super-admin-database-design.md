@@ -43,9 +43,19 @@ None has `tenant_id`.
 | `platform_credentials` | `administrator_id`, `password_hash`, `totp_secret_encrypted`, `totp_confirmed_at`, `totp_last_step`, `failed_attempts`, `locked_until`, `updated_at` | PK and FK `administrator_id`. No row until setup is complete |
 | `platform_recovery_codes` | `id`, `administrator_id`, `code_hash`, `used_at`, `created_at` | Unique `code_hash`; index `administrator_id` |
 | `platform_setup_tokens` | `administrator_id`, `token_hash`, `purpose` (`BOOTSTRAP`, `INVITE`, `RESET`), `totp_secret_encrypted` (pending enrolment), `expires_at`, `created_by_id`, `created_at` | PK `administrator_id`, so at most one; unique `token_hash` |
-| `platform_mfa_replacements` | `administrator_id`, `session_id`, `totp_secret_encrypted`, `failed_attempts`, `expires_at` (10 minutes), `created_at` | PK `administrator_id`, so one pending replacement; FK `session_id`; check `expires_at` at most 10 minutes after `created_at`, `failed_attempts` at most 5 |
+| `platform_mfa_replacements` | `administrator_id`, `session_id`, `totp_secret_encrypted`, `failed_attempts`, `expires_at` (10 minutes), `created_at` | PK `administrator_id`, so one pending replacement; FK `session_id`; check `expires_at` at most 10 minutes after `created_at`, `failed_attempts` at most 5. Always deleted before its session ([cleanup](#cleanup-of-platform-sessions)) |
 | `platform_sessions` | `id`, `administrator_id`, `mfa_method` (`TOTP`, `RECOVERY_CODE`), `mfa_verified_at` (required), `expires_at`, `idle_expires_at`, `revoked_at`, `created_at` | Index `(administrator_id, expires_at)` |
 | `platform_refresh_tokens` | `id`, `session_id`, `token_hash`, `used_at`, `created_at` | Unique `token_hash`; index `session_id` |
+
+### Cleanup of platform sessions
+
+`session_id` of a pending replacement refers to its session with `RESTRICT`, like every foreign key here. The cleanup therefore deletes, in one transaction and in this order:
+
+1. Pending replacements that have expired, or whose session has ended or expired.
+2. Refresh tokens of the sessions to delete.
+3. Those sessions.
+
+An abandoned replacement then never blocks the cleanup. No cascade is used, so nothing disappears that the code does not name.
 
 ### platform_audit_logs
 
@@ -95,16 +105,25 @@ One `READ COMMITTED` transaction on the business connection:
 
 1. Find the invitation by token hash, only to learn its business.
 2. **Lock the business row** (`FOR NO KEY UPDATE`).
-3. Read again under the lock and require all of: `first_activated_at` empty; business `ACTIVE`; invitation live by the database clock at this moment (`clock_timestamp()`, so that waiting for the lock cannot outlive it); account `ACTIVE` without a password; membership an active owner.
+3. Read again under the lock and require all of: `first_activated_at` empty; business `ACTIVE`; invitation live by the database clock at this moment (`clock_timestamp()`, so that waiting for the lock cannot outlive it); account `ACTIVE` without a password; membership an active owner without the platform mark.
 4. Insert the password and mark the invitation consumed.
 5. Set `first_activated_at`, only where it is empty. If no row changes, abort.
-6. In the same statement's trigger: **revoke every other invitation** of the business and set every membership whose account has no password to `INACTIVE`, without the platform mark.
+6. In the same statement's trigger, still under the lock:
+   - Require **exactly one consumed invitation** of the business, and an active owner membership of its user. Otherwise refuse the activation.
+   - **Revoke every other invitation** of the business.
+   - Set **every membership except the redeemer's** to `INACTIVE`, whether or not its account has a password, and clear `disabled_by_platform_at` on all of them.
 
-The platform's inserts of invitations and memberships lock the same business row inside their triggers. So each either finishes before the redemption, and is then swept by step 6, or waits for it and sees an activated business.
+So exactly one person is a member when a business opens. Anyone else whom the platform added, a second intended owner included, has to be activated by that owner.
+
+**A business that was never activated admits nobody.** Selecting it, and every request in it, also requires `first_activated_at`. Without this rule, a prepared member who got a password through another business could use it while it is still open to the platform.
+
+The platform's inserts of invitations, memberships and configuration lock the same business row inside their triggers. So each either finishes before the redemption, or waits for it and sees an activated business. Invitations and memberships that finished before are swept by step 6. Configuration that finished before stays: it is what the business was provisioned with.
+
+**The lock is `FOR NO KEY UPDATE` everywhere**, in the redemption and in each trigger, and the trigger reads `first_activated_at` in a new statement after it holds the lock. `FOR KEY SHARE`, which foreign keys take by themselves, does not conflict with it and would silently undo this. The trigger functions are `VOLATILE`, so that the new statement sees what was committed during the wait. In a `REPEATABLE READ` transaction the lock fails instead, which also refuses.
 
 Platform operations on owners take the business lock first, in the application; the trigger lock is the backstop, and a deadlock aborts one transaction without effect. A revocation that commits during a redemption is caught by the trigger on `consumed_at`.
 
-A never-activated account is left in `users` without a password. It cannot sign in, and after step 6 it has no active membership there. Reusing its email is [NF-05](platform-super-admin-security-review.md#risk-register).
+A never-activated account is left in `users` without a password. It cannot sign in, and after step 6 it has no active membership there, unless its owner activates one. Reusing its email is [NF-05](platform-super-admin-security-review.md#risk-register).
 
 ## Support access tables (Phase 2)
 
@@ -173,17 +192,20 @@ Grants alone are not enough, because this role manages identities and can set `a
 
 | Guard | Kind | Stops |
 | --- | --- | --- |
-| Membership insert only while `first_activated_at` is empty, after locking the business row | Trigger | Adding itself to a running business, also in parallel with activation |
+| Membership insert only while `first_activated_at` is empty, after locking the business row; only as `ACTIVE` without the platform mark, and only for an account without a password | Trigger | Adding itself to a running business, also in parallel with activation, or planting a member to enable later |
 | Membership update only `ACTIVE` to `INACTIVE` setting `disabled_by_platform_at`, or back when it was set, after locking the business row | Trigger | Re-activating someone the business removed, or faking the mark |
-| Invitation insert only while `first_activated_at` is empty and the user has no password, after locking the business row | Trigger | Taking over an account or a running business |
+| Invitation insert only while `first_activated_at` is empty and the user has no password, after locking the business row; `consumed_at` and `revoked_at` must be empty (the last part for every role) | Trigger | Taking over an account or a running business |
 | `consumed_at` and `revoked_at` only from empty to set; business, user, token, creation and expiry never change (every role) | Trigger | Reviving or extending an invitation |
 | Setting `consumed_at` requires a live invitation and a business not yet activated (every role) | Trigger | A late or repeated redemption |
-| Setting `first_activated_at` revokes remaining invitations and deactivates memberships without a password (every role) | Trigger | Anything prepared before activation surviving it |
+| Setting `first_activated_at` requires exactly one consumed invitation, revokes the others, deactivates every membership except the redeemer's and clears all platform marks (every role) | Trigger | An invitation or membership prepared before activation surviving it |
 | Configuration tables except `roles`: any access only while `first_activated_at` is empty; `roles` insert the same | Restrictive RLS policy | Changing permissions or settings of a running business |
+| Insert into `roles` and the configuration tables: the same condition again, after locking the business row | Trigger | An insert held open across the activation |
 | `audit_logs` insert only with an empty `user_id` and an action `platform.*` | Restrictive RLS policy | Recording an action as a member |
 | `first_activated_at` never changes once set (every role) | Trigger | Reopening a business to the platform |
 | Only the platform sets or lifts `SUSPENDED` (refused to `shop_erp_app`) | Trigger | A business-side fault lifting a suspension |
 | Phase 2: grant insert only as `PENDING`; update never to `APPROVED` | RLS policy | Approving its own request |
+
+"Locking the business row" always means `FOR NO KEY UPDATE` and then a new read ([why](#redemption-and-first-activation)). The platform role can take this lock because it may update columns of `businesses`.
 
 The triggers treat a superuser as outside the group, so that migrations and test setup still work. A trigger that cannot read what it needs refuses.
 
@@ -220,6 +242,11 @@ Against PostgreSQL, signed in as `shop_erp_platform_api`:
 | Compare every table and column grant with an exact list | No difference, also after a new migration |
 | `SELECT`, `INSERT`, `UPDATE`, `DELETE` on each business table, with no tenant and with a real tenant set | Permission denied |
 | Each guard row above | Refused, also with the tenant setting missing |
+| Each guard marked "every role", signed in as `shop_erp_api` too | Refused |
+| Membership prepared for an account with a password, with a platform mark, or as `INACTIVE` | Insert refused |
+| Activation with extra memberships, one of which got a password through another business | Only the redeemer is an active member; no platform mark is left |
+| Activation with no consumed invitation, or with two | Refused |
+| Membership, invitation and configuration inserts held open across an activation, and the reverse | Swept or refused, never left over; configuration refused if it waits |
 | `SET ROLE` to `shop_erp_app`, the owner or `pg_read_all_data` | Refused |
 | Role attributes and memberships | As listed |
 | `SECURITY DEFINER` functions and views in `public` | None |

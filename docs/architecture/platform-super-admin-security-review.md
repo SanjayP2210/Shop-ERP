@@ -1,6 +1,6 @@
 # Platform Super Admin: Security Review
 
-**Status: independently reviewed at `bd8688a` (approved with conditions). The fixes of its three merge blockers await independent verification.**
+**Status: the three merge blockers of review 3 were verified as fixed in the design by review 4, at `d9dea00` (approved with conditions). Review 4 found N-1 to N-6, whose design changes await independent verification.**
 
 ## Reviews so far
 
@@ -8,10 +8,10 @@
 | --- | --- | --- | --- |
 | 1 | A separate AI agent (Claude Opus), read-only | Commit before `a99aa79` was made | 11 findings. Its report was not saved in the repository or the pull request; the table below was written from the author's session, where it was received |
 | 2 | The author (AI), self-review in Task 1.1 | `a99aa79` | Further findings, fixed in the same revision. **Not independent** |
-
 | 3 | A separate AI agent (Claude Opus), read-only, without the author's reasoning | `bd8688a` | Approved with conditions: 0 critical, 2 high, 9 medium, 5 low, 1 informational (NF-01 to NF-17) |
+| 4 | A separate AI agent (Claude Opus), read-only, without the author's reasoning. Only NF-01 to NF-03 | `d9dea00` | Approved with conditions: NF-01, 02 and 03 verified fixed in the design. New: 2 medium, 4 low (N-1 to N-6) |
 
-Reviews 1 and 3 are AI reviews of the same model family, not a human review. Nothing was executed: no code exists to test.
+Reviews 1, 3 and 4 are AI reviews of the same model family, not a human review. Nothing was executed: no code exists to test.
 
 Review 3 judged the findings of review 1: **verified fixed in the design** 4, 6, 8, 9, 10, 11; **partially addressed** 1, 2 (NF-01, 04), 3 (NF-03), 5 (NF-04, 14), 7 (NF-08). The statuses in the table below are the author's, as they were before that review.
 
@@ -51,13 +51,13 @@ Status `Addressed, unverified` means the design now describes a control; only an
 
 ## Risk register
 
-All findings of review 3, with its severities. "Task" is where the work belongs. "Blocks task" follows the review. "Blocks production" follows the review for NF-07 to 09; for the others it is the author's proposal. **Open** means nothing was changed to remove the risk. No finding is verified fixed.
+All findings of reviews 3 and 4, with their severities. NF- is review 3, N- is review 4. "Task" is where the work belongs. "Blocks task" follows the review. "Blocks production" follows the review for NF-07 to 09; for the others, N-1 to N-6 included, it is the author's proposal. **Open** means nothing was changed to remove the risk. **Verified in the design** means that an independent reader confirmed the text; no finding is proven by a test.
 
 | ID | Severity | Finding | Task | Required remediation | Required automated tests | Blocks task | Blocks production | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| NF-01 | High | Invitation can survive first activation | R-A, R-E | Lock and recheck at redemption; one-way marks; bounded expiry; sweep at activation | Replay, un-revoke, far expiry, parallel insert and redemption | Yes | Yes | Design changed; awaiting verification |
-| NF-02 | High with manual links | Administrator can hold an owner's password | R-E | Manual links only in `test`; startup refuses otherwise | Configuration refusal; no link in any response elsewhere | Yes | Yes | Design changed; awaiting verification |
-| NF-03 | Medium | Nowhere to hold a replacement authenticator | R-A, R-B | Pending table and replacement process | Failure, expiry, second start, old code works until confirm | Yes | Yes | Design changed; awaiting verification |
+| NF-01 | High | Invitation can survive first activation | R-A, R-E | Lock and recheck at redemption; one-way marks; bounded expiry; sweep at activation | Replay, un-revoke, far expiry, parallel insert and redemption | Yes | Yes | Verified in the design (review 4). Its wider claim: N-1, N-3, N-4 |
+| NF-02 | High with manual links | Administrator can hold an owner's password | R-E | Manual links only in `test`; startup refuses otherwise | Configuration refusal; no link in any response elsewhere | Yes | Yes | Verified in the design (review 4). Rest: N-5 |
+| NF-03 | Medium | Nowhere to hold a replacement authenticator | R-A, R-B | Pending table and replacement process | Failure, expiry, second start, old code works until confirm | Yes | Yes | Verified in the design (review 4), except ending every session: N-2 |
 | NF-04 | Medium | Business connection passes all platform guards | R-A | Revoke unused inserts on `businesses` and `users` from the business role; separate client type | Insert refused as business role; import boundary | Yes | Yes | Open. Architecture wording corrected only |
 | NF-05 | Medium | A taken or mistyped owner email cannot be reused | R-E, R-F | Create the account at redemption, or release unactivated accounts; procedure for a taken business | Recreate with the same email | R-E | Yes | Open |
 | NF-06 | Medium | Suspension and disabling leave sessions that work again | R-E | A "sessions valid after" time on business and membership | Old session refused after lift and enable | R-E | Yes | Open |
@@ -72,7 +72,15 @@ All findings of review 3, with its severities. "Task" is where the work belongs.
 | NF-15 | Low | Audit entries can be backdated or flooded | R-A | Database time; separate command login; aggregate; off-host copy | Supplied timestamp ignored | R-A | No | Open |
 | NF-16 | Low | Isolation checks would skip new tables | R-A | Explicit list of all tables and their RLS state | Unknown table fails the check | R-A | Yes | Open |
 | NF-17 | Informational | Email needs outbound access; suspension reason both internal and shown; `setup_completed_at` unguarded | R-A, R-E | Decide and clarify; guard the column | With the features | No | No | Open |
+| N-1 | Medium | A membership planted before activation survives it if its account has, or later gets, a password | R-A, R-E | Sweep every membership except the redeemer's; one consumed invitation required; stricter inserts; no use before activation | Planted with password, with mark, password gained elsewhere; activation with none or two consumed; use before activation | R-A | Yes | Design changed; awaiting verification |
+| N-2 | Medium | A sign-in overlapping an authenticator replacement keeps its session | R-B | Sign-in and every revocation lock the credential row until commit | Sign-in by TOTP and by recovery code held open across confirm, password change, reset and disable | R-B | Yes | Design changed; awaiting verification |
+| N-3 | Low | Configuration inserts are not serialised with activation | R-A | Locking trigger on these inserts; SR-15 says that earlier configuration stays | Configuration insert held open across activation | R-A | Yes | Design changed; awaiting verification |
+| N-4 | Low | Lock mode of the triggers unstated; a weaker one undoes NF-01 | R-A | `FOR NO KEY UPDATE`, then a new read, everywhere | Each insert waits for an open redemption | R-A | Yes | Design changed; awaiting verification |
+| N-5 | Low | An exposed server labelled `test` issues manual links | R-E | Refuse redemption outside `test`; exact values; `staging.sh` refuses `test`; warning at startup | Unset, misspelt, wrong case, `staging` and `production`, each with the switch on; redemption of a manual link outside `test` | R-E | Yes | Design changed; awaiting verification. A mislabelled server outside `staging.sh` stays possible |
+| N-6 | Low | An abandoned pending replacement blocks the session cleanup | R-B | Fixed order of deletion | Cleanup with an abandoned row | R-B | Yes | Design changed; awaiting verification |
+
+Found by the author while fixing N-1, and to be checked with it: the platform role could insert an invitation already marked as consumed, and so spoil the search for the redeemer. Such inserts are now refused.
 
 ## For the next independent reviewer
 
-Read-only. Verify NF-01, 02 and 03 against the current text, and try to break them: an invitation or membership that survives activation, any way to a manual link in production, and any state in which replacing an authenticator weakens or strands an account. Then check that the register is complete and its blocking flags are reasonable.
+Read-only. Verify N-1 to N-6 against the current text, and that NF-01, 02 and 03 still hold. Try to break them: a membership that survives activation or is used before it, a session that survives a revocation, any way to a manual link in production, a deadlock or lock order that strands an account. Then check that the register is complete and its blocking flags are reasonable.

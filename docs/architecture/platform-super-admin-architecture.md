@@ -67,7 +67,7 @@ Inspected on `origin/main` at `9a242b8`.
 
 ### Infrastructure
 
-React 19, Vite, Tailwind CSS with shadcn/ui components, NestJS, Prisma, PostgreSQL and Docker are in use. **Redis, BullMQ and GitHub Actions are decided (AD-06, CI/CD) but not present**: there is no queue, no worker and no workflow file. Staging is one VM running Caddy, one API instance and PostgreSQL.
+React 19, Vite, Tailwind CSS with shadcn/ui components, NestJS, Prisma, PostgreSQL and Docker are in use. **Redis and BullMQ are decided (AD-06) but not present**: there is no queue and no worker. [GitHub Actions](../ci-cd/github-actions-ci.md) checks every pull request and deploys nothing. Staging is one VM running Caddy, one API instance and PostgreSQL.
 
 ## Proposed architecture
 
@@ -172,5 +172,5 @@ Each needs the maintainer's approval before the task that depends on it. Recomme
 | Administrator takes a colleague's new or reset account through its link | Audit records who issued it | Spoilt attribution until email exists |
 | Compromised API process | Restricted database roles, container limits | It holds both connections and can do what either can |
 | Direct database or server access | Outside the application: limit who has it | Not prevented by this design |
-| A missed guard on a new route | Fail-closed guards and route inventory tests | There is [no CI](../platform-super-admin-testing.md#ci-today) yet |
+| A missed guard on a new route | Fail-closed guards and route inventory tests | Those tests come with R-B; [CI](../platform-super-admin-testing.md#ci-today) then runs them |
 | Provisioning on the existing staging VM breaks its checks | Update `staging.sh` with the migration, rehearse a restore | Manual role creation step |
