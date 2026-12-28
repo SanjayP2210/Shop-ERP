@@ -127,7 +127,7 @@ It uses `DATABASE_URL`, the restricted role of the application, so Row-Level Sec
 
 | Action | Entity type |
 | --- | --- |
-| `business.update`, `business.update-settings`, `business.deactivate`, `business.reactivate` | `business` |
+| `business.update`, `business.update-settings`, `business.update-bank-details`, `business.update-qr-image`, `business.remove-qr-image`, `business.deactivate`, `business.reactivate` | `business` |
 | `member.add`, `member.change-role`, `member.activate`, `member.deactivate` | `business_membership` |
 
 The application's database role can only add and read records, and only those of the current business. It is read through the [audit log API](../audit-log-read-api-scope.md), which needs `audit-logs:view`.

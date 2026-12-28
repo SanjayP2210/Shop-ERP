@@ -11,7 +11,10 @@ const draft = (subject: string) => ["create", "update", "delete-draft", "confirm
 export const RECORD_TYPES: Readonly<Record<string, { label: string; actions: readonly string[] }>> = {
   business: {
     label: "Business",
-    actions: ["business.update", "business.update-settings", "business.deactivate", "business.reactivate"],
+    actions: [
+      ...["business.update", "business.update-settings", "business.deactivate", "business.reactivate"],
+      ...["business.update-bank-details", "business.update-qr-image", "business.remove-qr-image"],
+    ],
   },
   business_membership: {
     label: "Member",
@@ -25,7 +28,7 @@ export const RECORD_TYPES: Readonly<Record<string, { label: string; actions: rea
   supplier: { label: "Creditor", actions: masterData("supplier") },
   customer: { label: "Debtor", actions: masterData("customer") },
   stock_adjustment: { label: "Stock adjustment", actions: [...draft("stock-adjustment"), "stock.post"] },
-  purchase: { label: "Purchase bill", actions: [...draft("purchase"), "stock.post"] },
+  purchase: { label: "Purchase bill", actions: [...draft("purchase"), "purchase.amend", "stock.post"] },
   purchase_return: {
     label: "Purchase return",
     actions: [...draft("purchase-return"), "stock.post", "payment-allocation.create"],
@@ -107,6 +110,9 @@ const VERBS: Readonly<Record<string, string>> = {
   create: "created",
   update: "updated",
   "update-settings": "settings changed",
+  "update-bank-details": "bank details changed",
+  "update-qr-image": "payment QR code changed",
+  "remove-qr-image": "payment QR code removed",
   "update-prices": "prices changed",
   add: "added",
   "change-role": "role changed",
@@ -115,6 +121,7 @@ const VERBS: Readonly<Record<string, string>> = {
   reactivate: "reactivated",
   "delete-draft": "draft deleted",
   confirm: "confirmed",
+  amend: "corrected",
   "authorize-discount": "discount authorized",
   cancel: "cancelled",
   post: "moved",

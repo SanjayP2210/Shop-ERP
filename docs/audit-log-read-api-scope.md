@@ -28,11 +28,11 @@ Table `audit_logs`, model `AuditLog` in [audit.prisma](../backend/prisma/schema/
 
 `AuditService.record(tx, entry)` in [audit.service.ts](../backend/src/modules/audit/audit.service.ts) writes in the transaction of the change. Business, user and request come from the verified request context, never from the caller. [Reactivation](architecture/business-management.md#reactivation) runs outside a request and writes its record itself.
 
-There are 89 actions on 24 entity types:
+There are 93 actions on 24 entity types:
 
 | Module | Entity type | Actions |
 | --- | --- | --- |
-| `tenants` | `business` | `business.update`, `.update-settings`, `.deactivate`, `.reactivate` |
+| `tenants` | `business` | `business.update`, `.update-settings`, `.update-bank-details`, `.update-qr-image`, `.remove-qr-image`, `.deactivate`, `.reactivate` |
 | `access` | `business_membership` | `member.add`, `.change-role`, `.activate`, `.deactivate` |
 | `catalog` | `product_category`, `brand`, `unit` | `category.*`, `brand.*`, `unit.*`: `create`, `update`, `activate`, `deactivate` |
 | `catalog` | `product` | `product.create`, `.update`, `.update-prices`, `.activate`, `.deactivate` |
@@ -40,7 +40,7 @@ There are 89 actions on 24 entity types:
 | `inventory` | `product_batch` | `batch.create`, `.update` |
 | `inventory` | `stock_adjustment` | `stock-adjustment.create`, `.update`, `.delete-draft`, `.confirm` |
 | `inventory` | The document that moved the stock: `purchase`, `purchase_return`, `sale`, `sales_return`, `stock_adjustment` | `stock.post` |
-| `purchases` | `purchase`, `purchase_return` | `purchase.*`, `purchase-return.*`: `create`, `update`, `delete-draft`, `confirm` |
+| `purchases` | `purchase`, `purchase_return` | `purchase.*`, `purchase-return.*`: `create`, `update`, `delete-draft`, `confirm`; `purchase.amend` |
 | `sales` | `sale` | `sale.create`, `.update`, `.delete-draft`, `.confirm`, `.authorize-discount`, `.cancel` |
 | `sales` | `sales_return` | `sales-return.create`, `.update`, `.delete-draft`, `.confirm`, `credit-note.create` |
 | `sales` | `dispatch` | `dispatch.create`, `.cancel` |
@@ -481,7 +481,7 @@ The result is the [classification](#classification).
 
 | File | Covers |
 | --- | --- |
-| [value-visibility.spec.ts](../backend/src/modules/audit-logs/value-visibility.spec.ts) | All 89 actions on their entity types, unknown events, nested costs, secrets |
+| [value-visibility.spec.ts](../backend/src/modules/audit-logs/value-visibility.spec.ts) | All 93 actions on their entity types, unknown events, nested costs, secrets |
 | [audit-logs.service.spec.ts](../backend/src/modules/audit-logs/audit-logs.service.spec.ts) | The answer for one record, with and without its values, and that no empty page is read |
 | [list-audit-logs.dto.spec.ts](../backend/src/modules/audit-logs/dto/list-audit-logs.dto.spec.ts) | Pages and filters |
 | [business-date.spec.ts](../backend/src/common/business-date.spec.ts) | The start of a day, also where the clocks change |

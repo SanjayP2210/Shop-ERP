@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { RECORD_TYPES, actionLabel, actionOptions, moduleOf, recordTypeLabel } from "@/features/audit-logs/labels";
+import { fieldLabel } from "@/features/audit-logs/values";
 import { today } from "@/lib/format";
 import { fail, ok, page, permissionsOf } from "./support/api";
 import { openAs } from "./support/render-app";
@@ -387,11 +388,37 @@ describe("audit record", () => {
 });
 
 describe("audit log labels", () => {
-  it("knows the 89 actions on 24 record types of the backend, and names each", () => {
+  it("knows the 93 actions on 24 record types of the backend, and names each", () => {
     const actions = actionOptions();
-    expect(actions).toHaveLength(89);
+    expect(actions).toHaveLength(93);
     expect(Object.keys(RECORD_TYPES)).toHaveLength(24);
     expect(actions.filter(({ value, label }) => label === value || moduleOf(value) === undefined)).toEqual([]);
+  });
+
+  it("names the correction of a purchase bill, and each change of the bank details", () => {
+    const labelsOf = (entityType: string) => actionOptions(entityType).map(({ label }) => label);
+    expect(labelsOf("purchase")).toContain("Purchase bill corrected");
+    expect(labelsOf("business")).toEqual(
+      expect.arrayContaining([
+        "Business bank details changed",
+        "Business payment QR code changed",
+        "Business payment QR code removed",
+      ]),
+    );
+  });
+
+  it.each([
+    ["customerId", "Debtor ID"],
+    ["supplierId", "Creditor ID"],
+    ["supplierInvoiceNumber", "Creditor invoice number"],
+    ["gstRate", "GST rate"],
+    ["hsnCode", "HSN code"],
+    ["pan", "PAN"],
+    ["ifsc", "IFSC"],
+    ["qrImageType", "QR image type"],
+    ["constructor", "Constructor"],
+  ])("shows the field %s as %s", (field, label) => {
+    expect(fieldLabel(field)).toBe(label);
   });
 
   it.each(["salary.create", "business.constructor", "constructor.create", "toString.valueOf", ""])(
