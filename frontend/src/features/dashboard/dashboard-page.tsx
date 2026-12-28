@@ -168,7 +168,7 @@ function RecentSales() {
       columns={[
         {
           id: "customer",
-          header: "Customer",
+          header: "Debtor",
           isFlexible: true,
           cell: ({ id, customerName, invoiceNumber, status }) => (
             <Subject
@@ -200,7 +200,7 @@ function RecentPurchases() {
       columns={[
         {
           id: "supplier",
-          header: "Supplier",
+          header: "Creditor",
           isFlexible: true,
           cell: ({ id, supplierName, purchaseNumber, status }) => (
             <Subject
@@ -344,10 +344,10 @@ export function DashboardPage() {
           <TodaysPurchasesCard />
         </PermissionGuard>
         <PermissionGuard require={["reports:view-operational"]}>
-          <OutstandingCard kind="customers" label="Customer outstanding" />
+          <OutstandingCard kind="customers" label="Debtor outstanding" />
         </PermissionGuard>
         <PermissionGuard require={["reports:view-financial", "inventory:view-cost"]}>
-          <OutstandingCard kind="suppliers" label="Supplier outstanding" />
+          <OutstandingCard kind="suppliers" label="Creditor outstanding" />
         </PermissionGuard>
         <PermissionGuard require={["products:view"]}>
           <TotalCard label="Total products" path="/products" icon={Package} />
@@ -356,10 +356,10 @@ export function DashboardPage() {
           <InStockCard />
         </PermissionGuard>
         <PermissionGuard require={["customers:view"]}>
-          <TotalCard label="Total customers" path="/customers" icon={Users} />
+          <TotalCard label="Total debtors" path="/customers" icon={Users} />
         </PermissionGuard>
         <PermissionGuard require={["suppliers:view"]}>
-          <TotalCard label="Total suppliers" path="/suppliers" icon={Truck} />
+          <TotalCard label="Total creditors" path="/suppliers" icon={Truck} />
         </PermissionGuard>
       </div>
       <div className="mt-5 grid items-start gap-5 xl:grid-cols-2">
@@ -374,8 +374,8 @@ export function DashboardPage() {
           <Expiring />
         </PermissionGuard>
         <PermissionGuard require={["payments:view"]}>
-          <RecentPayments type="CUSTOMER_RECEIPT" title="Recent customer receipts" party="Customer" />
-          <RecentPayments type="SUPPLIER_PAYMENT" title="Recent supplier payments" party="Supplier" />
+          <RecentPayments type="CUSTOMER_RECEIPT" title="Recent debtor receipts" party="Debtor" />
+          <RecentPayments type="SUPPLIER_PAYMENT" title="Recent creditor payments" party="Creditor" />
         </PermissionGuard>
       </div>
     </>

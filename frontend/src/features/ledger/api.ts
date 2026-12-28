@@ -1,7 +1,8 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import * as z from "zod";
 import { type PartyKind, usePartyBalance } from "@/features/accounting";
-import { ApiError, type QueryValues } from "@/lib/api-client";
+import type { QueryValues } from "@/lib/api-client";
+import { getPage } from "@/lib/resource";
 import { api } from "@/lib/session";
 
 // Read only. Receipts and refunds are recorded by their own workflows, and every balance is that of the API.
@@ -21,29 +22,39 @@ const entrySchema = z.object({
   /** After this entry, as the API calculates it. */
   balance: z.string().optional(),
 });
+const partyEntrySchema = entrySchema.extend({
+  party: z.object({ id: z.string(), name: z.string() }),
+  /** Without a number for an opening balance. */
+  document: z.object({ type: z.string(), id: z.string(), number: z.string().nullable() }),
+});
+/** Only the sums. The entries come from {@link useLedgerEntries}, which can filter them. */
 const statementSchema = z.object({
-  party: z.object({ id: z.string(), code: z.string(), name: z.string() }),
   openingBalance: z.string().optional(),
   totalDebit: z.string().optional(),
   totalCredit: z.string().optional(),
   closingBalance: z.string().optional(),
-  entries: z.array(entrySchema),
 });
-export type LedgerEntry = z.infer<typeof entrySchema>;
+export type LedgerEntry = z.infer<typeof partyEntrySchema>;
 
-export function useStatement(kind: PartyKind, partyId: string, query: QueryValues) {
-  return useQuery({
-    queryKey: [`/${kind}-ledgers`, partyId, query],
-    queryFn: async ({ signal }) => {
-      const path = `/${kind}-ledgers/${encodeURIComponent(partyId)}`;
-      const { data, meta } = await api.get(path, statementSchema, { query, signal });
-      const page = z.object({ total: z.number() }).safeParse(meta);
-      if (!page.success) throw new ApiError(0, "UNEXPECTED_RESPONSE", "The server sent a list without its length.");
-      return { ...data, total: page.data.total };
-    },
+/** Entries of all debtors or creditors, or of one. Each has the balance of its party after it. */
+export const useLedgerEntries = (kind: PartyKind, query: QueryValues) =>
+  useQuery({
+    queryKey: [`/${kind}-ledgers`, "entries", query],
+    queryFn: ({ signal }) => getPage(`/${kind}-ledgers`, partyEntrySchema, query, signal),
     // Never the entries of another party.
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[1] === partyId ? keepPreviousData(previous) : undefined,
-    enabled: partyId !== "",
+      (previousQuery?.queryKey[2] as QueryValues | undefined)?.partyId === query.partyId
+        ? keepPreviousData(previous)
+        : undefined,
+  });
+
+/** What one party owed before the first date and after the last one, and the sums between them. */
+export function useStatement(kind: PartyKind, partyId: string, dates: { dateFrom?: string; dateTo?: string }) {
+  return useQuery({
+    queryKey: [`/${kind}-ledgers`, "statement", partyId, dates],
+    queryFn: async ({ signal }) => {
+      const path = `/${kind}-ledgers/${encodeURIComponent(partyId)}`;
+      return (await api.get(path, statementSchema, { query: { ...dates, page: 1, pageSize: 1 }, signal })).data;
+    },
   });
 }

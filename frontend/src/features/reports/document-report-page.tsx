@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Link } from "react-router";
 import type { Column } from "@/components/shared/data-table";
-import { PartySelect } from "@/features/accounting";
+import { PARTIES, PartySelect } from "@/features/accounting";
 import { ZERO } from "@/lib/amounts";
 import { formatDate, formatMoney } from "@/lib/format";
 import { type PermissionCode, useCan } from "@/lib/permissions";
@@ -42,8 +42,8 @@ const SALES: Kind = {
   net: "Net sales",
   party: {
     kind: "customer",
-    label: "Customer",
-    all: "All customers",
+    label: "Debtor",
+    all: "All debtors",
     path: "/customers",
     view: "customers:view",
   },
@@ -65,8 +65,8 @@ const PURCHASES: Kind = {
   net: "Net purchases",
   party: {
     kind: "supplier",
-    label: "Supplier",
-    all: "All suppliers",
+    label: "Creditor",
+    all: "All creditors",
     path: "/suppliers",
     view: "suppliers:view",
   },
@@ -256,7 +256,10 @@ function Groups({ view, kind, period, partyId, bills, returns, params }: Shown &
         rowKey={({ key }) => key}
         params={params}
         empty={`No confirmed bill or ${nounOf(kind)} has a date in this period.`}
-        file={{ name: fileName([kind.file, title, partyId && `one ${kind.party.kind}`], period), columns: csv }}
+        file={{
+          name: fileName([kind.file, title, partyId && `one ${PARTIES[kind.party.kind].noun}`], period),
+          columns: csv,
+        }}
       />
     </>
   );
@@ -336,7 +339,7 @@ function Documents({ kind, period, partyId, bills, returns, params }: Shown) {
     { header: "Number", value: ({ entry }) => entry.number },
     { header: "Date", value: ({ entry }) => entry.date },
     ...(kind.party.kind === "supplier"
-      ? [{ header: "Bill number of supplier", value: ({ entry }: Line) => entry.supplierNumber }]
+      ? [{ header: "Bill number of creditor", value: ({ entry }: Line) => entry.supplierNumber }]
       : []),
     { header: "Against bill", value: ({ entry }) => entry.againstBill ?? undefined },
     { header: kind.party.label, value: ({ entry }) => entry.partyName },
@@ -359,7 +362,10 @@ function Documents({ kind, period, partyId, bills, returns, params }: Shown) {
       rowKey={({ entry }) => entry.id}
       params={params}
       empty={`No confirmed bill or ${nounOf(kind)} has a date in this period.`}
-      file={{ name: fileName([kind.file, title, partyId && `one ${kind.party.kind}`], period), columns: csv }}
+      file={{
+        name: fileName([kind.file, title, partyId && `one ${PARTIES[kind.party.kind].noun}`], period),
+        columns: csv,
+      }}
     />
   );
 }
@@ -372,7 +378,10 @@ function Report({ view, ...shown }: Omit<Shown, "bills" | "returns"> & { view: I
     returns: mayViewReturns ? kind.returns.source(period, partyId) : undefined,
   });
   return (
-    <ReportBody report={report} scope={`${describePeriod(period)}${partyId ? `, one ${kind.party.kind}` : ""}`}>
+    <ReportBody
+      report={report}
+      scope={`${describePeriod(period)}${partyId ? `, one ${PARTIES[kind.party.kind].noun}` : ""}`}
+    >
       {(documents) => (
         <>
           {!documents.returns && <Notice>{kind.returns.missing}</Notice>}
@@ -413,7 +422,7 @@ function DocumentReportPage({ kind }: { kind: Kind }) {
         )
       }
       views={[
-        { value: "party", label: `By ${party.kind}` },
+        { value: "party", label: `By ${PARTIES[party.kind].noun}` },
         { value: "document", label: `Every bill and ${nounOf(kind)}` },
       ]}
     >

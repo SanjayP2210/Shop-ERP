@@ -24,6 +24,8 @@ const FILTERS = {
 const SOURCES: Record<string, { path: string; require: PermissionCode } | undefined> = {
   purchase: { path: "/purchase-bills", require: "purchases:view" },
   purchase_return: { path: "/purchase-returns", require: "purchase-returns:view" },
+  sale: { path: "/sales-bills", require: "sales:view" },
+  sales_return: { path: "/sales-returns", require: "sales-returns:view" },
   stock_adjustment: { path: "/stock-adjustments", require: "inventory:view" },
 };
 
@@ -63,12 +65,13 @@ export function MovementHistory({
       id: "type",
       header: "Movement",
       isFlexible: true,
-      cell: ({ movementType, reason, source, batch }) => (
+      cell: ({ movementType, reason, source, batch, party }) => (
         <>
           <span className="block truncate font-medium">{MOVEMENT_TYPES[movementType]}</span>
           <span className="block truncate text-xs text-muted-foreground">
             <span className="@2xl:hidden">
               <Source source={source} />
+              {party && ` · ${party.name}`}
               {batch && ` · Batch ${batch.batchNumber}`}
             </span>
             <span className="hidden @2xl:inline">{reason && describeReason(reason)}</span>
@@ -77,6 +80,12 @@ export function MovementHistory({
       ),
     },
     { id: "source", header: "Document", hideBelow: "2xl", cell: ({ source }) => <Source source={source} /> },
+    {
+      id: "party",
+      header: "Party name",
+      hideBelow: "2xl",
+      cell: ({ party }) => <span className="block max-w-48 truncate">{party?.name ?? NO_VALUE}</span>,
+    },
   ];
   if (trackBatches) {
     columns.push({

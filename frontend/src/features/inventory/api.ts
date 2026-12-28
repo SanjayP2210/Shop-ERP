@@ -65,14 +65,39 @@ const movementSchema = z.object({
   quantity: z.string(),
   newQuantity: z.string(),
   batch: z.object({ id: z.string(), batchNumber: z.string() }).nullable(),
-  /** Null for sales and their returns, whose documents the API does not name yet. */
   source: z.object({ type: z.string(), id: z.string(), number: z.string().nullable() }).nullable(),
+  /** Whom the document names. Null if it names nobody, or if the user may not see it. */
+  party: z.object({ kind: z.enum(["customer", "supplier"]), name: z.string() }).nullable(),
   reason: z.string().nullable(),
   createdAt: z.string(),
   /** Absent for users who may not see costs. */
   unitCost: z.string().optional(),
   averageCost: z.string().optional(),
 });
+
+const stockDetailsSchema = z.object({
+  productId: z.string(),
+  productCode: z.string(),
+  name: z.string(),
+  unit: z.string(),
+  manufacturer: z.string().nullable(),
+  hsnCode: z.string().nullable(),
+  gstRate: z.string(),
+  trackBatches: z.boolean(),
+  lots: z.array(
+    z.object({
+      batchId: z.string().nullable(),
+      batchNumber: z.string().nullable(),
+      expiryDate: z.string().nullable(),
+      quantity: z.string(),
+      mrp: z.string().nullable(),
+      /** Absent for users who may not see costs. */
+      purchaseRate: z.string().nullable().optional(),
+    }),
+  ),
+  totalLots: z.number(),
+});
+export type StockDetails = z.infer<typeof stockDetailsSchema>;
 
 export type Stock = z.infer<typeof stockSchema>;
 export type ReorderLine = z.infer<typeof reorderSchema>;
@@ -108,6 +133,17 @@ export const useBatch = (id: string) =>
     queryKey: [BATCHES, "details", id],
     queryFn: async ({ signal }) => (await api.get(`${BATCHES}/${id}`, batchSchema, { signal })).data,
     enabled: id !== "",
+  });
+
+/** @param batchId Only this batch. All batches with stock if left out. */
+export const useStockDetails = (productId: string, batchId: string | undefined, enabled: boolean) =>
+  useQuery({
+    queryKey: ["/inventory/details", productId, batchId],
+    queryFn: async ({ signal }) => {
+      const path = `/inventory/products/${productId}/details`;
+      return (await api.get(path, stockDetailsSchema, { query: { batchId }, signal })).data;
+    },
+    enabled,
   });
 
 export const useMovements = (productId: string, query: QueryValues) =>

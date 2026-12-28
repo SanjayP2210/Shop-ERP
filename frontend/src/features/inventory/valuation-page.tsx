@@ -63,7 +63,7 @@ export function StockValuationPage() {
       )}
       <ResourceList
         label="Stock valuation"
-        searchLabel="Search by name, code or barcode"
+        searchLabel="Search by name or code"
         params={params}
         query={query}
         columns={COLUMNS}
