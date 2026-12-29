@@ -4,7 +4,7 @@ What Task 4 implemented: the profile, settings and status of a business, and its
 
 | Module | Owns | Provides |
 | --- | --- | --- |
-| `tenants` | `businesses` | Profile, settings and deactivation of the selected business, and the command that reactivates one |
+| `tenants` | `businesses`, `business_bank_details`, `business_qr_images` | Profile, settings and deactivation of the selected business, and the command that reactivates one |
 | `access` | Users, memberships, roles | Members of the selected business |
 | `audit` | `audit_logs` | `AuditService.record`, for every module |
 
@@ -15,8 +15,8 @@ All under `/api/v1/business`. **"The business" is always the one selected in the
 | Endpoint | Permission | Body | `data` |
 | --- | --- | --- | --- |
 | `GET /` | `business:view` | | Profile |
-| `PATCH /` | `business:update` | Any of `name`, `ownerName`, `gstin`, `pan`, `drugLicenceNumbers`, `stateCode`, `email`, `phone`, `address` | Profile |
-| `/bank-details` and `/bank-details/qr-image` | `business:view` or `business:update` | | [Bank details and payment QR code](../modules/business-owner-requirements.md#business-profile) |
+| `PATCH /` | `business:update` | Any of `name`, `ownerName`, `gstin`, `isCompositionTaxpayer`, `pan`, `drugLicenceNumbers`, `stateCode`, `email`, `phone`, `address` | Profile |
+| `/bank-details` and `/bank-details/qr-image` | `business:view`, `business:update` | [Bank details and QR code](../modules/business-profile-and-invoice.md#bank-details-and-qr-code) | |
 | `GET /settings` | `settings:view` | | `timezone`, `currency`, `salesPricesIncludeTax` |
 | `PATCH /settings` | `settings:update` | `timezone`, [`salesPricesIncludeTax`](../modules/sales-dispatch-management.md#prices-and-tax), each optional | `timezone`, `currency`, `salesPricesIncludeTax` |
 | `POST /deactivate` | `business:deactivate` | None. Any field is rejected | `null` |
@@ -31,7 +31,7 @@ By default owners and admins have these permissions, except that only owners hav
 
 - In `PATCH /`, a field left out stays as it is, and `null` clears it. The name cannot be cleared. Control characters are rejected, except line breaks and tabs in the address.
 - `role` is the code of an active role of the business, for example `STAFF`. `:id` is the ID of the membership, not of the user.
-- **Profile** has `id`, `code`, `name`, `gstin`, `stateCode`, `email`, `phone`, `address`, `status`, `createdAt` and `updatedAt`.
+- **Profile** has `id`, `code`, `name`, `ownerName`, `gstin`, `isCompositionTaxpayer`, `pan`, `drugLicenceNumbers`, `stateCode`, `email`, `phone`, `address`, `status`, `createdAt` and `updatedAt`.
 
 A **member**:
 

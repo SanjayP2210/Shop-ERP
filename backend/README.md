@@ -80,7 +80,7 @@ INSERT INTO business_memberships (id, tenant_id, user_id, role_id, updated_at)
 COMMIT;
 ```
 
-A real business also needs `state_code`, `gstin`, `owner_name`, `pan` and `drug_licence_numbers`. Add them to the first `INSERT`, or enter them in the business profile, where its [bank details and payment QR code](../docs/modules/business-owner-requirements.md#business-profile) are entered too.
+The state, GSTIN, owner, PAN and licences are entered in the business profile afterwards, as are its [bank details and payment QR code](../docs/modules/business-profile-and-invoice.md#business-profile).
 
 Run `npm run db:seed` again. It gives the owner role its permissions, and adds the admin and staff roles. Then sign in:
 

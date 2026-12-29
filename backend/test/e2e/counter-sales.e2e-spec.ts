@@ -19,7 +19,7 @@ describe("counter sales and entered GST rates", () => {
 
   /** Sells for 118.00 including 18% GST. */
   const stocked = async (values: Row = {}) => {
-    const productId = await p.product({ gst_rate: "18", selling_price: "118", ...values });
+    const productId = await p.product({ gst_rate: "18", selling_price: "118", hsn_code: "9018", ...values });
     const opening = { adjustmentType: "OPENING_STOCK", reason: null, unitCost: "80", quantity: "10" };
     await p.confirmedAdjustment({ productId, ...opening });
     return productId;

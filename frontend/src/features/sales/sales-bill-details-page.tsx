@@ -17,6 +17,7 @@ import { usePrintout } from "@/components/shared/use-printout";
 import { AllocationsCard } from "@/features/accounting";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { SUBTOTAL_WITH_GST } from "@/lib/amount-rows";
 import { returnable } from "@/lib/amounts";
 import { useUserName } from "@/lib/business";
 import { NO_NUMBER } from "@/lib/documents";
@@ -283,6 +284,11 @@ export function SalesBillDetailsPage() {
       <>
         The goods leave stock, and the debtor owes the total.
         {isExceptional && ` You are recorded as having authorized a discount of ${formatPercent(percent)}.`}
+        {sale?.gstWarnings?.map((text) => (
+          <span key={text} className="my-2 block text-warning">
+            {text}.
+          </span>
+        ))}
       </>
     ),
   });
@@ -314,9 +320,17 @@ export function SalesBillDetailsPage() {
         actions={
           <>
             {buttons}
-            <Button variant="outline" onClick={() => print(<PrintedBill {...printedSale(sale)} />)}>
-              <Printer /> Print
-            </Button>
+            {isConfirmed ? (
+              <Button variant="outline" asChild>
+                <Link to={`/sales-bills/${sale.id}/invoice`}>
+                  <Printer /> Print invoice
+                </Link>
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={() => print(<PrintedBill {...printedSale(sale)} />)}>
+                <Printer /> Print
+              </Button>
+            )}
             {mayCancel && (
               <Button variant="outline" onClick={() => setIsCancelling(true)}>
                 <Ban /> Cancel bill
@@ -414,7 +428,7 @@ export function SalesBillDetailsPage() {
             <AmountSummary
               amounts={sale}
               splitsDiscount
-              subtotalLabel={sale.pricesIncludeTax ? "Amount before discount, with GST" : undefined}
+              subtotalLabel={sale.pricesIncludeTax ? SUBTOTAL_WITH_GST : undefined}
             />
             {isConfirmed && <Payment sale={sale} />}
           </DetailsCard>

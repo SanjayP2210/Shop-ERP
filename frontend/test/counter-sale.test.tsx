@@ -210,19 +210,26 @@ describe("printing a sales bill", () => {
     }
   });
 
-  it("prints a confirmed bill as the API has it", async () => {
-    const { user } = await openAs(undefined, "/sales-bills/sale-1", {
-      ...routes,
-      "GET /sales/:id": () => ok(confirmedSale),
-    });
+  it("leads from a confirmed bill to its invoice, and not to the plain print", async () => {
+    await openAs(undefined, "/sales-bills/sale-1", { ...routes, "GET /sales/:id": () => ok(confirmedSale) });
+    const link = await screen.findByRole("link", { name: "Print invoice" });
+    expect(link).toHaveAttribute("href", "/sales-bills/sale-1/invoice");
+    expect(screen.queryByRole("button", { name: "Print" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["draft", { ...confirmedSale, status: "DRAFT", invoiceNumber: null }, /Draft\. Not an invoice/],
+    ["cancelled bill", { ...confirmedSale, status: "CANCELLED" }, /Cancelled\. Nothing is owed/],
+  ])("prints a %s as the API has it, and says what it is", async (_what, sale, notice) => {
+    const { user } = await openAs(undefined, "/sales-bills/sale-1", { ...routes, "GET /sales/:id": () => ok(sale) });
+    expect(screen.queryByRole("link", { name: "Print invoice" })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Print" }));
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     const { bill, line } = await paper();
     expect(line(/Latex gloves/)).toHaveTextContent("₹2,580.3612%₹309.64₹2,890.00");
-    for (const text of ["INV/26-27/00001", "First Shop", "Example Hospital", "Gujarat (24)", "Prices include GST."]) {
+    for (const text of ["First Shop", "Example Hospital", "Gujarat (24)", "Prices include GST.", notice]) {
       expect(bill).toHaveTextContent(text);
     }
-    expect(bill).not.toHaveTextContent(/Not an invoice/);
   });
 
   it("asks staff to save first, because their role does not show whether prices include GST", async () => {

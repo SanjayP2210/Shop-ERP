@@ -204,7 +204,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-25 Printing, hardware, language and offline use
 
-- **Partly answered:** bills are [printed by the browser](../modules/business-owner-requirements.md#printing) on A4 (AD-95). The layout of the invoice is open.
+- **Decided for invoices:** A4, printed by the browser ([Stage 8](../modules/business-profile-and-invoice.md#invoice)), by the maintainer's brief of 2026-12-29. Forms, drafts and purchase bills have a [plain print](../modules/business-owner-requirements.md#printing) (AD-95). Thermal receipts, hardware, language and offline use are still open.
 - **Why it matters:** affects invoice layout and the frontend design.
 - **Recommended default:** English, A4 invoice, keyboard-style barcode scanner, online only. Confirm whether thermal receipts are needed.
 
@@ -216,7 +216,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-27 Regulatory requirements
 
-- **Partly answered on 2026-12-28:** drug and food licence numbers and PAN are recorded (AD-89, AD-90). Whether they must be printed is open.
+- **Partly answered on 2026-12-28:** drug and food licence numbers and PAN are recorded (AD-89, AD-99). Invoices show the drug licence numbers and PAN of the business. Whether those of customers must be printed is open.
 - **Why it matters:** medical products and business size can bring mandatory invoice fields, e-invoicing, e-way bills or record retention.
 - **Recommended default:** confirm with the accountant before Phase 2: any drug or medical device licence numbers to print or capture, e-invoicing applicability, and retention period (assume at least eight years).
 

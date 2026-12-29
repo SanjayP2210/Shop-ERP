@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as z from "zod";
 import type { QueryValues } from "@/lib/api-client";
+import { imageAddress, imageSchema } from "@/lib/image";
 import { createResource, pageOf, recordStatus, refresh, toSaved } from "@/lib/resource";
 import { api, session } from "@/lib/session";
 
@@ -13,6 +14,7 @@ const profileSchema = z.object({
   name: z.string(),
   ownerName: z.string().nullable(),
   gstin: z.string().nullable(),
+  isCompositionTaxpayer: z.boolean(),
   pan: z.string().nullable(),
   drugLicenceNumbers: z.string().nullable(),
   stateCode: z.string().nullable(),
@@ -27,7 +29,16 @@ export type BusinessProfile = z.infer<typeof profileSchema>;
 export type ProfileChanges = Partial<
   Pick<
     BusinessProfile,
-    "name" | "ownerName" | "gstin" | "pan" | "drugLicenceNumbers" | "stateCode" | "email" | "phone" | "address"
+    | "name"
+    | "ownerName"
+    | "gstin"
+    | "isCompositionTaxpayer"
+    | "pan"
+    | "drugLicenceNumbers"
+    | "stateCode"
+    | "email"
+    | "phone"
+    | "address"
   >
 >;
 
@@ -99,15 +110,10 @@ export const useBankDetails = ({ fresh }: { fresh?: "once" } = {}) =>
   });
 
 /** The address of the image for an `img`. Images from the API need the session, which an `img` does not send. */
-export const useQrImage = (enabled: boolean) =>
+export const useQrImage = () =>
   useQuery({
     queryKey: [QR_IMAGE],
-    queryFn: async ({ signal }) => {
-      const image = z.object({ type: z.enum(["image/png", "image/jpeg"]), content: z.base64() });
-      const { type, content } = (await api.get(QR_IMAGE, image, { signal })).data;
-      return `data:${type};base64,${content}`;
-    },
-    enabled,
+    queryFn: async ({ signal }) => imageAddress((await api.get(QR_IMAGE, imageSchema, { signal })).data),
   });
 
 function useBankDetailsChange<Values>(save: (values: Values) => ReturnType<typeof api.get<BankDetails>>) {

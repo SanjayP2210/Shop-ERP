@@ -10,6 +10,6 @@ import { TenantsService } from "./tenants.service.ts";
   imports: [AccessModule, AuditModule, DatabaseModule],
   controllers: [BusinessController],
   providers: [BankDetailsService, TenantsService],
-  exports: [TenantsService],
+  exports: [BankDetailsService, TenantsService],
 })
 export class TenantsModule {}

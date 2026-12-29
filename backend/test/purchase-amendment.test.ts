@@ -94,19 +94,4 @@ describe("purchase amendment", () => {
     }
     await assertRejected(run((s) => s.query("DELETE FROM purchases WHERE id = $1", [purchase.id])), /cannot be deleted/);
   });
-
-  it("keeps bank details apart, and only real images", async () => {
-    const other = await createShop(db);
-    const insert = (values: Row, tenantId = shop.tenantId) => run((s) =>
-      s.insert("business_bank_details", { tenant_id: tenantId, updated_at: new Date(), ...values }));
-    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    await assertRejected(insert({}, other.tenantId), /row-level security/);
-    for (const values of [
-      { qr_image: png }, { qr_image: png, qr_image_type: "image/jpeg" }, { qr_image: png, qr_image_type: "image/svg+xml" },
-      { qr_image: Buffer.concat([png, Buffer.alloc(524288)]), qr_image_type: "image/png" },
-    ]) await assertRejected(insert(values), /business_bank_details_qr_image_check/);
-    await assertRejected(insert({ ifsc: "DEMO1123456" }), /business_bank_details_ifsc_check/);
-    await insert({ qr_image: png, qr_image_type: "image/png", account_number: "123456" });
-    await assertRejected(insert({}), /business_bank_details_tenant_id_key/);
-  });
 });

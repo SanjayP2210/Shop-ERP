@@ -14,6 +14,7 @@ const PROFILE = {
   name: true,
   ownerName: true,
   gstin: true,
+  isCompositionTaxpayer: true,
   pan: true,
   drugLicenceNumbers: true,
   stateCode: true,
@@ -38,6 +39,11 @@ export interface DocumentSettings {
   /** The seller, as an invoice names it. */
   name: string;
   gstin: string | null;
+  isCompositionTaxpayer: boolean;
+  pan: string | null;
+  drugLicenceNumbers: string | null;
+  phone: string | null;
+  email: string | null;
   address: string | null;
   /** For new sales. Each keeps the value it was created with. */
   salesPricesIncludeTax: boolean;
@@ -72,8 +78,8 @@ export class TenantsService {
    */
   async documentSettings(tx: TenantClient, { lock }: { lock: boolean }): Promise<DocumentSettings> {
     const [settings] = await tx.$queryRaw<DocumentSettings[]>`
-      SELECT state_code AS "stateCode", timezone, name, gstin, address,
-        sales_prices_include_tax AS "salesPricesIncludeTax"
+      SELECT state_code AS "stateCode", timezone, name, gstin, pan, phone, email, address,
+        drug_licence_numbers AS "drugLicenceNumbers", is_composition_taxpayer AS "isCompositionTaxpayer", sales_prices_include_tax AS "salesPricesIncludeTax"
       FROM businesses
       WHERE id = ${requireTenant().id}::uuid ${lock ? Prisma.sql`FOR SHARE` : Prisma.empty}`;
     if (!settings) throw new Error("The selected business does not exist");

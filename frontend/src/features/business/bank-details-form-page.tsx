@@ -1,4 +1,4 @@
-import { Trash2, Upload } from "lucide-react";
+import { Save, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import * as z from "zod";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -9,6 +9,7 @@ import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { describeError } from "@/lib/form-errors";
 import { NO_VALUE } from "@/lib/format";
+import { readImage } from "@/lib/image";
 import { notifySaved } from "@/lib/notify";
 import { bankAccountNumber, ifsc, optionalLine } from "@/lib/validation";
 import {
@@ -19,7 +20,7 @@ import {
   useReplaceQrImage,
   useUpdateBankDetails,
 } from "./api";
-import { QrImage } from "./bank-details-card";
+import { QR_IMAGE_STYLE, QrImage } from "./bank-details-card";
 import { PROFILE } from "./paths";
 import { useReviewedForm } from "./use-reviewed-form";
 
@@ -32,14 +33,15 @@ const schema = z.object({
 });
 
 const LABELS = {
-  accountHolder: "Account holder",
+  bankName: "Bank name",
+  accountHolder: "Account holder name",
   accountNumber: "Account number",
-  ifsc: "IFSC",
-  bankName: "Bank",
-  branch: "Branch",
+  ifsc: "IFSC code",
+  branch: "Branch name",
 } as const;
 
-function BankDetailsForm({ details }: { details: BankDetails }) {
+function BankDetailsForm({ details, hasUnsavedImage }: { details: BankDetails; hasUnsavedImage: boolean }) {
+  const [isImageForgotten, setIsImageForgotten] = useState(false);
   const update = useUpdateBankDetails();
   const { form, submit, isPending, error, dialogs } = useReviewedForm({
     schema,
@@ -61,14 +63,24 @@ function BankDetailsForm({ details }: { details: BankDetails }) {
       })),
     save: update.mutateAsync,
     to: PROFILE,
+    hasOtherChanges: hasUnsavedImage,
   });
   const { register, formState } = form;
   const { errors } = formState;
+  const problem = isImageForgotten && hasUnsavedImage ? "Save or discard the new QR code first." : error;
   return (
     <>
-      <FormPage submitLabel="Review changes" cancelTo={PROFILE} {...{ error, isPending }} onSubmit={submit}>
+      <FormPage
+        submitLabel="Review changes"
+        cancelTo={PROFILE}
+        error={problem}
+        isPending={isPending}
+        // Saving leaves the page, and the image would be lost without a word.
+        onSubmit={() => (hasUnsavedImage ? setIsImageForgotten(true) : submit())}
+      >
         <FormSection title="Bank account">
-          <TextField label="Account holder" error={errors.accountHolder?.message} {...register("accountHolder")} />
+          <TextField label="Bank name" error={errors.bankName?.message} {...register("bankName")} />
+          <TextField label="Account holder name" error={errors.accountHolder?.message} {...register("accountHolder")} />
           <TextField
             label="Account number"
             inputMode="numeric"
@@ -77,14 +89,13 @@ function BankDetailsForm({ details }: { details: BankDetails }) {
             {...register("accountNumber")}
           />
           <TextField
-            label="IFSC"
+            label="IFSC code"
             className="[&_input]:uppercase"
             hint="11 characters"
             error={errors.ifsc?.message}
             {...register("ifsc")}
           />
-          <TextField label="Bank" error={errors.bankName?.message} {...register("bankName")} />
-          <TextField label="Branch" error={errors.branch?.message} {...register("branch")} />
+          <TextField label="Branch name" error={errors.branch?.message} {...register("branch")} />
         </FormSection>
       </FormPage>
       {dialogs}
@@ -95,35 +106,84 @@ function BankDetailsForm({ details }: { details: BankDetails }) {
 /** As in backend/src/modules/tenants/qr-image.ts. */
 const MAX_BYTES = 512 * 1024;
 const TYPES = ["image/png", "image/jpeg"];
+const MAX_SIDE = 4000;
+const MAX_PIXELS = 5_000_000;
+const REFUSED = "Choose a PNG or JPEG image of at most 512 KB.";
+const DAMAGED = "This image is damaged or incomplete. Save or download it again.";
+const TOO_MANY_PIXELS = "This image has too many pixels. Cut out the QR code, or make the image smaller.";
 
-/** Saved at once, apart from the form. */
-function QrImageSection({ hasQrImage }: { hasQrImage: boolean }) {
+export interface ChosenImage {
+  file: File;
+  address: string;
+}
+
+/** Saved with a button of its own, apart from the form. */
+function QrImageSection({
+  hasQrImage,
+  chosen,
+  onChoose,
+}: {
+  hasQrImage: boolean;
+  /** Shown, but not saved yet. */
+  chosen: ChosenImage | undefined;
+  onChoose: (image: ChosenImage | undefined) => void;
+}) {
   const input = useRef<HTMLInputElement>(null);
+  /** Reading a file takes a moment, in which another one may be chosen. */
+  const latest = useRef<File>(undefined);
   const replace = useReplaceQrImage();
   const remove = useRemoveQrImage();
   const [error, setError] = useState<string>();
   const [isRemoving, setIsRemoving] = useState(false);
   const isPending = replace.isPending || remove.isPending;
 
-  const upload = (file: File | undefined) => {
-    if (!file) return;
-    if (!TYPES.includes(file.type) || file.size > MAX_BYTES) {
-      return setError("Choose a PNG or JPEG image of at most 512 KB.");
-    }
-    setError(undefined);
-    replace.mutate(file, { onSuccess: notifySaved, onError: (problem) => setError(describeError(problem)) });
+  const refuse = (why: string) => {
+    onChoose(undefined);
+    setError(why);
   };
+  const choose = async (file: File | undefined) => {
+    if (!file) return;
+    latest.current = file;
+    if (!TYPES.includes(file.type) || file.size === 0 || file.size > MAX_BYTES) return refuse(REFUSED);
+    try {
+      const { address, width, height } = await readImage(file);
+      if (latest.current !== file) return;
+      if (Math.max(width, height) > MAX_SIDE || width * height > MAX_PIXELS) return refuse(TOO_MANY_PIXELS);
+      onChoose({ file, address });
+      setError(undefined);
+    } catch {
+      if (latest.current === file) refuse(DAMAGED);
+    }
+  };
+  const save = ({ file }: ChosenImage) =>
+    replace.mutate(file, {
+      onSuccess: (saved) => {
+        notifySaved(saved);
+        setError(undefined);
+        onChoose(undefined);
+      },
+      onError: (problem) => setError(describeError(problem)),
+    });
 
   return (
     <div className="mb-5">
       <FormSection
         title="Payment QR code"
         isGrid={false}
-        description="A PNG or JPEG image of at most 512 KB. It is saved as soon as you choose it."
+        description="A PNG or JPEG image of at most 512 KB. New invoices show it, and earlier ones keep the one they had."
       >
         <div className="space-y-4">
           <FormError message={error} />
-          {hasQrImage && <QrImage />}
+          {chosen ? (
+            <figure className="space-y-2">
+              <img src={chosen.address} alt="New payment QR code" className={QR_IMAGE_STYLE} />
+              <figcaption className="text-sm text-muted-foreground">
+                Not saved yet. Scan it with a payment app to check that it is the right one.
+              </figcaption>
+            </figure>
+          ) : (
+            hasQrImage && <QrImage />
+          )}
           <input
             ref={input}
             type="file"
@@ -132,19 +192,32 @@ function QrImageSection({ hasQrImage }: { hasQrImage: boolean }) {
             tabIndex={-1}
             aria-label="Image of the payment QR code"
             onChange={(event) => {
-              upload(event.target.files?.[0]);
+              void choose(event.target.files?.[0]);
               // The same file can be chosen again after a mistake.
               event.target.value = "";
             }}
           />
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" disabled={isPending} onClick={() => input.current?.click()}>
-              <Upload /> {hasQrImage ? "Replace image" : "Choose image"}
-            </Button>
-            {hasQrImage && (
-              <Button type="button" variant="outline" disabled={isPending} onClick={() => setIsRemoving(true)}>
-                <Trash2 /> Remove image
-              </Button>
+            {chosen ? (
+              <>
+                <Button type="button" disabled={isPending} onClick={() => save(chosen)}>
+                  <Save /> Save image
+                </Button>
+                <Button type="button" variant="outline" disabled={isPending} onClick={() => onChoose(undefined)}>
+                  Discard
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button type="button" variant="outline" disabled={isPending} onClick={() => input.current?.click()}>
+                  <Upload /> {hasQrImage ? "Replace image" : "Choose image"}
+                </Button>
+                {hasQrImage && (
+                  <Button type="button" variant="outline" disabled={isPending} onClick={() => setIsRemoving(true)}>
+                    <Trash2 /> Remove image
+                  </Button>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -163,7 +236,7 @@ function QrImageSection({ hasQrImage }: { hasQrImage: boolean }) {
           })
         }
       >
-        It can be uploaded again at any time.
+        New invoices no longer show it. Invoices that are already confirmed keep it.
       </ConfirmDialog>
     </div>
   );
@@ -171,6 +244,7 @@ function QrImageSection({ hasQrImage }: { hasQrImage: boolean }) {
 
 export function EditBankDetailsPage() {
   const { data: details, error, isFetchedAfterMount, refetch } = useBankDetails({ fresh: "once" });
+  const [chosen, setChosen] = useState<ChosenImage>();
   if (error && !details) return <ErrorState error={error} onRetry={() => void refetch()} />;
   // Not from the cache, or old values could be saved again.
   if (!details || !isFetchedAfterMount) return <LoadingSkeleton lines={6} />;
@@ -179,11 +253,11 @@ export function EditBankDetailsPage() {
       <PageHeader
         crumb="Bank details"
         title="Edit bank details"
-        description="Where customers pay the business to. This is not one of its accounts in Cash & Bank."
+        description="Where customers pay the business to. New invoices show it. This is not one of the accounts in Cash & Bank."
         parents={[{ label: "Business profile", to: PROFILE }]}
       />
-      <QrImageSection hasQrImage={details.hasQrImage} />
-      <BankDetailsForm details={details} />
+      <QrImageSection hasQrImage={details.hasQrImage} chosen={chosen} onChoose={setChosen} />
+      <BankDetailsForm details={details} hasUnsavedImage={chosen !== undefined} />
     </>
   );
 }

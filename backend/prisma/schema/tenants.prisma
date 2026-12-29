@@ -5,6 +5,8 @@ model Business {
   name                  String       @db.VarChar(200)
   ownerName             String?      @map("owner_name") @db.VarChar(200)
   gstin                 String?      @db.VarChar(15)
+  /// Registered for GST under the composition scheme, so that it may not charge GST. Counts only with a GSTIN.
+  isCompositionTaxpayer Boolean      @default(false) @map("is_composition_taxpayer")
   pan                   String?      @db.VarChar(10)
   /// Several numbers, separated by commas without spaces.
   drugLicenceNumbers    String?      @map("drug_licence_numbers") @db.VarChar(500)
@@ -24,7 +26,8 @@ model Business {
   updatedAt             DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   // Relations from other models
-  bankDetails               BusinessBankDetails?
+  bankDetails               BusinessBankDetails[]
+  qrImages                  BusinessQrImage[]
   businessMemberships       BusinessMembership[]
   roles                     Role[]
   rolePermissions           RolePermission[]
@@ -72,22 +75,52 @@ model Business {
 
 /// Where customers of the business pay to, for its documents. Not in `businesses`, which has no Row-Level
 /// Security, because the account number needs its protection. No accounting: that is FinancialAccount.
+///
+/// Each row is one version and never changes, because invoices name the version they were issued with. A change
+/// adds a version. At most one of a business is in use, which a partial unique index checks.
 model BusinessBankDetails {
-  id            String              @id @default(uuid(7)) @db.Uuid
-  tenantId      String              @unique @map("tenant_id") @db.Uuid
-  tenant        Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  accountHolder String?             @map("account_holder") @db.VarChar(200)
-  bankName      String?             @map("bank_name") @db.VarChar(200)
-  branch        String?             @db.VarChar(200)
-  accountNumber String?             @map("account_number") @db.VarChar(18)
-  ifsc          String?             @db.Char(11)
-  /// The payment QR code: a PNG or JPEG image whose content was checked, of at most 512 KB.
-  qrImage       Bytes?              @map("qr_image")
-  qrImageType   String?             @map("qr_image_type") @db.VarChar(20)
-  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
-  updatedById   String?             @map("updated_by_id") @db.Uuid
-  updatedBy     BusinessMembership? @relation("BusinessBankDetailsUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  id            String             @id @default(uuid(7)) @db.Uuid
+  tenantId      String             @map("tenant_id") @db.Uuid
+  tenant        Business           @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  accountHolder String?            @map("account_holder") @db.VarChar(200)
+  bankName      String?            @map("bank_name") @db.VarChar(200)
+  branch        String?            @db.VarChar(200)
+  accountNumber String?            @map("account_number") @db.VarChar(18)
+  ifsc          String?            @db.Char(11)
+  /// The payment QR code. Versions with the same one share it.
+  qrImageId     String?            @map("qr_image_id") @db.Uuid
+  qrImage       BusinessQrImage?   @relation(fields: [tenantId, qrImageId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById   String             @map("created_by_id") @db.Uuid
+  createdBy     BusinessMembership @relation("BusinessBankDetailsCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  /// Empty for the version in use. Set once: a trigger refuses to bring an old version back.
+  replacedAt    DateTime?          @map("replaced_at") @db.Timestamptz(3)
 
+  // Relations from other models
+  sales Sale[]
+
+  @@unique([tenantId, id])
   @@map("business_bank_details")
+}
+
+/// A payment QR code of the business: a PNG or JPEG image whose content was checked, of at most 512 KB. Never changed
+/// or deleted, because invoices show it.
+model BusinessQrImage {
+  id          String             @id @default(uuid(7)) @db.Uuid
+  tenantId    String             @map("tenant_id") @db.Uuid
+  tenant      Business           @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  type        String             @db.VarChar(20)
+  content     Bytes
+  /// SHA-256 of the content, which a CHECK compares. Finds an image that the business has already.
+  contentHash Bytes              @map("content_hash")
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById String             @map("created_by_id") @db.Uuid
+  createdBy   BusinessMembership @relation("BusinessQrImageCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Relations from other models
+  bankDetails BusinessBankDetails[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, contentHash])
+  @@map("business_qr_images")
 }

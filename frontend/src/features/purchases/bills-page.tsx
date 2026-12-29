@@ -1,4 +1,5 @@
 import { Eye, Pencil, Plus } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router";
 import type { Column } from "@/components/shared/data-table";
 import { DateRangeFilter } from "@/components/shared/date-range-filter";
@@ -12,6 +13,7 @@ import { RowActions } from "@/components/shared/row-actions";
 import { FilterDropdown } from "@/components/shared/simple-select";
 import { EmptyState } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { WhatsAppRowButton } from "@/components/shared/whatsapp-share-dialog";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { suppliers } from "@/features/suppliers";
@@ -20,7 +22,8 @@ import { useCan } from "@/lib/permissions";
 import { useListParams } from "@/lib/use-list-params";
 import { isBusinessDate } from "@/lib/validation";
 import { type Bill, bills } from "./api";
-import { ENTER_BILLS } from "./permissions";
+import { ENTER_BILLS, SHARE_BILLS } from "./permissions";
+import { SharePurchaseBillDialog } from "./share-bill-dialog";
 
 const SORTABLE = ["createdAt", "purchaseDate", "invoiceDate"] as const;
 const PAYMENT_OPTIONS = [
@@ -47,6 +50,7 @@ export function PurchaseBillsPage() {
     status: status ?? (paymentStatus && "CONFIRMED"),
   });
   const can = useCan();
+  const [shared, setShared] = useState<Bill>();
 
   const columns: Column<Bill, (typeof SORTABLE)[number]>[] = [
     {
@@ -117,22 +121,30 @@ export function PurchaseBillsPage() {
       header: "Actions",
       hideHeader: true,
       align: "right",
-      cell: ({ id, status, purchaseNumber, supplierInvoiceNumber }) => (
-        <RowActions name={purchaseNumber ?? `invoice ${supplierInvoiceNumber}`}>
-          <DropdownMenuItem asChild>
-            <Link to={`/purchase-bills/${id}`}>
-              <Eye /> View
-            </Link>
-          </DropdownMenuItem>
-          {status === "DRAFT" && can("purchases:update") && (
-            <DropdownMenuItem asChild>
-              <Link to={`/purchase-bills/${id}/edit`}>
-                <Pencil /> Edit
-              </Link>
-            </DropdownMenuItem>
-          )}
-        </RowActions>
-      ),
+      cell: (bill) => {
+        const { id, status, purchaseNumber, supplierInvoiceNumber } = bill;
+        return (
+          <div className="flex justify-end">
+            {status === "CONFIRMED" && purchaseNumber && can(...SHARE_BILLS) && (
+              <WhatsAppRowButton name={purchaseNumber} onClick={() => setShared(bill)} />
+            )}
+            <RowActions name={purchaseNumber ?? `invoice ${supplierInvoiceNumber}`}>
+              <DropdownMenuItem asChild>
+                <Link to={`/purchase-bills/${id}`}>
+                  <Eye /> View
+                </Link>
+              </DropdownMenuItem>
+              {status === "DRAFT" && can("purchases:update") && (
+                <DropdownMenuItem asChild>
+                  <Link to={`/purchase-bills/${id}/edit`}>
+                    <Pencil /> Edit
+                  </Link>
+                </DropdownMenuItem>
+              )}
+            </RowActions>
+          </div>
+        );
+      },
     },
   );
 
@@ -195,6 +207,7 @@ export function PurchaseBillsPage() {
           </EmptyState>
         }
       />
+      {shared && <SharePurchaseBillDialog bill={shared} onClose={() => setShared(undefined)} />}
     </>
   );
 }

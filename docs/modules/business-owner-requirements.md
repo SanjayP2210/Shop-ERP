@@ -27,20 +27,7 @@ Users read **debtor** and **creditor** instead of customer and supplier: in menu
 
 ## Business profile
 
-`GET` and `PATCH /business` also have `ownerName`, `pan` and `drugLicenceNumbers`.
-
-| Endpoint | Permission | Purpose |
-| --- | --- | --- |
-| `GET /business/bank-details` | `business:view` | Account holder, bank, branch, IFSC, last four digits of the account number. The whole number only with `business:update` |
-| `PATCH /business/bank-details` | `business:update` | Change them |
-| `GET /business/bank-details/qr-image` | `business:view` | The payment QR code as `type` and Base64 `content` |
-| `PUT` and `DELETE` of the same path | `business:update` | Replace or remove it. The body of `PUT` is the image |
-
-- They are in `business_bank_details`, which has Row-Level Security. `businesses` has none.
-- The QR code must be a PNG or JPEG image of at most 512 KB. The type comes from its first bytes, not from the request, and the database checks both again. It is stored in PostgreSQL, because the project has no file storage, and is therefore part of every backup.
-- The audit log has the last four digits only, and never the image.
-- These are details for documents. They are not one of the [cash and bank accounts](cash-bank-expense-management.md#accounts).
-- There is no screen or endpoint that registers a business yet. The [manual steps](../../backend/README.md#first-user) include the new columns.
+Owner, PAN, D.L. numbers, bank details and payment QR code are described in [Business profile and invoice](business-profile-and-invoice.md), which was built after this and is used here as it is. There is no screen or endpoint that registers a business yet; the [manual steps](../../backend/README.md#first-user) say how.
 
 ## Purchase bills
 
@@ -85,7 +72,7 @@ A draft is changed with `PATCH`. A confirmed bill is corrected with `POST /purch
 
 ## Printing
 
-**Print** is on the forms and pages of purchase and sales bills. It opens the print dialog of the browser, which can also save a PDF. Both kinds use one layout, `printed-bill.tsx`.
+**Print** is on the forms and pages of purchase and sales bills. It opens the print dialog of the browser, which can also save a PDF. Both kinds use one layout, `printed-bill.tsx`. A **confirmed sales bill** has **Print invoice** instead, which opens the [invoice](business-profile-and-invoice.md#invoice) with its title, bank details and QR code.
 
 - From a form, it prints what is entered at that moment, after the checks of the form, with the amounts of the preview. The paper says that it is not saved or confirmed.
 - From a page, it prints the amounts of the API.
@@ -109,19 +96,19 @@ A draft is changed with `PATCH`. A confirmed bill is corrected with `POST /purch
 
 | Migration | Changes |
 | --- | --- |
-| `20261229000000_party_and_business_details` | New nullable columns, `TradeType`, table `business_bank_details`. `customer_type` and `supplier_type` become nullable |
-| `20261229010000_purchase_amendment` | `purchases.amends_purchase_id`, `first_entered_at`, and the checks of corrections |
-| `20261229020000_sale_line_list_gst_rate` | `sale_items.list_gst_rate`, null for every existing line, which has the rate of its product |
-| `20261229030000_ledger_entry_date_index` | An index by date on both ledgers |
+| `20261229120000_party_details` | New nullable columns of customers and suppliers, `TradeType`. `customer_type` and `supplier_type` become nullable |
+| `20261229130000_purchase_amendment` | `purchases.amends_purchase_id`, `first_entered_at`, and the checks of corrections |
+| `20261229140000_sale_line_list_gst_rate` | `sale_items.list_gst_rate`, null for every existing line, which has the rate of its product |
+| `20261229150000_ledger_entry_date_index` | An index by date on both ledgers |
 
-No existing value changes and no row is rewritten. On a copy with 585 documents, a checksum of every existing column was the same before and after, and each migration took less than 0.1 s. There are no new permissions.
+No existing value changes and no row is rewritten. After those of Stage 8, on a database with 2,175 rows in 50 tables, a checksum of every existing column was the same before and after. There are no new permissions.
 
 ## Known limitations
 
 - A corrected bill gets a new number. Payments have to be released and allocated again by hand.
 - Goods that were sold at a wrong cost keep it. The profit of those sales is not corrected.
 - A minimum stock level can no longer be entered on a screen, so new products never appear as low.
-- The print is a plain bill, not an approved tax invoice. Its layout, the bank details and the QR code on it are a later task.
+- The print of forms, drafts and purchase bills is a plain bill, and no tax invoice.
 - GST returns that were already filed are not tracked. A correction can change a month that was reported.
 
 ## To confirm

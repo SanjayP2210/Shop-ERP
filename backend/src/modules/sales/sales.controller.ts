@@ -10,6 +10,7 @@ import {
   ListSalesDto,
   UpdateSaleDto,
 } from "./dto/sale.dto.ts";
+import type { DocumentBankDetails } from "../tenants/index.ts";
 import { type Sale, type SaleDetails, SalesService } from "./sales.service.ts";
 
 @Controller("sales")
@@ -25,8 +26,15 @@ export class SalesController {
 
   @Permissions(["sales:view"])
   @Get(":id")
-  async get(@Param("id", ParseUUIDPipe) id: string): Promise<SaleDetails> {
+  async get(@Param("id", ParseUUIDPipe) id: string): ReturnType<SalesService["get"]> {
     return this.sales.get(id);
+  }
+
+  /** For the printed invoice, which shows the whole account number to whoever may see the sale. */
+  @Permissions(["sales:view"])
+  @Get(":id/bank-details")
+  async getBankDetails(@Param("id", ParseUUIDPipe) id: string): Promise<DocumentBankDetails | null> {
+    return this.sales.invoiceBankDetails(id);
   }
 
   @Permissions(["sales:create"])

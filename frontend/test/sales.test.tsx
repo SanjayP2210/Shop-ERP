@@ -431,6 +431,24 @@ describe("confirming a sales bill", () => {
     expect(screen.getByRole("button", { name: "Confirm" })).toBeDisabled();
   });
 
+  it("says before the confirmation what is missing for GST, as it is by then", async () => {
+    const first = "The GST rules also ask for the HSN code of Latex gloves on this invoice";
+    const second = "The GST rules also ask for the billing address of the debtor on this invoice";
+    let gstWarnings = [first];
+    const { user } = await openAs(undefined, "/sales-bills/sale-1", {
+      ...routes,
+      "GET /sales/:id": () => ok({ ...draftSale, gstWarnings }),
+    });
+    await screen.findByRole("button", { name: "Confirm" });
+    gstWarnings = [second];
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent(`${second}.`);
+    expect(dialog).not.toHaveTextContent(first);
+    // It is a warning only.
+    expect(within(dialog).getByRole("button", { name: "Confirm sales bill" })).toBeEnabled();
+  });
+
   it("tells an owner what confirming an exceptional discount records", async () => {
     const { user } = await openSale({ ...draftSale, effectiveDiscountPercent: "8.5" });
     await user.click(await screen.findByRole("button", { name: "Confirm" }));

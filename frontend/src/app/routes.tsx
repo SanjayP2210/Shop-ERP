@@ -47,6 +47,11 @@ export const routes: RouteObject[] = [
       {
         element: <RequireSession />,
         children: [
+          // Without the layout, so that nothing but the invoice is on paper.
+          guarded(
+            ["sales:view"],
+            [{ path: "/sales-bills/:id/invoice", lazy: async () => ({ Component: (await sales()).InvoicePage }) }],
+          ),
           {
             element: <AppLayout />,
             children: [

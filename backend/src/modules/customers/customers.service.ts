@@ -275,8 +275,18 @@ export class CustomersService {
    */
   async findActive(tx: TenantClient, tenantId: string, id: string): Promise<DocumentCustomer | undefined> {
     await tx.$queryRaw`SELECT 1 FROM customers WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid FOR SHARE`;
+    return this.findForDocument(tx, tenantId, id, "ACTIVE");
+  }
+
+  /** The same without a lock, for information only. Of any status if none is given. */
+  async findForDocument(
+    tx: TenantClient,
+    tenantId: string,
+    id: string,
+    status?: RecordStatus,
+  ): Promise<DocumentCustomer | undefined> {
     const customer = await tx.customer.findFirst({
-      where: { tenantId, id, status: "ACTIVE" },
+      where: { tenantId, id, status },
       select: {
         name: true,
         phone: true,
