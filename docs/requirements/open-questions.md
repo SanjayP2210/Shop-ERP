@@ -201,6 +201,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-25 Printing, hardware, language and offline use
 
+- **Decided for invoices:** A4, printed by the browser ([Stage 8](../modules/business-profile-and-invoice.md#invoice)), by the maintainer's brief of 2026-12-29. Thermal receipts, hardware, language and offline use are still open.
 - **Why it matters:** affects invoice layout and the frontend design.
 - **Recommended default:** English, A4 invoice, keyboard-style barcode scanner, online only. Confirm whether thermal receipts are needed.
 

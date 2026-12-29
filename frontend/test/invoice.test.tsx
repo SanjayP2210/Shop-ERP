@@ -73,10 +73,16 @@ describe("printed invoice", () => {
         .getAllByRole("cell")
         .map(({ textContent }) => textContent);
     expect(cells(1)).toEqual([
-      ...["1", item.productName, item.hsnCode ?? "", "LOT-7", "30 Jun 2028", "10", item.unitSymbol, "350.00"],
+      ...["1", item.productName, item.hsnCode ?? "", "LOT-7", "30\u00a0Jun 2028", "10", item.unitSymbol, "350.00"],
       ...["289.00", "10.00", "12%", "2,580.36", "309.64", "2,890.00"],
     ]);
     expect(cells(2)[9]).toBe("2.50");
+  });
+
+  it("does not take the batch number 000 for none", async () => {
+    const { sheet } = await open({ ...fullSale, items: [{ ...saleItem, batchNumber: "000", expiryDate: null }] });
+    expect(headers(sheet)).toContain("Batch");
+    expect(within(sheet).getByRole("cell", { name: "000" })).toBeInTheDocument();
   });
 
   it("leaves out what is not known: no columns, labels or boxes without content", async () => {

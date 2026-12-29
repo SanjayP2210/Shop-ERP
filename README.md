@@ -90,6 +90,7 @@ GitHub Actions checks every pull request to `main`: types, lint, format, tests o
 - [Purchase management](docs/architecture/purchase-management.md)
 - [Inventory management](docs/architecture/inventory-management.md)
 - [Frontend architecture](docs/architecture/frontend-architecture.md)
+- [Business profile and invoice](docs/modules/business-profile-and-invoice.md)
 - [Purchase and inventory screens](docs/modules/purchase-inventory-screens.md)
 - [Cash, bank and expense screens](docs/frontend/cash-bank-expense-screens.md)
 - [Admin, settings and report screens](docs/frontend/admin-settings-reports.md)

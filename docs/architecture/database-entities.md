@@ -50,7 +50,10 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | --- | --- | --- | --- |
 | `code` | varchar(30) | No | |
 | `name` | varchar(200) | No | |
+| `owner_name` | varchar(200) | Yes | |
 | `gstin` | varchar(15) | Yes | |
+| `pan` | varchar(10) | Yes | |
+| `drug_licence_numbers` | varchar(500) | Yes | Several numbers, separated by commas |
 | `state_code` | char(2) | Yes | Two-digit GST state code. Compared with the place of supply to choose the supply type |
 | `email` | varchar(254) | Yes | |
 | `phone` | varchar(20) | Yes | |
@@ -61,6 +64,25 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | `status` | RecordStatus | No | Default `ACTIVE` |
 
 - **Unique:** `code`
+
+### BusinessBankDetails
+
+`business_bank_details`. Where customers of the business pay to, for its documents. Each row is a [version](../modules/business-profile-and-invoice.md#versions) that never changes.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `account_holder` | varchar(200) | Yes | |
+| `bank_name` | varchar(200) | Yes | |
+| `branch` | varchar(200) | Yes | |
+| `account_number` | varchar(18) | Yes | 6 to 18 digits |
+| `ifsc` | char(11) | Yes | |
+| `qr_image` | bytea | Yes | PNG or JPEG, at most 512 KB |
+| `qr_image_type` | varchar(20) | Yes | Set together with the image |
+| `replaced_at` | timestamptz(3) | Yes | Empty for the version in use |
+
+- **Unique:** `tenant_id` where `replaced_at` is empty
+- **Actors:** `created_by_id`
+- **Referenced by:** `sales`
 
 ## Access
 
@@ -621,6 +643,11 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `seller_gstin` | varchar(15) | Yes | |
 | `seller_state_code` | char(2) | No | |
 | `seller_address` | text | Yes | |
+| `seller_phone` | varchar(20) | Yes | This and the next four are empty on sales from before Stage 8 |
+| `seller_email` | varchar(254) | Yes | |
+| `seller_pan` | varchar(10) | Yes | |
+| `seller_drug_licence_numbers` | varchar(500) | Yes | |
+| `bank_details_id` | uuid | Yes | FK `business_bank_details`. The version in use at confirmation |
 | `customer_name` | varchar(200) | No | Customer details as they were at confirmation |
 | `customer_phone` | varchar(20) | Yes | |
 | `customer_gstin` | varchar(15) | Yes | |

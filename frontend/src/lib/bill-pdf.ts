@@ -1,3 +1,4 @@
+import { Decimal } from "decimal.js";
 import type { jsPDF } from "jspdf";
 import { type AmountOptions, amountRows } from "./amount-rows";
 import { safeFileName } from "./files";
@@ -47,8 +48,9 @@ export interface BillContent {
   signatory?: string;
 }
 
-/** Whether a column has something to say about a line: a text, or an amount that is not zero. */
-export const isUsed = (value: string | null | undefined) => Boolean(value) && !/^-?0*(?:\.0*)?$/.test(value!);
+/** Whether an amount is known and not zero. */
+export const isAmount = (value: string | null | undefined): value is string =>
+  Boolean(value) && !new Decimal(value!).isZero();
 
 /** Why a document could not be made, in words for the user. */
 export class DocumentError extends Error {}
@@ -114,8 +116,8 @@ export async function billPdf(bill: BillContent): Promise<File> {
   );
 
   let end = partiesEnd;
-  const hasMrp = bill.lines.some(({ mrp }) => isUsed(mrp));
-  const hasDiscount = bill.lines.some(({ discount }) => isUsed(discount));
+  const hasMrp = bill.lines.some(({ mrp }) => isAmount(mrp));
+  const hasDiscount = bill.lines.some(({ discount }) => isAmount(discount));
   const optional = <Cell>(isShown: boolean, cell: () => Cell) => (isShown ? [cell()] : []);
   const head = [
     ...["No.", "Product", "HSN", "Quantity"],
@@ -155,9 +157,7 @@ export async function billPdf(bill: BillContent): Promise<File> {
       printable(`${formatQuantity(line.quantity)} ${line.unit}`),
       ...optional(hasMrp, () => (line.mrp ? withoutSign(formatUnitPrice(line.mrp)) : "")),
       withoutSign(formatUnitPrice(line.unitPrice)),
-      ...optional(hasDiscount, () =>
-        line.discount && isUsed(line.discount) ? withoutSign(formatMoney(line.discount)) : "",
-      ),
+      ...optional(hasDiscount, () => (isAmount(line.discount) ? withoutSign(formatMoney(line.discount)) : "")),
       withoutSign(formatMoney(line.taxableAmount)),
       formatPercent(line.gstRate),
       withoutSign(formatMoney(line.taxAmount)),
@@ -176,7 +176,7 @@ export async function billPdf(bill: BillContent): Promise<File> {
     ...amountRows(bill.amounts),
     { label: "Grand total (INR)", value: bill.amounts.amounts.grandTotal },
   ].map(({ label, value }) => [label, value === undefined ? "" : withoutSign(formatMoney(value))] as const);
-  pdf.setFontSize(9);
+  pdf.setFont("helvetica", "normal").setFontSize(9);
   const left = right - 75 - MARGIN - 8;
   const note = wrap(pdf, `Amounts are in Indian rupees (INR). ${bill.priceNote}`, left);
   const qrCode = bill.payment?.qrImage ? readQrCode(pdf, bill.payment.qrImage) : undefined;
@@ -211,12 +211,12 @@ export async function billPdf(bill: BillContent): Promise<File> {
   }
   if (qrCode) {
     const x = bankLines.length > 0 ? MARGIN + left - QR_SIZE : MARGIN;
-    pdf.addImage(qrCode.data, qrCode.format, x, paymentY - 3, qrCode.width, qrCode.height);
+    pdf.addImage(qrCode.data, qrCode.format, x, paymentY - 3, qrCode.width, qrCode.height, "", "FAST");
   }
   if (bill.signatory) {
     const center = right - 75 / 2;
     const signatureY = y + height - SIGNATURE_HEIGHT + 6;
-    pdf.setFont("helvetica", "bold").text(wrap(pdf, `For ${bill.signatory}`, 75).slice(0, 2), center, signatureY, {
+    pdf.setFont("helvetica", "bold").text(wrap(pdf, `For ${bill.signatory}`, 75), center, signatureY, {
       align: "center",
     });
     pdf.setFont("helvetica", "normal").text("Authorized Signatory", center, signatureY + 24, { align: "center" });

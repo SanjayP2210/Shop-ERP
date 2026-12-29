@@ -23,6 +23,7 @@ All are under `/api/v1`, act on the business of the session and use the [usual e
 | Endpoint | Permission | Purpose |
 | --- | --- | --- |
 | `GET /sales`, `GET /sales/:id` | `sales:view` | List and read invoices |
+| `GET /sales/:id/bank-details` | `sales:view` | Where the customer pays, for the [printed invoice](business-profile-and-invoice.md#bank-details-and-qr-code) |
 | `POST /sales` | `sales:create` | Create a draft |
 | `PATCH /sales/:id` | `sales:update` | Change a draft. `items` replaces all lines |
 | `DELETE /sales/:id` | `sales:delete-draft` | Delete a draft |

@@ -74,7 +74,6 @@
   --foreground: black;
   --muted-foreground: black;
   --border: black;
-  page: invoice;
   width: 186mm;
   margin-inline: auto;
 }
@@ -87,6 +86,11 @@
   }
 }
 @media print {
+  /* All of the page: anything after the sheet would otherwise start another one, even if it is empty. */
+  body:has(.invoice-sheet) {
+    page: invoice;
+    background: white;
+  }
   .invoice-sheet {
     width: auto;
     print-color-adjust: exact;

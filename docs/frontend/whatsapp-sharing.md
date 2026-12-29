@@ -28,11 +28,11 @@ The message can be changed for this one time, and copied. A PDF can be previewed
 - It repeats the amounts, names and addresses that the API recorded with the bill, and calculates nothing.
 - The bill and the phone number are read again when the dialog opens. A bill that is no longer confirmed is not shared.
 - The notes of a bill are left out, because they can be meant for the shop only.
-- The layout is a plain one. The format of the sales invoice is still a [pending business decision](../ARCHITECTURE_DECISIONS.md#pending-business-decisions).
+- A sales bill has the content of the [printed invoice](../modules/business-profile-and-invoice.md#invoice), with the bank details and the payment QR code. If the image cannot be put into a PDF, the dialog says so and suggests printing.
 
 ## Security
 
-Everything comes from the existing endpoints, which check the permissions and the business for each request. There is no new endpoint, no stored copy and no public address of a file. The message and the number go to WhatsApp only when the user presses a button.
+Everything comes from the existing endpoints, which check the permissions and the business for each request. The bank details come from `GET /sales/:id/bank-details`. There is no stored copy and no public address of a file. The message and the number go to WhatsApp only when the user presses a button.
 
 ## Known limitations
 

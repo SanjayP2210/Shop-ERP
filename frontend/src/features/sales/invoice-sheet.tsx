@@ -1,5 +1,5 @@
 import { AmountSummary } from "@/components/shared/amounts";
-import { type BillContent, type BillLine, isUsed, withoutSign } from "@/lib/bill-pdf";
+import { type BillContent, type BillLine, isAmount, withoutSign } from "@/lib/bill-pdf";
 import { formatDate, formatMoney, formatPercent, formatQuantity, formatUnitPrice } from "@/lib/format";
 
 const amount = (value: string) => withoutSign(formatMoney(value));
@@ -10,31 +10,37 @@ interface Column {
   isRight?: boolean;
   /** May take several lines. The others keep their values whole. */
   wraps?: boolean;
+  className?: string;
   cell: (line: BillLine, index: number) => string;
 }
 
 /** Without the columns that no product of the invoice needs. */
 function columnsOf(lines: readonly BillLine[]): Column[] {
-  const has = (value: (line: BillLine) => string | null | undefined) => lines.some((line) => isUsed(value(line)));
+  const has = (field: "batchNumber" | "expiryDate") => lines.some((line) => line[field]);
   const columns: (Column | false)[] = [
     { header: "Sr.", cell: (_, index) => String(index + 1) },
-    { header: "Product", wraps: true, cell: ({ name }) => name },
+    { header: "Product", wraps: true, className: "wrap-anywhere w-[30%] min-w-[24mm]", cell: ({ name }) => name },
     { header: "HSN", cell: ({ hsnCode }) => hsnCode ?? "" },
-    has(({ batchNumber }) => batchNumber) && {
-      ...{ header: "Batch", wraps: true },
+    has("batchNumber") && {
+      ...{ header: "Batch", wraps: true, className: "wrap-anywhere min-w-[14mm]" },
       cell: ({ batchNumber }) => batchNumber ?? "",
     },
-    has(({ expiryDate }) => expiryDate) && {
+    has("expiryDate") && {
       header: "Expiry",
-      cell: ({ expiryDate }) => (expiryDate ? formatDate(expiryDate) : ""),
+      wraps: true,
+      cell: ({ expiryDate }) => (expiryDate ? formatDate(expiryDate).replace(" ", "\u00a0") : ""),
     },
     { header: "Qty", isRight: true, cell: ({ quantity }) => formatQuantity(quantity) },
     { header: "Unit", cell: ({ unit }) => unit },
-    has(({ mrp }) => mrp) && { header: "MRP", isRight: true, cell: ({ mrp }) => (mrp ? price(mrp) : "") },
+    lines.some(({ mrp }) => isAmount(mrp)) && {
+      header: "MRP",
+      isRight: true,
+      cell: ({ mrp }) => (mrp ? price(mrp) : ""),
+    },
     { header: "Rate", isRight: true, cell: ({ unitPrice }) => price(unitPrice) },
-    has(({ discount }) => discount) && {
+    lines.some(({ discount }) => isAmount(discount)) && {
       ...{ header: "Disc.", isRight: true },
-      cell: ({ discount }) => (discount && isUsed(discount) ? amount(discount) : ""),
+      cell: ({ discount }) => (isAmount(discount) ? amount(discount) : ""),
     },
     { header: "GST %", isRight: true, cell: ({ gstRate }) => formatPercent(gstRate) },
     { header: "Taxable", isRight: true, cell: ({ taxableAmount }) => amount(taxableAmount) },
@@ -56,11 +62,17 @@ export function InvoiceSheet({ invoice }: { invoice: BillContent }) {
       <style>{`@page invoice { @bottom-left { content: ${cssText(`${title} ${number}`)} } }`}</style>
       <header className="border-b-2 border-black pb-3 text-center">
         <h1 className="text-[17pt] leading-tight font-bold wrap-anywhere">{issuer.name}</h1>
-        {issuer.details.filter(Boolean).map((detail, index) => (
-          <p key={index} className="wrap-anywhere whitespace-pre-line">
-            {detail}
-          </p>
-        ))}
+        <div className="flex flex-wrap justify-center gap-x-5">
+          {issuer.details.map(
+            (detail, index) =>
+              detail && (
+                // The first one is the address. The others share lines.
+                <p key={index} className={`wrap-anywhere whitespace-pre-line ${index === 0 ? "basis-full" : ""}`}>
+                  {detail}
+                </p>
+              ),
+          )}
+        </div>
       </header>
       <h2 className="border-b border-black py-1.5 text-center text-[12pt] font-bold tracking-widest uppercase">
         {title}
@@ -87,14 +99,14 @@ export function InvoiceSheet({ invoice }: { invoice: BillContent }) {
           )}
         </dl>
       </div>
-      <table className="mt-3 w-full border-collapse text-[7.5pt] tabular-nums">
+      <table className="mt-3 w-full border-collapse text-[7pt] tabular-nums">
         <thead>
           <tr className="bg-neutral-200">
             {columns.map(({ header, isRight }) => (
               <th
                 key={header}
                 scope="col"
-                className={`border border-black px-1 py-1 ${isRight ? "text-right" : "text-left"}`}
+                className={`border border-black px-[0.8mm] py-1 whitespace-nowrap ${isRight ? "text-right" : "text-left"}`}
               >
                 {header}
               </th>
@@ -104,10 +116,10 @@ export function InvoiceSheet({ invoice }: { invoice: BillContent }) {
         <tbody>
           {lines.map((line, index) => (
             <tr key={index} className="break-inside-avoid">
-              {columns.map(({ header, isRight, wraps, cell }) => (
+              {columns.map(({ header, isRight, wraps, className = "", cell }) => (
                 <td
                   key={header}
-                  className={`border border-black px-1 py-1 align-top ${isRight ? "text-right" : ""} ${wraps ? "wrap-anywhere" : "whitespace-nowrap"} ${header === "Product" ? "w-full min-w-28" : ""}`}
+                  className={`border border-black px-[0.8mm] py-1 align-top ${isRight ? "text-right" : ""} ${wraps ? "" : "whitespace-nowrap"} ${className}`}
                 >
                   {cell(line, index)}
                 </td>
@@ -144,7 +156,7 @@ export function InvoiceSheet({ invoice }: { invoice: BillContent }) {
               </section>
             )}
           </div>
-          <div className="w-[68mm] shrink-0">
+          <div className="w-[68mm] shrink-0 [&_dl]:text-[9pt]">
             <AmountSummary {...amounts} />
           </div>
         </div>

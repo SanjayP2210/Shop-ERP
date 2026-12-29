@@ -60,9 +60,9 @@ const record = (
 ) => ({ entityType, action, before, after });
 
 describe("mayShowValues", () => {
-  it("knows all 89 actions on 24 entity types", () => {
+  it("knows all 92 actions on 24 entity types", () => {
     const all = [...events(COST_FREE), ...events(MAY_HOLD_COSTS)];
-    expect(new Set(all.map(([, action]) => action)).size).toBe(89);
+    expect(new Set(all.map(([, action]) => action)).size).toBe(92);
     expect(new Set(all.map(([entityType]) => entityType)).size).toBe(24);
   });
 

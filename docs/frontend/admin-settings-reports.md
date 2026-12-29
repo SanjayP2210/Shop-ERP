@@ -18,7 +18,7 @@ The API decides everything that counts: what is saved, who may do it, and every 
 | Screen | Path | Permissions |
 | --- | --- | --- |
 | Admin overview | `/administration` | One of `business:view`, `settings:view`, `users:view`, `roles:view`, `audit-logs:view`. Each part asks for its own |
-| Business profile, edit it | `/business-profile`, `/business-profile/edit` | `business:view`, and `business:update` to edit |
+| Business profile, edit it | `/business-profile`, `/business-profile/edit`, `/business-profile/bank-details` | `business:view`, and `business:update` to edit |
 | Business settings, edit them | `/business-settings`, `/business-settings/edit` | `settings:view`, and `settings:update` to edit |
 | Audit log, one record | `/audit-logs`, `/audit-logs/:id` | `audit-logs:view` |
 | Payment methods | `/payment-methods` | `settings:view`, and `settings:update` to change them |
@@ -40,7 +40,7 @@ The API decides everything that counts: what is saved, who may do it, and every 
 
 ## Workflows
 
-- **Business profile:** name, GSTIN, state, phone, email and address can be changed. The code cannot. The review shows the old and new value of each change, and only changed fields are sent. A missing state is pointed out, because no bill can be saved without it. A GSTIN that does not fit the state gives a warning, and can be saved.
+- **Business profile:** name, owner, GSTIN, PAN, D.L. numbers, state, mobile number, email and address can be changed. [Bank details and the payment QR code](../modules/business-profile-and-invoice.md#bank-details-and-qr-code) have a page of their own. The code cannot. The review shows the old and new value of each change, and only changed fields are sent. A missing state is pointed out, because no bill can be saved without it. A GSTIN that does not fit the state gives a warning, and can be saved.
 - **Status of the business:** it is shown, and cannot be changed here. The API can deactivate a business but not activate it again, so there is no button for it.
 - **Business settings:** the time zone, and whether prices of new sales include GST. The currency is read-only. Default accounts, financial accounts and expense categories have their own screens, which are linked.
 - **Payment methods:** they can be added, renamed until something uses them, activated and deactivated. The kind cannot be changed later.
