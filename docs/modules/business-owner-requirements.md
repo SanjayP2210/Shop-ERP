@@ -126,8 +126,13 @@ No existing value changes and no row is rewritten. On a copy with 585 documents,
 
 ## To confirm
 
-Approved by the project maintainer on 2026-12-29: the 30 days apply to drafts and confirmed purchase bills alike, and the label Price.
+Approved by the project maintainer on 2026-12-29:
 
-With the business owner: a new number for a corrected bill, and who may enter another GST rate. The reference picture for the stock details was not available, so the arrangement follows the design of the application.
+- The 30 days apply to drafts and confirmed purchase bills alike.
+- A corrected purchase bill gets a new number. The original keeps its own, with its reversal and audit records, and no number is used again.
+- Only users with `products:update-prices` may enter another GST rate than that of the product on a sales line.
+- The label Price.
+
+The reference picture for the stock details was not available, so the arrangement follows the design of the application.
 
 With an accountant: correcting a purchase by reversal at its own date, the difference in cost going to the remaining stock, and the invoice details that a counter sale needs above the legal limits.
