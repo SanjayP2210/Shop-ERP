@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button";
 import { formatCount, formatTimestamp } from "@/lib/format";
 import { MOST_RECORDS } from "@/lib/whole-list";
 import type { Report } from "./api";
-import { type CsvColumn, downloadCsv, toCsv } from "./csv";
+import { saveFile } from "@/lib/files";
+import { type CsvColumn, csvFile, toCsv } from "./csv";
+import { ShareExportButton } from "./share-export-button";
 
 /** What stands under the main text of a table cell. */
 export const Small = ({ children, className }: { children: ReactNode; className?: string }) => (
@@ -150,6 +152,7 @@ export function ReportTable<Row>({
   params,
   empty,
   file,
+  share,
 }: {
   title: string;
   columns: readonly Column<Row>[];
@@ -164,21 +167,32 @@ export function ReportTable<Row>({
   };
   empty: string;
   file: CsvFile<Row>;
+  /** Offers the same file for WhatsApp, with this message after the greeting. */
+  share?: { type: string; message: string };
 }) {
+  const makeFile = () => csvFile(file.name, toCsv(file.columns, rows));
   return (
     <section aria-label={title}>
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
           <h2 className="font-semibold">{title}</h2>
           {rows.length > 0 && (
-            <Button
-              variant="outline"
-              size="sm"
-              title="All rows of this table, not only this page"
-              onClick={() => downloadCsv(file.name, toCsv(file.columns, rows))}
-            >
-              <Download /> Download CSV
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                title="All rows of this table, not only this page"
+                onClick={() => saveFile(makeFile())}
+              >
+                <Download /> Download CSV
+              </Button>
+              {share && (
+                <ShareExportButton
+                  title={`Share the ${share.type} on WhatsApp`}
+                  prepare={() => ({ file: makeFile(), type: `${share.type} (CSV)`, message: share.message })}
+                />
+              )}
+            </div>
           )}
         </div>
         <DataTable

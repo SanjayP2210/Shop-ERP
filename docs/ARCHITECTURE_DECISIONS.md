@@ -137,7 +137,7 @@ Design documents start at [system architecture](architecture/system-architecture
 These are open questions for the business owner, not agreed requirements. Recommended defaults are in [Open questions](requirements/open-questions.md), which also lists [architecture gaps](requirements/open-questions.md#architecture-gaps) to resolve.
 
 - Full scope and priority of features for the first release.
-- Sales invoice format. Confirming the GST rules with an accountant.
+- Sales invoice format. The [PDF for WhatsApp](frontend/whatsapp-sharing.md#the-pdf) has a plain layout until then. Confirming the GST rules with an accountant.
 - Product details, units of measure and which products need batch or expiry tracking.
 - Cancellation of purchases and of sales returns.
 - Credit terms.
