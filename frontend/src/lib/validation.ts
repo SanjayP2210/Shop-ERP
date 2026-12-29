@@ -54,6 +54,8 @@ export const percentage = required(
 );
 /** Of a bank account. The whole number is never asked for, and the API refuses it. */
 export const lastFourDigits = optional(pattern(/^[0-9]{4}$/, "Enter the last 4 digits, and never the whole number"));
+/** The whole number, only for the bank details that customers of the business pay to. */
+export const bankAccountNumber = optional(pattern(/^[0-9]{6,18}$/, "Enter 6 to 18 digits, without spaces"));
 export const hsnCode = optional(pattern(/^(?:\d{2}|\d{4}|\d{6}|\d{8})$/, "Enter 2, 4, 6 or 8 digits"));
 
 /** Codes are saved in capitals, so the user may type either. */
@@ -66,6 +68,31 @@ const capitals = (schema: z.ZodType<string, string>) =>
 export const gstin = capitalsOptional(
   pattern(/^[0-9]{2}[0-9A-Z]{13}$/, "Enter 15 characters: 2 digits, then 13 digits or letters"),
 );
+export const ifsc = capitalsOptional(
+  pattern(/^[A-Z]{4}0[A-Z0-9]{6}$/, "Enter 11 characters: 4 letters, a zero, and 6 letters or digits"),
+);
+export const pan = capitalsOptional(
+  pattern(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "Enter 10 characters: 5 letters, 4 digits and a letter"),
+);
+
+/** Several numbers in one field, separated by commas. Spaces around them, empty parts and repeats are dropped. */
+export const drugLicenceNumbers = z
+  .string()
+  .transform((value) => {
+    const numbers = value
+      .split(",")
+      .map((number) => number.trim())
+      .filter(Boolean);
+    return [...new Set(numbers)].join(",") || null;
+  })
+  .pipe(
+    pattern(
+      /^[0-9A-Za-z][0-9A-Za-z ./()-]{0,49}(?:,[0-9A-Za-z][0-9A-Za-z ./()-]{0,49})*$/,
+      "Use letters, digits, spaces or . / ( ) - and separate the numbers with commas",
+    )
+      .max(500, "Use at most 500 characters")
+      .nullable(),
+  );
 export const postalCode = capitalsOptional(
   pattern(/^[0-9A-Z][0-9A-Z -]{1,8}[0-9A-Z]$/, "Enter 3 to 10 digits, letters, spaces or hyphens"),
 );

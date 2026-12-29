@@ -15,6 +15,7 @@ const salesRoutes = {
   "GET /customers/:id": () => ok(customer),
   "GET /sales": () => page([confirmedSale]),
   "GET /sales/:id": () => ok({ ...confirmedSale, notes: "Pays late" }),
+  "GET /sales/:id/bank-details": () => ok(null),
 };
 const purchaseRoutes = {
   "GET /suppliers": () => page([supplier]),
@@ -46,7 +47,7 @@ describe("sharing a sales bill", () => {
     const links = catchLinks();
     const files = catchDownloads();
     const { dialog, user, api, location } = await openSale();
-    expect(await dialog.findByText("Sales-bill-INV-26-27-00001.pdf")).toBeVisible();
+    expect(await dialog.findByText("Invoice-INV-26-27-00001.pdf")).toBeVisible();
     expect(dialog.getByText("Example Hospital")).toBeVisible();
     expect(dialog.getByText("+91 98000 00001")).toBeVisible();
     const message =
@@ -57,11 +58,11 @@ describe("sharing a sales bill", () => {
     expect([links, files]).toEqual([[], []]);
 
     await user.click(dialog.getByRole("button", { name: DOWNLOAD }));
-    expect(files.map(({ name }) => name)).toEqual(["Sales-bill-INV-26-27-00001.pdf"]);
+    expect(files.map(({ name }) => name)).toEqual(["Invoice-INV-26-27-00001.pdf"]);
     expect(links).toHaveLength(1);
     expect(links[0]?.pathname).toBe("/919800000001");
     expect(links[0]?.searchParams.get("text")).toBe(message);
-    expect(dialog.getByRole("status")).toHaveTextContent(/WhatsApp opened. Attach Sales-bill-INV-26-27-00001.pdf/);
+    expect(dialog.getByRole("status")).toHaveTextContent(/WhatsApp opened. Attach Invoice-INV-26-27-00001.pdf/);
     saysNothingIsSent();
     // Nothing is changed by sharing, and the list stays as it was.
     expect(api.calls.filter(({ method }) => method !== "GET").map(({ path }) => path)).toEqual(["/auth/refresh"]);
@@ -250,7 +251,7 @@ describe("sharing a sales bill", () => {
     catchLinks({ isBlocked: true });
     catchDownloads();
     const { dialog, user } = await openSale();
-    await dialog.findByText("Sales-bill-INV-26-27-00001.pdf");
+    await dialog.findByText("Invoice-INV-26-27-00001.pdf");
     await user.click(dialog.getByRole("button", { name: DOWNLOAD }));
     expect(dialog.getByRole("status")).toHaveTextContent(/did not open WhatsApp/);
     expect(dialog.queryByText(/WhatsApp opened/)).toBeNull();

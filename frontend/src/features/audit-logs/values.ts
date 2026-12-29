@@ -19,7 +19,7 @@ export function fieldLabel(field: string): string {
     .replace(/[_-]+/g, " ")
     .toLowerCase()
     .replace(/\bid\b/g, "ID")
-    .replace(/\bgstin\b/g, "GSTIN");
+    .replace(/\b(?:gstin|pan|ifsc|qr)\b/g, (word) => word.toUpperCase());
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 

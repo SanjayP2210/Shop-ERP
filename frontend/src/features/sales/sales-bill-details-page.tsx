@@ -1,4 +1,4 @@
-import { Ban, PackageCheck, Undo2 } from "lucide-react";
+import { Ban, PackageCheck, Printer, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
@@ -310,6 +310,13 @@ export function SalesBillDetailsPage() {
         actions={
           <>
             {buttons}
+            {isConfirmed && (
+              <Button variant="outline" asChild>
+                <Link to={`/sales-bills/${sale.id}/invoice`}>
+                  <Printer /> Print invoice
+                </Link>
+              </Button>
+            )}
             {mayCancel && (
               <Button variant="outline" onClick={() => setIsCancelling(true)}>
                 <Ban /> Cancel bill

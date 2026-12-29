@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { NO_VALUE } from "@/lib/format";
 import { STATE_OPTIONS, stateLabel } from "@/lib/gst-states";
-import { email, gstin, optionalText, requiredLine } from "@/lib/validation";
+import { drugLicenceNumbers, email, gstin, optionalLine, optionalText, pan, requiredLine } from "@/lib/validation";
 import { type BusinessProfile, type ProfileChanges, useBusinessProfile, useUpdateBusiness } from "./api";
 import { type Change, useReviewedForm } from "./use-reviewed-form";
 
@@ -16,7 +16,10 @@ const NO_STATE = "Sales and purchase bills cannot be saved without the state.";
 
 const schema = z.object({
   name: requiredLine(200),
+  ownerName: optionalLine(200),
   gstin,
+  pan,
+  drugLicenceNumbers,
   stateCode: z.string().transform((value) => value || null),
   email,
   // Unlike other phone numbers, the API stores that of a business as typed.
@@ -35,10 +38,13 @@ const schema = z.object({
 
 const LABELS = {
   name: "Name",
+  ownerName: "Owner name",
   gstin: "GSTIN",
+  pan: "PAN number",
+  drugLicenceNumbers: "D.L. number",
   stateCode: "State",
   email: "Email address",
-  phone: "Phone number",
+  phone: "Mobile number",
   address: "Address",
 } as const;
 
@@ -67,7 +73,10 @@ function ProfileForm({ business }: { business: BusinessProfile }) {
     schema,
     initial: {
       name: business.name,
+      ownerName: business.ownerName ?? "",
       gstin: business.gstin ?? "",
+      pan: business.pan ?? "",
+      drugLicenceNumbers: business.drugLicenceNumbers ?? "",
       stateCode: business.stateCode ?? "",
       email: business.email ?? "",
       phone: business.phone ?? "",
@@ -88,7 +97,21 @@ function ProfileForm({ business }: { business: BusinessProfile }) {
         <FormSection title="Business">
           <TextField label="Name" required error={errors.name?.message} {...register("name")} />
           <TextField label="Code" value={business.code} readOnly disabled hint="It cannot be changed." />
+          <TextField label="Owner name" error={errors.ownerName?.message} {...register("ownerName")} />
           <TextField label="GSTIN" error={errors.gstin?.message} {...register("gstin")} />
+          <TextField
+            label="PAN number"
+            className="[&_input]:uppercase"
+            error={errors.pan?.message}
+            {...register("pan")}
+          />
+          <TextField
+            label="D.L. number"
+            placeholder="XX-YYY-20B-000000,XX-YYY-20B-000001"
+            hint="Separate several numbers with commas"
+            error={errors.drugLicenceNumbers?.message}
+            {...register("drugLicenceNumbers")}
+          />
           <Controller
             control={control}
             name="stateCode"
@@ -112,7 +135,7 @@ function ProfileForm({ business }: { business: BusinessProfile }) {
           />
         </FormSection>
         <FormSection title="Contact">
-          <TextField label="Phone number" type="tel" error={errors.phone?.message} {...register("phone")} />
+          <TextField label="Mobile number" type="tel" error={errors.phone?.message} {...register("phone")} />
           <TextField label="Email address" type="email" error={errors.email?.message} {...register("email")} />
           <TextAreaField
             label="Address"

@@ -41,7 +41,7 @@ describe("business profile", () => {
     await user.clear(input);
     await user.type(input, "New Name");
     await user.clear(screen.getByLabelText("Email address"));
-    const phone = screen.getByLabelText("Phone number");
+    const phone = screen.getByLabelText("Mobile number");
     await user.clear(phone);
     await user.type(phone, "0281 (234) 567");
     await user.click(screen.getByRole("button", { name: "Review changes" }));
@@ -64,6 +64,33 @@ describe("business profile", () => {
     expect(api.to("GET /auth/me")).toHaveLength(1);
   });
 
+  it("takes the owner, the PAN and several licence numbers in one field", async () => {
+    const { user, api } = await openAs(undefined, EDIT_PROFILE, {
+      ...routes,
+      "PATCH /business": () => ok(profile(), { message: "Business updated" }),
+    });
+    await user.type(await screen.findByLabelText("Owner name"), "Asha Rao");
+    await user.type(screen.getByLabelText("PAN number"), "abcde1234");
+    expect(screen.getAllByLabelText(/D\.L\./)).toHaveLength(1);
+    const licences = screen.getByLabelText("D.L. number");
+    await user.type(licences, "20B#1");
+    await user.click(screen.getByRole("button", { name: "Review changes" }));
+    expect(await screen.findByText(/^Enter 10 characters/)).toBeInTheDocument();
+    expect(screen.getByText(/separate the numbers with commas$/)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("PAN number"), "f");
+    await user.clear(licences);
+    await user.type(licences, "XX-YYY-20B-000000, XX-YYY-20B-000001,,XX-YYY-20B-000000");
+    await user.click(screen.getByRole("button", { name: "Review changes" }));
+    await user.click(within(await review()).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(api.to("PATCH /business")).toHaveLength(1));
+    expect(api.to("PATCH /business")[0]?.body).toEqual({
+      ownerName: "Asha Rao",
+      pan: "ABCDE1234F",
+      drugLicenceNumbers: "XX-YYY-20B-000000,XX-YYY-20B-000001",
+    });
+  });
+
   it("warns in the review about a cleared state and a GSTIN of another state", async () => {
     const { user } = await openAs(undefined, EDIT_PROFILE, routes);
     await choose(user, /^State/, "No state");
@@ -83,7 +110,7 @@ describe("business profile", () => {
     const { user, api } = await openAs(undefined, EDIT_PROFILE, routes);
     await user.clear(await screen.findByLabelText(/^Name/));
     await user.type(screen.getByLabelText("Email address"), "shop");
-    await user.type(screen.getByLabelText("Phone number"), "x");
+    await user.type(screen.getByLabelText("Mobile number"), "x");
     await user.clear(screen.getByLabelText("GSTIN"));
     await user.type(screen.getByLabelText("GSTIN"), "24AA");
     await user.click(screen.getByRole("button", { name: "Review changes" }));

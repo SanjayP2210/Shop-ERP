@@ -19,6 +19,9 @@ export interface BillLine {
   quantity: string;
   unit: string;
   unitPrice: string;
+  mrp?: string | null;
+  /** All that was taken off this line. */
+  discount?: string;
   gstRate: string;
   taxableAmount: string;
   taxAmount: string;
@@ -34,7 +37,18 @@ export interface BillContent {
   priceNote: string;
   lines: readonly BillLine[];
   amounts: AmountOptions;
+  /** Where to pay. Left out if nothing is known. */
+  payment?: {
+    details: readonly { label: string; value: string }[];
+    /** The QR code as a `data:` address of a PNG or JPEG image. */
+    qrImage: string | null;
+  };
+  /** Who signs. Left out if nobody does. */
+  signatory?: string;
 }
+
+/** Whether a column has something to say about a line: a text, or an amount that is not zero. */
+export const isUsed = (value: string | null | undefined) => Boolean(value) && !/^-?0*(?:\.0*)?$/.test(value!);
 
 /** Why a document could not be made, in words for the user. */
 export class DocumentError extends Error {}
@@ -55,11 +69,14 @@ function printable(text: string): string {
   return plain;
 }
 
-/** The fonts have no sign for the rupee, so the PDF names the currency once instead. */
-const plain = (amount: string) => amount.replace(/[₹\s]/g, "");
+/** Tables name the currency once. The fonts of the PDF also have no sign for the rupee. */
+export const withoutSign = (amount: string) => amount.replace(/[₹\s]/g, "");
 
 const MARGIN = 14;
 const LINE = 4.5;
+/** In millimetres, large enough to scan from paper. */
+const QR_SIZE = 32;
+const SIGNATURE_HEIGHT = 34;
 
 /**
  * A saved bill as a PDF on A4 paper. It repeats what the API recorded and calculates nothing.
@@ -97,15 +114,32 @@ export async function billPdf(bill: BillContent): Promise<File> {
   );
 
   let end = partiesEnd;
+  const hasMrp = bill.lines.some(({ mrp }) => isUsed(mrp));
+  const hasDiscount = bill.lines.some(({ discount }) => isUsed(discount));
+  const optional = <Cell>(isShown: boolean, cell: () => Cell) => (isShown ? [cell()] : []);
+  const head = [
+    ...["No.", "Product", "HSN", "Quantity"],
+    ...optional(hasMrp, () => "MRP"),
+    "Price",
+    ...optional(hasDiscount, () => "Discount"),
+    ...["Taxable", "GST", "GST amount", "Total"],
+  ];
   const amountColumn = { halign: "right" } as const;
   autoTable(pdf, {
     startY: partiesEnd + 2,
     margin: { left: MARGIN, right: MARGIN, bottom: MARGIN + 6 },
     theme: "grid",
     rowPageBreak: "avoid",
-    styles: { font: "helvetica", fontSize: 8, cellPadding: 1.5, textColor: 0, lineColor: 120, lineWidth: 0.1 },
+    styles: {
+      font: "helvetica",
+      fontSize: head.length > 9 ? 7.5 : 8,
+      cellPadding: 1.5,
+      textColor: 0,
+      lineColor: 120,
+      lineWidth: 0.1,
+    },
     headStyles: { fillColor: 235, textColor: 0 },
-    head: [["No.", "Product", "HSN", "Quantity", "Price", "Taxable", "GST", "GST amount", "Total"]],
+    head: [head],
     body: bill.lines.map((line, index) => [
       String(index + 1),
       printable(
@@ -119,20 +153,19 @@ export async function billPdf(bill: BillContent): Promise<File> {
       ),
       line.hsnCode ?? "",
       printable(`${formatQuantity(line.quantity)} ${line.unit}`),
-      plain(formatUnitPrice(line.unitPrice)),
-      plain(formatMoney(line.taxableAmount)),
+      ...optional(hasMrp, () => (line.mrp ? withoutSign(formatUnitPrice(line.mrp)) : "")),
+      withoutSign(formatUnitPrice(line.unitPrice)),
+      ...optional(hasDiscount, () =>
+        line.discount && isUsed(line.discount) ? withoutSign(formatMoney(line.discount)) : "",
+      ),
+      withoutSign(formatMoney(line.taxableAmount)),
       formatPercent(line.gstRate),
-      plain(formatMoney(line.taxAmount)),
-      plain(formatMoney(line.total)),
+      withoutSign(formatMoney(line.taxAmount)),
+      withoutSign(formatMoney(line.total)),
     ]),
     columnStyles: {
       0: { cellWidth: 9 },
-      3: amountColumn,
-      4: amountColumn,
-      5: amountColumn,
-      6: amountColumn,
-      7: amountColumn,
-      8: amountColumn,
+      ...Object.fromEntries(head.slice(3).map((_, index) => [index + 3, amountColumn])),
     },
     didDrawPage: ({ cursor }) => {
       end = cursor?.y ?? end;
@@ -142,14 +175,24 @@ export async function billPdf(bill: BillContent): Promise<File> {
   const totals = [
     ...amountRows(bill.amounts),
     { label: "Grand total (INR)", value: bill.amounts.amounts.grandTotal },
-  ].map(({ label, value }) => [label, value === undefined ? "" : plain(formatMoney(value))] as const);
+  ].map(({ label, value }) => [label, value === undefined ? "" : withoutSign(formatMoney(value))] as const);
+  pdf.setFontSize(9);
+  const left = right - 75 - MARGIN - 8;
+  const note = wrap(pdf, `Amounts are in Indian rupees (INR). ${bill.priceNote}`, left);
+  const qrCode = bill.payment?.qrImage ? readQrCode(pdf, bill.payment.qrImage) : undefined;
+  const bankLines = (bill.payment?.details ?? []).flatMap(({ label, value }) =>
+    wrap(pdf, `${label}: ${value}`, qrCode ? left - QR_SIZE - 4 : left),
+  );
+  const paymentHeight = Math.max(bankLines.length > 0 ? (bankLines.length + 1) * LINE : 0, qrCode ? QR_SIZE : 0);
+  const height =
+    Math.max(totals.length * 5, note.length * LINE + (paymentHeight && paymentHeight + 4)) +
+    (bill.signatory ? SIGNATURE_HEIGHT : 0);
   let y = end + 8;
-  // The total stays on one page.
-  if (y + totals.length * 5 > bottom - 6) {
+  // The total, the bank details and the signature stay on one page.
+  if (y + height > bottom - 6) {
     pdf.addPage();
     y = MARGIN + 6;
   }
-  pdf.setFontSize(9);
   let totalsY = y;
   totals.forEach(([label, value], index) => {
     const isLast = index === totals.length - 1;
@@ -160,8 +203,24 @@ export async function billPdf(bill: BillContent): Promise<File> {
   });
 
   pdf.setFont("helvetica", "normal");
-  const note = `Amounts are in Indian rupees (INR). ${bill.priceNote}`;
-  pdf.text(wrap(pdf, note, right - 75 - MARGIN - 8), MARGIN, y);
+  pdf.text(note, MARGIN, y);
+  const paymentY = y + note.length * LINE + 4;
+  if (bankLines.length > 0) {
+    pdf.setFont("helvetica", "bold").text("Bank details", MARGIN, paymentY);
+    pdf.setFont("helvetica", "normal").text(bankLines, MARGIN, paymentY + LINE);
+  }
+  if (qrCode) {
+    const x = bankLines.length > 0 ? MARGIN + left - QR_SIZE : MARGIN;
+    pdf.addImage(qrCode.data, qrCode.format, x, paymentY - 3, qrCode.width, qrCode.height);
+  }
+  if (bill.signatory) {
+    const center = right - 75 / 2;
+    const signatureY = y + height - SIGNATURE_HEIGHT + 6;
+    pdf.setFont("helvetica", "bold").text(wrap(pdf, `For ${bill.signatory}`, 75).slice(0, 2), center, signatureY, {
+      align: "center",
+    });
+    pdf.setFont("helvetica", "normal").text("Authorized Signatory", center, signatureY + 24, { align: "center" });
+  }
 
   const pages = pdf.getNumberOfPages();
   pdf.setFontSize(8);
@@ -173,6 +232,17 @@ export async function billPdf(bill: BillContent): Promise<File> {
 }
 
 const wrap = (pdf: jsPDF, text: string, width: number) => pdf.splitTextToSize(printable(text), width) as string[];
+
+/** The image with its proportions, as large as fits. */
+function readQrCode(pdf: jsPDF, data: string) {
+  try {
+    const { width, height, fileType } = pdf.getImageProperties(data);
+    const scale = QR_SIZE / Math.max(width, height);
+    return { data, format: fileType, width: width * scale, height: height * scale };
+  } catch {
+    throw new DocumentError("The payment QR code of this bill cannot be put into a PDF. Print the invoice instead.");
+  }
+}
 
 /** Returns where the next thing can start. */
 function drawParty(pdf: jsPDF, { role, name, details }: BillParty, x: number, top: number, width: number): number {
