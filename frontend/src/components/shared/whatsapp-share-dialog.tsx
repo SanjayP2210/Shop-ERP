@@ -14,7 +14,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { saveFile } from "@/lib/files";
-import { canShareFile, displayNumber, openWhatsApp, shareFile, whatsAppLink, whatsAppNumber } from "@/lib/whatsapp";
+import {
+  canShareFile,
+  copyText,
+  displayNumber,
+  openWhatsApp,
+  shareFile,
+  whatsAppLink,
+  whatsAppNumber,
+} from "@/lib/whatsapp";
 
 /** What came of the last attempt. Nobody but the user knows whether a message was sent. */
 type Outcome = "shared" | "cancelled" | "failed" | "opened" | "blocked";
@@ -63,6 +71,7 @@ export function WhatsAppShareDialog({
 }) {
   const [outcome, setOutcome] = useState<Outcome>();
   const [isSharing, setIsSharing] = useState(false);
+  const [isCopied, setIsCopied] = useState(false);
   const number = whatsAppNumber(recipient?.phone);
   const isReady = document !== undefined && recipient !== undefined && problem === undefined;
   const mayShareFile = isReady && canShareFile(document.file);
@@ -72,7 +81,11 @@ export function WhatsAppShareDialog({
     if (!document || isSharing) return;
     setIsSharing(true);
     setOutcome(undefined);
-    setOutcome(await shareFile(document.file, document.message));
+    // WhatsApp may drop the message that comes with a file. Not awaited first: the share menu must open in the click.
+    const copying = copyText(document.message);
+    const result = await shareFile(document.file, document.message);
+    setIsCopied(await copying);
+    setOutcome(result);
     setIsSharing(false);
   };
   const downloadAndOpen = () => {
@@ -83,7 +96,7 @@ export function WhatsAppShareDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>Check the recipient and the file. You send the message yourself.</DialogDescription>
@@ -120,12 +133,13 @@ export function WhatsAppShareDialog({
             {number && (
               <p className="text-sm text-muted-foreground">
                 {mayShareFile
-                  ? `“Share file” opens the share menu of this device. Choose WhatsApp there, and then the chat with ${displayNumber(number)}. If WhatsApp is not in the menu, use “Download and open WhatsApp”.`
+                  ? `“Share file and message” opens the share menu of this device. Choose WhatsApp there, and then the chat with ${displayNumber(number)}. The message is also copied, so you can paste it if WhatsApp leaves it out. If WhatsApp is not in the menu, use “Download and open WhatsApp”, and attach the file yourself.`
                   : "This browser cannot hand a file to WhatsApp. The file is downloaded and the chat opens with the message. Attach the file there, and press send."}
               </p>
             )}
             <div role="status" className="text-sm font-medium empty:hidden">
-              {outcome === "shared" && `The file was handed to the app that you chose. ${NOT_KNOWN}`}
+              {outcome === "shared" &&
+                `The file was handed to the app that you chose. ${isCopied ? "If the message is missing there, paste it. " : ""}${NOT_KNOWN}`}
               {outcome === "cancelled" && "Sharing was cancelled. You can try again."}
               {outcome === "failed" &&
                 "This device could not share the file. Use “Download and open WhatsApp” instead, and attach the file in the chat."}
@@ -147,16 +161,12 @@ export function WhatsAppShareDialog({
           <Button variant="outline" onClick={onClose}>
             {outcome === "shared" || outcome === "opened" ? "Done" : "Cancel"}
           </Button>
-          <Button
-            variant={mayShareFile ? "outline" : "default"}
-            disabled={!link || isSharing}
-            onClick={downloadAndOpen}
-          >
+          <Button variant={mayShareFile ? "ghost" : "default"} disabled={!link || isSharing} onClick={downloadAndOpen}>
             <Download /> Download and open WhatsApp
           </Button>
           {mayShareFile && (
             <Button disabled={!link || isSharing} onClick={() => void share()}>
-              {isSharing ? <Loader2 className="animate-spin" aria-hidden /> : <Share2 />} Share file
+              {isSharing ? <Loader2 className="animate-spin" aria-hidden /> : <Share2 />} Share file and message
             </Button>
           )}
         </DialogFooter>

@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fail, ok, page, permissionsOf } from "./support/api";
 import { confirmedBill, draftBill, withoutAmounts } from "./support/documents";
 import { customer, supplier } from "./support/records";
@@ -24,6 +24,7 @@ const purchaseRoutes = {
 };
 const SHARE_SALE = "Share INV/26-27/00001 on WhatsApp";
 const SHARE_BILL = "Share PUR/26-27/00001 on WhatsApp";
+const SHARE = "Share file and message";
 const DOWNLOAD = "Download and open WhatsApp";
 
 async function openSale(routes: Parameters<typeof openAs>[2] = {}, permissions?: readonly string[]) {
@@ -69,13 +70,33 @@ describe("sharing a sales bill", () => {
   it("shares the PDF of that bill with the amounts of the API, and without its notes", async () => {
     const shares = catchShares();
     const { dialog, user } = await openSale();
-    await user.click(await dialog.findByRole("button", { name: "Share file" }));
+    await user.click(await dialog.findByRole("button", { name: SHARE }));
     expect(await dialog.findByText(/handed to the app.*cannot see whether/)).toBeVisible();
     expect(shares).toHaveLength(1);
     const texts = await pdfTexts(shares[0]!.files![0]!);
     expect(texts).toEqual(expect.arrayContaining(["INV/26-27/00001", "Example Hospital", "2,580.36", "2,890.00"]));
     expect(texts.join(" ")).not.toContain("Pays late");
     saysNothingIsSent();
+  });
+
+  it("hands over the message with the PDF, and copies it in case WhatsApp drops it", async () => {
+    const shares = catchShares();
+    const { dialog, user } = await openSale();
+    await user.click(await dialog.findByRole("button", { name: SHARE }));
+    expect(await dialog.findByText(/If the message is missing there, paste it/)).toBeVisible();
+    const message = dialog.getByText(/^Dear/).textContent;
+    expect(shares[0]?.files).toHaveLength(1);
+    expect(shares[0]?.text).toBe(message);
+    expect(await navigator.clipboard.readText()).toBe(message);
+  });
+
+  it("shares without a word about pasting if the browser refuses to copy", async () => {
+    const shares = catchShares();
+    const { dialog, user } = await openSale();
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new DOMException("", "NotAllowedError"));
+    await user.click(await dialog.findByRole("button", { name: SHARE }));
+    expect(await dialog.findByText(/handed to the app/)).not.toHaveTextContent(/paste it/);
+    expect(shares).toHaveLength(1);
   });
 
   it("is offered for confirmed bills only", async () => {
@@ -112,7 +133,7 @@ describe("sharing a sales bill", () => {
     expect(await dialog.findByText(/not one that WhatsApp can use/)).toBeVisible();
     expect(dialog.queryByRole("link")).toBeNull();
     expect(dialog.getByRole("button", { name: DOWNLOAD })).toBeDisabled();
-    expect(dialog.getByRole("button", { name: "Share file" })).toBeDisabled();
+    expect(dialog.getByRole("button", { name: SHARE })).toBeDisabled();
   });
 
   it("uses the second number if the first is a landline", async () => {
@@ -145,7 +166,7 @@ describe("sharing a sales bill", () => {
   it("can be cancelled in the share menu and in the dialog", async () => {
     catchShares(() => Promise.reject(new DOMException("", "AbortError")));
     const { dialog, user } = await openSale();
-    await user.click(await dialog.findByRole("button", { name: "Share file" }));
+    await user.click(await dialog.findByRole("button", { name: SHARE }));
     expect(await dialog.findByText(/Sharing was cancelled/)).toBeVisible();
     await user.click(dialog.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -154,7 +175,7 @@ describe("sharing a sales bill", () => {
   it("points to the download if the device refuses the file", async () => {
     catchShares(() => Promise.reject(new DOMException("", "NotAllowedError")));
     const { dialog, user } = await openSale();
-    await user.click(await dialog.findByRole("button", { name: "Share file" }));
+    await user.click(await dialog.findByRole("button", { name: SHARE }));
     expect(await dialog.findByText(/could not share the file/)).toBeVisible();
     expect(dialog.getByRole("button", { name: DOWNLOAD })).toBeEnabled();
   });
@@ -163,7 +184,7 @@ describe("sharing a sales bill", () => {
     let finish = () => {};
     const shares = catchShares(() => new Promise((resolve) => (finish = resolve)));
     const { dialog, user } = await openSale();
-    const button = await dialog.findByRole("button", { name: "Share file" });
+    const button = await dialog.findByRole("button", { name: SHARE });
     await user.dblClick(button);
     expect(shares).toHaveLength(1);
     expect(button).toBeDisabled();
@@ -197,7 +218,7 @@ describe("sharing a purchase bill", () => {
     expect(dialog.getByText(/^Dear/).textContent).toBe(
       "Dear Sample Distributors,\n\nPlease find the purchase bill PUR/26-27/00001 (your invoice AB/1207) from First Shop.\n\nThank you.",
     );
-    await user.click(dialog.getByRole("button", { name: "Share file" }));
+    await user.click(dialog.getByRole("button", { name: SHARE }));
     await waitFor(() => expect(shares).toHaveLength(1));
     const texts = await pdfTexts(shares[0]!.files![0]!);
     expect(texts).toEqual(expect.arrayContaining(["AB/1207", "First Shop", "760.00", "91.20", "851.00"]));
@@ -254,15 +275,15 @@ describe("sharing the GST summary", () => {
     const shares = catchShares();
     const { dialog, user } = await open();
     expect(dialog.getByText("gst-summary-2026-12-01-to-2026-12-31.csv")).toBeVisible();
-    expect(dialog.getByRole("button", { name: "Share file" })).toBeDisabled();
+    expect(dialog.getByRole("button", { name: SHARE })).toBeDisabled();
     const phone = dialog.getByRole("textbox", { name: "Mobile number" });
     await user.type(phone, "12345");
     expect(dialog.getByText(/Enter an Indian mobile number/)).toBeVisible();
-    expect(dialog.getByRole("button", { name: "Share file" })).toBeDisabled();
+    expect(dialog.getByRole("button", { name: SHARE })).toBeDisabled();
     await user.clear(phone);
     await user.type(phone, "98000 00005");
     await user.type(dialog.getByRole("textbox", { name: "Recipient name" }), "Example CA");
-    await user.click(dialog.getByRole("button", { name: "Share file" }));
+    await user.click(dialog.getByRole("button", { name: SHARE }));
     await waitFor(() => expect(shares).toHaveLength(1));
     const from = "1 Dec 2026 to 31 Dec 2026";
     expect(shares[0]?.text).toBe(

@@ -44,6 +44,16 @@ export const canShareFile = (file: File): boolean =>
   typeof navigator.canShare === "function" &&
   navigator.canShare({ files: [file] });
 
+/** False if the browser does not allow it. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Hands the file to the share menu of the device, where the user chooses WhatsApp and the chat. "shared" means that an
  * app took it, and not that it was sent.
