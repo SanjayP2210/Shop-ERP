@@ -212,8 +212,8 @@ export function WhatsAppShareDialog({
           {mayShareFile && (
             <Button
               variant="outline"
-              size="sm"
-              className="mx-auto flex"
+              size="lg"
+              className="w-full"
               disabled={!link || isSharing}
               onClick={downloadAndOpen}
             >
