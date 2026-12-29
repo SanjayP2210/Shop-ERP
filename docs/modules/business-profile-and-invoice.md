@@ -61,14 +61,33 @@ It is decided at the confirmation and saved as `document_type`, so that it never
 | --- | --- | --- | --- |
 | Without a GSTIN | Any | Invoice | |
 | Composition scheme | Any | Bill of supply | 49 |
-| Regular | Only goods with a GST rate of 0 | Bill of supply | 49 |
+| Regular | Only goods that are nil-rated, exempt or outside GST | Bill of supply | 49 |
 | Regular | Goods with and without GST, customer without a GSTIN | Invoice-cum-bill of supply | 46A |
 | Regular | Anything else | Tax invoice | 46 |
 
+- **Counter sales** follow the same table. A registered business gives a tax invoice for taxable goods at the counter too, whatever the amount. The rules allow leaving it out for some sales below 200 rupees to unregistered customers; Shop ERP does not use that.
 - A **tax invoice** also says "Reverse charge: No", because rule 46(p) asks whether it applies. Shop ERP always charges the GST to the customer and has no sales under reverse charge.
 - A **bill of supply** has no columns or totals for GST. That of a composition taxpayer starts with "Composition taxable person, not eligible to collect tax on supplies", the words of rule 5(1)(f).
-- A business without a GSTIN cannot confirm a sale with GST: `409 GST_WITHOUT_GSTIN`. Neither can a composition taxpayer: `409 COMPOSITION_WITH_GST`. The products need a rate of 0 first. No calculation changed.
+- A business without a GSTIN cannot confirm a sale with GST: `409 GST_WITHOUT_GSTIN`. Neither can a composition taxpayer: `409 COMPOSITION_WITH_GST`. The products need a rate of 0 first. Goods without GST need a [classification](#gst-classification). No calculation changed.
 - A plain **invoice** without GST has no columns, totals or notes for GST either. Sales with GST from before this rule still show theirs.
+
+### GST classification
+
+A rate of 0 does not say why there is no GST. Products and the lines of sales therefore have `gstTreatment`:
+
+| Value | Meaning | On the invoice |
+| --- | --- | --- |
+| `TAXABLE` | The rate is above 0. Set by the API | Taxable goods |
+| `NIL_RATED` | The tariff has a rate of 0% | Exempt supply |
+| `EXEMPT` | A notification exempts the goods | Exempt supply |
+| `NON_GST` | The goods are outside GST | Exempt supply |
+| null | The rate is 0, and nobody has said why | The sale cannot be confirmed |
+
+- **One kind of document for three of them,** because section 2(47) of the CGST Act counts all three as exempt supplies. They are kept apart, because GST returns ask for them separately.
+- **Never guessed.** `409 GST_TREATMENT_REQUIRED` names the goods for which it is missing. A draft can be saved, with a warning. A business without a GSTIN or under the composition scheme is not asked, because its title does not depend on it.
+- **Where it is said:** in the product, for every bill from then on, or on the line of one bill. What the product says counts first, as long as the line has the rate of the product. Both need `products:update-prices`. `400 GST_TREATMENT_MISMATCH` refuses one that contradicts the rate.
+- **Existing products** with a rate of 0 have none after the update. Somebody who knows has to choose it once for each of them. Existing invoices keep their title.
+- **Zero-rated supplies,** which are exports and sales to special economic zones, are not supported. Neither the sale nor the customer can say that a supply is one. Such a sale must not be entered with a rate of 0 and one of these reasons.
 
 ### Details that the rules ask for
 
@@ -94,7 +113,7 @@ A later change of the profile, the bank details, the QR code or the customer cha
 Stages 1 to 4 of the [business owner requirements](business-owner-requirements.md) (PR #46) were adapted to this design:
 
 - The bank details, the QR code and the business profile are the ones described here. That pull request no longer has a table or columns of its own for them, and its migrations come after these.
-- The title follows the GST rate of each **line**, which users with `products:update-prices` can change. A line without GST counts as exempt, also if its product has a rate.
+- The title follows the GST rate and [classification](#gst-classification) of each **line**, which users with `products:update-prices` can change.
 - Sales at the counter are confirmed like all others, with the same checks, title and bank details.
 - A confirmed sales bill is printed as this invoice. Drafts, cancelled bills and forms keep the plain print, which says that it is no invoice.
 
@@ -109,7 +128,7 @@ Stages 1 to 4 of the [business owner requirements](business-owner-requirements.m
 
 With an accountant, before the invoices are used for GST. **Shop ERP does not make a business compliant by itself**, and the rules were read in a consolidation of June 2021 that CBIC publishes.
 
-- **Goods with a rate of 0** count as exempt supplies. That is meant for nil-rated and exempt goods sold within India. Exports are not covered.
+- **Which goods** are nil-rated, exempt or outside GST. Shop ERP asks and does not know it. Exports and other zero-rated supplies are not covered.
 - **Taxable and exempt goods for a registered customer** in one sale become a tax invoice. Rule 46A allows a joint document for unregistered customers only, so two sales may be needed.
 - **HSN codes:** how many digits this business has to state. A missing code gives a warning, a short one does not.
 - **Copies** such as "Original for recipient" are not printed. E-invoices with an IRN do not exist.

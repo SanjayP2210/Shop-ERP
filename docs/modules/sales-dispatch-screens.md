@@ -1,6 +1,6 @@
 # Sales and Dispatch Screens
 
-Debtors, counter sales, GST rates and printing came later: [Business owner requirements](business-owner-requirements.md).
+Debtors, counter sales, GST rates, the reason for no GST and printing came later: [Business owner requirements](business-owner-requirements.md).
 
 How the screens for sales bills, dispatches, sales returns and the customer ledger behave, which permissions they need, and what the API does not offer them. The business rules are in [Sales and dispatch management](sales-dispatch-management.md). Setup, commands and tests are in the [frontend README](../../frontend/README.md).
 

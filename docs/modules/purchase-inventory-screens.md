@@ -34,7 +34,7 @@ Purchase bills, purchase returns and stock adjustments work alike:
 1. A saved draft changes no stock and no account. It can be changed and deleted.
 2. **Confirm** loads the draft again, shows it in short and asks.
 3. The API confirms it, gives it a number, and changes stock and accounts.
-4. A confirmed document cannot be changed, deleted or cancelled, except that a bill can be [corrected for 30 days](business-owner-requirements.md#editing-for-30-days). Goods go back with a return, and stock is corrected with another adjustment.
+4. A confirmed document cannot be changed, deleted or cancelled, except that a bill can be [corrected for 30 days](business-owner-requirements.md#correcting-a-confirmed-bill). Its number, creditor and dates are locked then, and its page shows the modified bill date and the history. Goods go back with a return, and stock is corrected with another adjustment.
 
 What the API refuses stays on the page, with the line that it is about. If the tax of a bill has changed since the draft was saved, for example because the state of the supplier was corrected, the API refuses to confirm it. Open the draft and save it, even without a change: the API then calculates it again.
 
@@ -110,7 +110,7 @@ While a bill or return is entered, `features/purchases/calculation.ts` shows a p
 
 | Missing in the API | What the screens do |
 | --- | --- |
-| Cancelling a confirmed document without a corrected one | Nothing. There is no such button |
+| Cancelling a confirmed document | Nothing. There is no such button |
 | Total quantity and the name of the creator in the list of bills | The list has neither. The page of a bill names the user, for users with `users:view` |
 | Only a screen is missing: the history of changes to a document, which the [audit log API](../audit-log-read-api-scope.md) has for users with `audit-logs:view` | The page shows who created, last changed and confirmed it |
 | Other units than the one of the product, manufacturing dates, a reorder level besides the minimum, and suggested order quantities | They are not shown |

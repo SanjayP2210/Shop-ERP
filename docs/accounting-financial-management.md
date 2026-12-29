@@ -44,7 +44,8 @@ ledger balance = outstanding invoices + opening amount still due
 | Refund | Debit `REFUND` | Credit `REFUND` |
 | Opening amount due | Debit `OPENING_BALANCE` | Credit `OPENING_BALANCE` |
 | Opening advance | Credit `OPENING_BALANCE` | Debit `OPENING_BALANCE` |
-| Reversal of any of them | Opposite `REVERSAL` | Opposite `REVERSAL` |
+| [Corrected purchase bill](modules/business-owner-requirements.md#correcting-a-confirmed-bill) | None | `PURCHASE_CORRECTION` for the difference: credit if more is owed, debit if less |
+| Reversal of any of the others | Opposite `REVERSAL` | Opposite `REVERSAL` |
 
 ## Rules
 

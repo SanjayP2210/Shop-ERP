@@ -139,7 +139,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-15 Editing after confirmation
 
-- **Changed on 2026-12-28 for purchase bills:** they can be edited for 30 days, as drafts and when confirmed (approved by the project maintainer on 2026-12-29). A confirmed one is replaced by a corrected bill (AD-91). Everything else below still holds.
+- **Changed on 2026-12-28 for purchase bills:** they can be edited for 30 days, as drafts and when confirmed (approved by the project maintainer on 2026-12-29). A confirmed one is corrected in place, with its number, dates and history (AD-104, confirmed by the business owner on 2026-12-29). Everything else below still holds.
 - **Decided for sales:** confirmed invoices, returns and dispatches are not edited (AD-45, AD-46). Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** edits break the audit trail and tax records, especially after payment.
 - **Recommended default:** no edits to amounts, quantities, party or date, paid or not; cancel and re-issue, or use a return. Non-financial notes may be edited with audit.
@@ -147,7 +147,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-16 Cancellation rules
 
-- **Purchases:** a confirmed bill is cancelled only by [correcting it](../modules/business-owner-requirements.md#editing-for-30-days) (AD-91).
+- **Purchases:** a confirmed bill is not cancelled. It can be [corrected](../modules/business-owner-requirements.md#correcting-a-confirmed-bill) (AD-104).
 - **Decided for sales:** as in AD-46. The filing of GST returns is not tracked. Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** late cancellation can contradict filed GST returns.
 - **Recommended default:** owner only, reason required, within the open financial year and before the period's GST return is filed; afterwards use a return and credit note.
@@ -187,7 +187,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-22 Walk-in customers
 
-- **Changed on 2026-12-28:** a [counter sale](../modules/business-owner-requirements.md#sales) saves its customer as a debtor (AD-94). A record named Walk-in still works.
+- **Changed on 2026-12-28:** a [counter sale](../modules/business-owner-requirements.md#sales) saves its customer as a debtor, and needs the name, mobile number and address (AD-94, AD-106). A record named Walk-in still works.
 - **Decided for sales:** every sale needs a customer record; an ordinary one named Walk-in may be used. Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** counter sales should not require registering each buyer.
 - **Recommended default:** one walk-in customer record, full payment only, with optional name and phone on the invoice.

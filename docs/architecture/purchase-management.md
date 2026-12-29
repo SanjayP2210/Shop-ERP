@@ -16,15 +16,14 @@ stateDiagram-v2
     DRAFT --> DRAFT: change
     DRAFT --> [*]: delete
     DRAFT --> CONFIRMED: confirm
-    CONFIRMED --> CANCELLED: amend, within 30 days
-    CANCELLED --> [*]
+    CONFIRMED --> CONFIRMED: correct, within 30 days
     CONFIRMED --> [*]
 ```
 
 - **A draft** changes no stock, ledger or number. It can be changed and deleted.
-- **A confirmed document** can no longer be changed or deleted, which PostgreSQL enforces. For 30 days, a bill can be [replaced by a corrected one](../modules/business-owner-requirements.md#editing-for-30-days). Goods that go back are a [return](#purchase-returns). Wrong stock is corrected with an [adjustment](inventory-management.md#stock-adjustments).
+- **A confirmed document** can no longer be changed or deleted, which PostgreSQL enforces. For 30 days, a bill can be [corrected](../modules/business-owner-requirements.md#correcting-a-confirmed-bill). It keeps its number and dates, and every version stays in its history. Goods that go back are a [return](#purchase-returns). Wrong stock is corrected with an [adjustment](inventory-management.md#stock-adjustments).
 - There is no approval step: confirming is the approval ([OQ-04](../requirements/open-questions.md#oq-04-transaction-approval)).
-- A bill is cancelled only by correcting it, and a return cannot be cancelled. Other rules are not decided ([OQ-16](../requirements/open-questions.md#oq-16-cancellation-rules)).
+- Neither bills nor returns can be cancelled. The rules for it are not decided ([OQ-16](../requirements/open-questions.md#oq-16-cancellation-rules)).
 
 ## Endpoints
 
@@ -38,7 +37,8 @@ All under `/api/v1`. They work on the business selected in the session and accep
 | `PATCH /purchase-bills/:id` | `purchases:update` | Draft |
 | `DELETE /purchase-bills/:id` | `purchases:delete-draft` | `null` |
 | `POST /purchase-bills/:id/confirm` | `purchases:confirm` | Confirmed bill |
-| `POST /purchase-bills/:id/amend` | `purchases:update`, `purchases:cancel` and `purchases:confirm` | [Corrected bill](../modules/business-owner-requirements.md#editing-for-30-days) (`201`) |
+| `POST /purchase-bills/:id/amend` | `purchases:update`, `purchases:cancel` and `purchases:confirm` | The [corrected bill](../modules/business-owner-requirements.md#correcting-a-confirmed-bill) |
+| `GET /purchase-bills/:id/corrections` | `purchases:view` | Its [history](../modules/business-owner-requirements.md#correction-history) |
 
 `/purchase-returns` has the first six endpoints as well, with `purchase-returns:*` permissions. By default owners and admins have all of them, and staff only `purchases:view` ([matrix](../requirements/business-requirements.md#permission-matrix)).
 
@@ -194,7 +194,7 @@ Every query runs through `TenantDatabase`, filters by the business of the sessio
 ## For the next tasks
 
 - **Payments, balances and statements** exist since Task 9: [Accounting and financial management](../accounting-financial-management.md).
-- **Cancellation** without a corrected bill, and of returns, needs the rules of OQ-16. The permissions, statuses and reversal columns exist.
+- **Cancellation** of bills and returns needs the rules of OQ-16. The permissions, statuses and reversal columns exist.
 
 ## To confirm
 
@@ -207,7 +207,7 @@ Every query runs through `TenantDatabase`, filters by the business of the sessio
 
 ## Known limitations
 
-- No cancellation without a corrected bill, and no payment together with a bill.
+- No cancellation, and no payment together with a bill.
 - No freight or other charges, reverse charge, composition scheme or import.
 - The credit note number of a supplier cannot be added after the return is confirmed.
 - Confirming a bill does not change the purchase price of the product.
