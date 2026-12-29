@@ -676,7 +676,7 @@ describe("sales, dispatches and sales returns", () => {
     });
 
     it("credit exactly what a rounded invoice charged, once all of it is back", async () => {
-      const productId = await stocked("10", { gst_rate: "0", selling_price: "33.20" });
+      const productId = await stocked("10", { gst_rate: "0", gst_treatment: "EXEMPT", selling_price: "33.20" });
       const invoice = await confirmed([{ productId, quantity: "3" }]);
       expect(invoice.grandTotal).toBe("100");
       const saleItemId = invoice.items[0].id;

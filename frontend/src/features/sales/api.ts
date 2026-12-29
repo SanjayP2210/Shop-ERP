@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as z from "zod";
 import { createDocuments, documentFields, useDocumentAction, useRequestKey } from "@/lib/documents";
+import { gstTreatment } from "@/lib/gst-treatment";
 import { imageAddress, imageSchema } from "@/lib/image";
 import { createResource, refresh, toSaved, withoutEmpty } from "@/lib/resource";
 import { api } from "@/lib/session";
@@ -27,6 +28,8 @@ const saleSchema = z.object({
   placeOfSupply: z.string().nullable(),
   supplyType,
   pricesIncludeTax: z.boolean(),
+  /** Entered at the counter, where the name, mobile number and address of the customer are required. */
+  isCounterSale: z.boolean(),
   subtotal: z.string(),
   invoiceDiscountAmount: z.string(),
   discountAmount: z.string(),
@@ -64,6 +67,7 @@ const saleItemSchema = z.object({
   lineDiscountAmount: z.string(),
   invoiceDiscountShare: z.string(),
   gstRate: z.string(),
+  gstTreatment,
   /** That of the product when the line was saved. Null on older lines, which have the rate of their product. */
   listGstRate: z.string().nullable(),
   lineTotal: z.string(),
@@ -105,13 +109,13 @@ export const sales = createDocuments<Sale, SaleDetails, SaleInput>({
   confirmsVersion: true,
 });
 
-/** A sale to somebody who may not be a debtor yet. The API adds them together with the sale. */
+/** A sale at the counter. Somebody who is not a debtor yet is added by the API together with the sale. */
 export function useCreateCounterSale() {
   const client = useQueryClient();
   const key = useRequestKey();
   return useMutation({
     mutationFn: async (input: CounterSaleInput) => {
-      const body = withoutEmpty({ ...input, customer: withoutEmpty(input.customer) });
+      const body = withoutEmpty(input);
       return toSaved(await api.post("/sales/counter", saleDetailsSchema, body, { idempotencyKey: key.of(body) }));
     },
     onSuccess: (saved) => {

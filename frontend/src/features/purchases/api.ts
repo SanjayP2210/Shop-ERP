@@ -1,6 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
 import * as z from "zod";
 import { createDocuments, documentFields, useDocumentAction } from "@/lib/documents";
 import { addDecimals } from "@/lib/format";
+import { api } from "@/lib/session";
 import type { BillInput, ReturnInput } from "./schemas";
 
 /** Absent for users who may not see costs, never null. */
@@ -16,8 +18,12 @@ const billSchema = z.object({
   ...totals,
   purchaseNumber: z.string().nullable(),
   supplierInvoiceNumber: z.string(),
+  /** The date of the bill, which no correction changes. */
   invoiceDate: z.string(),
   purchaseDate: z.string(),
+  /** How often the confirmed bill was corrected, and the day of the last correction. */
+  revision: z.number(),
+  modifiedBillDate: z.string().nullable(),
   supplierId: z.string(),
   supplierName: z.string(),
   supplierGstin: z.string().nullable(),
@@ -54,15 +60,8 @@ const billItemSchema = z.object({
   invoiceDiscountShare: amount,
   lineTotal: amount,
 });
-const billReference = z.object({ id: z.string(), purchaseNumber: z.string().nullable() }).nullable();
 const billDetailsSchema = billSchema.extend({
   supplierAddress: z.string().nullable(),
-  cancelledAt: z.string().nullable(),
-  cancelledById: z.string().nullable(),
-  cancellationReason: z.string().nullable(),
-  /** The bill that this one corrected, and the one that corrected this one. */
-  amends: billReference,
-  amendedBy: billReference,
   editableUntil: z.string(),
   /** Why the bill cannot be edited, or null if it can. The API decides. */
   editBlockedBy: z.enum(["CANCELLED", "WINDOW_CLOSED", "RETURNS", "PAYMENTS"]).nullable(),
@@ -124,15 +123,99 @@ export const returns = createDocuments<Return, ReturnDetails, ReturnInput>({
   affects: ["/purchase-bills", ...affected],
 });
 
-/** Corrects a confirmed bill. The answer is the bill that takes its place. */
+/**
+ * Corrects a confirmed bill, which stays the same bill. Its creditor and dates cannot change, so they are not sent.
+ * The API refuses it if the bill was corrected after the user opened it.
+ */
 export const useAmendBill = () =>
   useDocumentAction(
     "/purchase-bills",
     "amend",
     billDetailsSchema,
     affected,
-    ({ bill, reason }: { id: string; bill: BillInput; reason: string }) => ({ ...bill, reason }),
+    ({
+      bill: { supplierInvoiceNumber, invoiceDiscountAmount, roundOff, notes, items },
+      ...request
+    }: {
+      id: string;
+      bill: BillInput;
+      reason: string;
+      revision: number;
+    }) => ({
+      ...{ supplierInvoiceNumber, invoiceDiscountAmount, roundOff, notes, items },
+      ...{ reason: request.reason, revision: request.revision },
+    }),
   );
+
+/** The whole bill as the history keeps it. */
+const versionSchema = z.object({
+  supplierInvoiceNumber: z.string(),
+  supplierName: z.string(),
+  supplierGstin: z.string().nullable(),
+  supplierAddress: z.string().nullable(),
+  notes: z.string().nullable(),
+  discountAmount: z.string(),
+  taxableAmount: z.string(),
+  cgstAmount: z.string(),
+  sgstAmount: z.string(),
+  igstAmount: z.string(),
+  roundOff: z.string(),
+  grandTotal: z.string(),
+  items: z.array(
+    z.object({
+      productId: z.string(),
+      productName: z.string(),
+      hsnCode: z.string().nullable(),
+      unitSymbol: z.string(),
+      batchNumber: z.string().nullable(),
+      expiryDate: z.string().nullable(),
+      mrp: z.string().nullable(),
+      quantity: z.string(),
+      unitPrice: z.string(),
+      lineDiscountAmount: z.string(),
+      gstRate: z.string(),
+    }),
+  ),
+});
+export type BillVersion = z.infer<typeof versionSchema>;
+
+const correctionSchema = z.object({
+  id: z.string(),
+  revision: z.number(),
+  billDate: z.string(),
+  modifiedBillDate: z.string(),
+  reason: z.string(),
+  createdAt: z.string(),
+  createdById: z.string(),
+  /** Like all amounts and costs here, absent for users who may not see costs. */
+  before: versionSchema.optional(),
+  after: versionSchema.optional(),
+  totalDifference: amount,
+  costDifference: amount,
+  /** What of it went to goods that were still in stock. The rest is posted nowhere. */
+  stockAdjustment: amount,
+  lines: z.array(
+    z.object({
+      purchaseItemId: z.string(),
+      productName: z.string(),
+      batchNumber: z.string().nullable(),
+      previousQuantity: z.string(),
+      newQuantity: z.string(),
+      remainingQuantity: z.string(),
+      costDifference: amount,
+      stockAdjustment: amount,
+    }),
+  ),
+});
+export type Correction = z.infer<typeof correctionSchema>;
+
+/** @param revision Of the bill. Another correction makes the history longer. */
+export const useCorrections = (billId: string, revision: number) =>
+  useQuery({
+    queryKey: ["/purchase-bills", "corrections", billId, revision],
+    queryFn: async ({ signal }) =>
+      (await api.get(`/purchase-bills/${billId}/corrections`, z.array(correctionSchema), { signal })).data,
+  });
 
 /** The GST of a line, or undefined for users who may not see it. */
 export const taxOf = ({ cgstAmount, sgstAmount, igstAmount }: BillItem): string | undefined =>

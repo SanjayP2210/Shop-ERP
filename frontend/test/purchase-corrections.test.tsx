@@ -3,16 +3,61 @@ import type { UserEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, type Mock } from "vitest";
 import { type Call, fail, ok, page, permissionsOf } from "./support/api";
 import { profile, settings } from "./support/business";
-import { billItem, confirmedBill, draftBill } from "./support/documents";
+import { billItem, confirmedBill, draftBill, withoutAmounts } from "./support/documents";
 import { paper, stubPrint } from "./support/printing";
 import { product, supplier } from "./support/records";
 import { openAs } from "./support/render-app";
 
-const corrected = {
-  ...confirmedBill,
-  id: "bill-2",
-  purchaseNumber: "PUR/26-27/00002",
-  amends: { id: "bill-1", purchaseNumber: "PUR/26-27/00001" },
+const corrected = { ...confirmedBill, revision: 1, modifiedBillDate: "2026-12-28", grandTotal: "798" };
+const version = {
+  supplierInvoiceNumber: "AB/1207",
+  supplierName: "Sample Distributors",
+  supplierGstin: "24AAAAA0000A1Z5",
+  supplierAddress: null,
+  notes: null,
+  discountAmount: "0",
+  taxableAmount: "10000",
+  cgstAmount: "600",
+  sgstAmount: "600",
+  igstAmount: "0",
+  roundOff: "0",
+  grandTotal: "11200",
+  items: [{ ...billItem, quantity: "100", unitPrice: "100", lineDiscountAmount: "0" }],
+};
+/** The example of the business owner: 100 at 100 become 100 at 110, and 60 are sold. */
+const correction = {
+  id: "correction-1",
+  revision: 1,
+  purchaseNumber: "PUR/26-27/00001",
+  billDate: "2026-12-19",
+  modifiedBillDate: "2026-12-28",
+  reason: "Wrong price",
+  createdAt: "2026-12-28T10:00:00.000Z",
+  createdById: "user-1",
+  before: version,
+  after: {
+    ...version,
+    ...{ taxableAmount: "11000", cgstAmount: "660", sgstAmount: "660", grandTotal: "12320" },
+    items: [{ ...version.items[0], unitPrice: "110" }],
+  },
+  totalDifference: "1120" as string | undefined,
+  costDifference: "1000" as string | undefined,
+  stockAdjustment: "400" as string | undefined,
+  ledgerEntryId: "entry-1",
+  lines: [
+    {
+      purchaseItemId: "line-1",
+      productName: "Latex gloves",
+      unitSymbol: "box",
+      batchNumber: "LOT-7",
+      previousQuantity: "100",
+      newQuantity: "100",
+      remainingQuantity: "40",
+      costDifference: "1000" as string | undefined,
+      stockAdjustment: "400" as string | undefined,
+      stockMovementId: "movement-1" as string | null,
+    },
+  ],
 };
 const routes = {
   "GET /business": () => ok(profile()),
@@ -23,7 +68,8 @@ const routes = {
   "GET /products": () => page([product]),
   "GET /purchase-returns": () => page([]),
   "GET /payment-allocations": () => ok([]),
-  "GET /purchase-bills/:id": ({ path }: Call) => ok(path.endsWith("bill-2") ? corrected : confirmedBill),
+  "GET /purchase-bills/:id": () => ok(confirmedBill),
+  "GET /purchase-bills/:id/corrections": () => ok([correction]),
 };
 const field = (container: HTMLElement, label: string) => within(container).getByLabelText(new RegExp(`^${label}`));
 const EDIT = "/purchase-bills/bill-1/edit";
@@ -37,35 +83,54 @@ describe("correcting a confirmed purchase bill", () => {
     return screen.findByRole("dialog", { name: "Correct this confirmed bill?" });
   };
 
-  it("asks for a reason, sends the whole bill once, and opens the bill that replaces it", async () => {
+  it("asks for a reason, sends what can change once, and stays with the same bill", async () => {
+    let bill: object = confirmedBill;
     const { user, api, location } = await openAs(undefined, EDIT, {
       ...routes,
-      "POST /purchase-bills/:id/amend": () => ok(corrected, { message: "Purchase bill corrected" }),
+      "GET /purchase-bills/:id": () => ok(bill),
+      "POST /purchase-bills/:id/amend": () => {
+        bill = corrected;
+        return ok(corrected, { message: "Purchase bill corrected" });
+      },
     });
     expect(await screen.findByText(/Possible until 19 Jan 2027/)).toBeInTheDocument();
+    // The identity of the bill is shown and cannot be changed.
+    expect(screen.queryByRole("combobox", { name: /^Creditor/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New creditor" })).not.toBeInTheDocument();
+    for (const [label, value] of [
+      ["Creditor", "Sample Distributors"],
+      ["Bill date", "2026-12-19"],
+      ["Purchase date", "2026-12-20"],
+    ] as const) {
+      const locked = screen.getByLabelText(new RegExp(`^${label} ?\\*?$`));
+      expect(locked).toHaveValue(value);
+      expect(locked).toHaveAttribute("readonly");
+    }
     const dialog = await change(user, "75");
+    expect(dialog).toHaveTextContent("PUR/26-27/00001 keeps its number and dates");
     await user.click(within(dialog).getByRole("button", { name: "Correct bill" }));
     expect(await within(dialog).findByText("This field is required")).toBeInTheDocument();
     expect(api.to("POST /purchase-bills/bill-1/amend")).toHaveLength(0);
 
     await user.type(within(dialog).getByLabelText(/^Reason/), "Wrong price");
     await user.click(within(dialog).getByRole("button", { name: "Correct bill" }));
-    await waitFor(() => expect(location()).toBe("/purchase-bills/bill-2"));
+    await waitFor(() => expect(location()).toBe("/purchase-bills/bill-1"));
     const [request, ...more] = api.to("POST /purchase-bills/bill-1/amend");
     expect(more).toEqual([]);
     expect(request?.headers.get("Idempotency-Key")).toMatch(/^[0-9a-f]{32}$/);
-    expect(request?.body).toMatchObject({
+    const { items, ...sent } = request?.body as { items: object[] };
+    expect(sent).toEqual({
       reason: "Wrong price",
-      supplierId: "supplier-1",
+      revision: 0,
       supplierInvoiceNumber: "AB/1207",
-      purchaseDate: "2026-12-20",
-      items: [{ productId: "product-1", quantity: "10", unitPrice: "75", discountAmount: "40", batchNumber: "LOT-7" }],
+      invoiceDiscountAmount: "0",
+      roundOff: "-0.2",
+      notes: null,
     });
-    expect(request?.body).not.toHaveProperty("id");
-    expect(await screen.findByRole("link", { name: "PUR/26-27/00001" })).toHaveAttribute(
-      "href",
-      "/purchase-bills/bill-1",
-    );
+    expect(items).toEqual([
+      expect.objectContaining({ productId: "product-1", quantity: "10", unitPrice: "75", discountAmount: "40" }),
+    ]);
+    expect(await screen.findByRole("heading", { name: "Correction history" })).toBeInTheDocument();
     expect(api.calls.filter(({ method }) => method === "PATCH")).toEqual([]);
   });
 
@@ -82,6 +147,19 @@ describe("correcting a confirmed purchase bill", () => {
     const gloves = await screen.findByRole("listitem", { name: /Latex gloves/ });
     expect(await within(gloves).findByText(message)).toBeInTheDocument();
     expect(field(gloves, "Price")).toHaveValue("75");
+    expect(location()).toBe(EDIT);
+  });
+
+  it("says that somebody else corrected the bill meanwhile", async () => {
+    const message = "The bill was corrected after you opened it. Load it again, and check it before you change it";
+    const { user, location } = await openAs(undefined, EDIT, {
+      ...routes,
+      "POST /purchase-bills/:id/amend": () => fail(409, "PURCHASE_BILL_OUTDATED", message),
+    });
+    const dialog = await change(user, "75");
+    await user.type(within(dialog).getByLabelText(/^Reason/), "Wrong price");
+    await user.click(within(dialog).getByRole("button", { name: "Correct bill" }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
     expect(location()).toBe(EDIT);
   });
 
@@ -128,21 +206,68 @@ describe("correcting a confirmed purchase bill", () => {
     expect(screen.queryByRole("link", { name: "Edit bill" })).not.toBeInTheDocument();
   });
 
-  it("leads from the old bill to the new one", async () => {
-    const old = {
-      ...confirmedBill,
-      status: "CANCELLED",
-      editBlockedBy: "CANCELLED",
-      cancelledAt: "2026-12-22T10:00:00.000Z",
-      cancellationReason: "Wrong price",
-      amendedBy: { id: "bill-2", purchaseNumber: "PUR/26-27/00002" },
+  describe("and its history", () => {
+    const show = async (values: Partial<typeof correction>, bill: object = corrected) => {
+      const view = await openAs(undefined, "/purchase-bills/bill-1", {
+        ...routes,
+        "GET /purchase-bills/:id": () => ok(bill),
+        "GET /purchase-bills/:id/corrections": () => ok([{ ...correction, ...values }]),
+      });
+      return { ...view, region: await screen.findByRole("region", { name: "Correction 1" }) };
     };
-    await openAs(undefined, "/purchase-bills/bill-1", { ...routes, "GET /purchase-bills/:id": () => ok(old) });
-    expect(await screen.findByRole("link", { name: "PUR/26-27/00002" })).toHaveAttribute(
-      "href",
-      "/purchase-bills/bill-2",
-    );
-    expect(screen.getByText("Wrong price")).toBeInTheDocument();
+
+    it("shows both dates, who and why, and what the bill said before and after", async () => {
+      const { region } = await show({});
+      const details = (label: string) => screen.getAllByText(label).map((term) => term.nextSibling?.textContent);
+      expect(details("Bill date")).toEqual(["19 Dec 2026", "19 Dec 2026"]);
+      expect(details("Modified bill date")).toEqual(["28 Dec 2026", "28 Dec 2026"]);
+      expect(region).toHaveTextContent("Wrong price");
+      expect(region).toHaveTextContent("₹1,120.00 more, in the creditor's ledger");
+      const changed = within(within(region).getByRole("table", { name: "What correction 1 changed" }));
+      const row = (name: RegExp) => changed.getByRole("row", { name });
+      expect(row(/^Latex gloves/)).toHaveTextContent("100 box at ₹100.00");
+      expect(row(/^Latex gloves/)).toHaveTextContent("100 box at ₹110.00");
+      expect(row(/^Grand total/)).toHaveTextContent("₹11,200.00₹12,320.00");
+      // What stayed the same is not listed.
+      expect(changed.queryByRole("row", { name: /^Creditor/ })).not.toBeInTheDocument();
+    });
+
+    it("says how much went to the goods that were left, and what was only recorded", async () => {
+      const { region } = await show({});
+      const goods = within(region).getByRole("table", { name: "Goods of correction 1" });
+      expect(within(goods).getByRole("row", { name: /Latex gloves/ })).toHaveTextContent("40₹1,000.00₹400.00");
+      expect(region).toHaveTextContent("The goods that were still in stock are worth ₹400.00 more.");
+      expect(region).toHaveTextContent("₹600.00 belongs to goods that had left");
+    });
+
+    it("says that nothing was posted if no goods were left", async () => {
+      const lines = [{ ...correction.lines[0]!, remainingQuantity: "0", stockAdjustment: "0", stockMovementId: null }];
+      const { region } = await show({ stockAdjustment: "0", lines });
+      expect(region).toHaveTextContent(/Nothing of the difference of ₹1,000\.00 was posted to the stock/);
+      expect(region).toHaveTextContent("because none of these goods were left");
+      expect(region).toHaveTextContent("Earlier sales and their profit did not change");
+    });
+
+    it("has no amounts for users who may not see costs", async () => {
+      const [line] = correction.lines;
+      const { region } = await show(
+        {
+          ...{ before: undefined, after: undefined, totalDifference: undefined },
+          ...{ costDifference: undefined, stockAdjustment: undefined },
+          lines: [{ ...line!, costDifference: undefined, stockAdjustment: undefined }],
+        },
+        withoutAmounts(corrected),
+      );
+      expect(region).toHaveTextContent("Wrong price");
+      expect(region).not.toHaveTextContent("₹");
+    });
+
+    it("is not asked for if the bill was never corrected", async () => {
+      const { api } = await openAs(undefined, "/purchase-bills/bill-1", routes);
+      expect(await screen.findByText("Bill date")).toBeInTheDocument();
+      expect(screen.queryByText("Modified bill date")).not.toBeInTheDocument();
+      expect(api.to("GET /purchase-bills/bill-1/corrections")).toHaveLength(0);
+    });
   });
 });
 

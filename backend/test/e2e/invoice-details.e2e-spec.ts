@@ -122,7 +122,8 @@ describe("what an invoice keeps of the business", () => {
   });
 
   it("is the same for a sale at the counter", async () => {
-    const request = { customer: { name: "Walk-in" }, invoiceDate: TODAY, items: [{ productId, quantity: "1" }] };
+    const customer = { name: "Walk-in", phone: "9876500001", billingAddress: "1 Lane" };
+    const request = { customer, invoiceDate: TODAY, items: [{ productId, quantity: "1" }] };
     const { id } = data(await p.admin.post(`${SALES}/counter`, request), 201);
     expect(await confirm(id)).toMatchObject({ ...seller(PROFILE), documentType: "TAX_INVOICE" });
     expect(await bankOf(id)).toEqual({ ...ACCOUNT, qrImage: qr(FIRST_QR) });
@@ -175,7 +176,7 @@ describe("what an invoice keeps of the business", () => {
       confirm((await draft({ items: productIds.map((id) => ({ productId: id, quantity: "1" })) })).id);
 
     beforeAll(async () => {
-      exemptId = await p.product({ gst_rate: "0", selling_price: "100", hsn_code: "3006" });
+      exemptId = await p.product({ gst_rate: "0", gst_treatment: "EXEMPT", selling_price: "100", hsn_code: "3006" });
       await p.confirmedAdjustment({
         ...{ productId: exemptId, adjustmentType: "OPENING_STOCK", reason: null, unitCost: "80", quantity: "100" },
       });
@@ -198,10 +199,72 @@ describe("what an invoice keeps of the business", () => {
     });
 
     it("follows the GST rate of the line, whatever the product has", async () => {
-      const items = [{ productId, quantity: "1", gstRate: "0" }];
+      const items = [{ productId, quantity: "1", gstRate: "0", gstTreatment: "EXEMPT" }];
       const request = { customerId: p.shop.customerId, invoiceDate: TODAY, items };
       const { id } = data(await p.admin.post(SALES, request), 201);
       expect(await confirm(id)).toMatchObject({ documentType: "BILL_OF_SUPPLY", totalTax: "0" });
+    });
+
+    /** Goods without GST, and what is recorded about the reason. */
+    const free = async (gst_treatment: string | null) => {
+      const id = await p.product({ gst_rate: "0", gst_treatment, selling_price: "100", hsn_code: "3006" });
+      const opening = { adjustmentType: "OPENING_STOCK", reason: null, unitCost: "80", quantity: "100" };
+      await p.confirmedAdjustment({ productId: id, ...opening });
+      return id;
+    };
+
+    it.each(["NIL_RATED", "EXEMPT", "NON_GST"])("is the same for a counter sale of goods that are %s", async (kind) => {
+      const freeId = await free(kind);
+      const customer = { name: "Walk-in", phone: "9876500001", billingAddress: "1 Lane" };
+      const sell = async (...ids: string[]) => {
+        const items = ids.map((id) => ({ productId: id, quantity: "1" }));
+        return confirm(data(await p.staff.post(`${SALES}/counter`, { customer, invoiceDate: TODAY, items }), 201).id);
+      };
+      const only = await sell(freeId);
+      expect(only).toMatchObject({ documentType: "BILL_OF_SUPPLY", totalTax: "0", isCounterSale: true });
+      expect(only.items[0]).toMatchObject({ gstRate: "0", gstTreatment: kind });
+      const mixed = await sell(freeId, productId);
+      expect(mixed).toMatchObject({ documentType: "INVOICE_CUM_BILL_OF_SUPPLY", totalTax: "18", grandTotal: "218" });
+      expect(mixed.items.map((item: Row) => item.gstTreatment)).toEqual([kind, "TAXABLE"]);
+      // The invoice stays as it was when the product is classified in another way.
+      data(await p.admin.patch(`/api/v1/products/${freeId}`, { gstRate: "5" }), 200);
+      expect(data(await p.staff.get(`${SALES}/${only.id}`), 200)).toEqual(only);
+    });
+
+    it("is not guessed from a rate of 0: somebody has to say why there is no GST", async () => {
+      const unknown = await free(null);
+      const items = [{ productId: unknown, quantity: "1" }];
+      const waiting = await draft({ items });
+      const message = expect.stringContaining("Say why Test Product has no GST");
+      expect(data(await p.staff.get(`${SALES}/${waiting.id}`), 200).gstWarnings).toEqual([message]);
+      await p.refused(() => p.staff.post(`${SALES}/${waiting.id}/confirm`, {}), 409, "GST_TREATMENT_REQUIRED");
+
+      // On the line, by somebody who may change GST rates.
+      const said = [{ ...items[0], gstTreatment: "NIL_RATED" }];
+      const change = (browser: Browser, values: Row) => () => browser.patch(`${SALES}/${waiting.id}`, values);
+      await p.refused(change(p.staff, { items: said }), 403, "GST_RATE_NOT_ALLOWED", "items.0.gstRate");
+      const taxable = [{ ...items[0], gstTreatment: "TAXABLE" }];
+      await p.refused(change(p.admin, { items: taxable }), 400, "GST_TREATMENT_MISMATCH", "items.0.gstTreatment");
+      const wrong = [{ productId, quantity: "1", gstTreatment: "EXEMPT" }];
+      await p.refused(change(p.admin, { items: wrong }), 400, "GST_TREATMENT_MISMATCH", "items.0.gstTreatment");
+      expect(data(await change(p.admin, { items: said })(), 200).items[0].gstTreatment).toBe("NIL_RATED");
+      // Staff who change the draft later keep it.
+      const more = data(await change(p.staff, { items: [{ ...said[0], quantity: "2" }] })(), 200);
+      expect(more).toMatchObject({ items: [{ gstTreatment: "NIL_RATED" }] });
+      expect(await confirm(waiting.id)).toMatchObject({ documentType: "BILL_OF_SUPPLY" });
+
+      // Or in the product, for every bill from then on.
+      const next = await draft({ items });
+      data(await p.admin.patch(`/api/v1/products/${unknown}`, { gstTreatment: "NON_GST" }), 200);
+      const confirmed = await confirm(next.id);
+      expect(confirmed).toMatchObject({ documentType: "BILL_OF_SUPPLY", items: [{ gstTreatment: "NON_GST" }] });
+    });
+
+    it("does not need the reason if the business cannot charge GST anyway", async () => {
+      const unknown = await free(null);
+      data(await p.admin.patch(BUSINESS, { gstin: null }), 200);
+      const sale = await invoiceOf(unknown);
+      expect(sale).toMatchObject({ documentType: "INVOICE", items: [{ gstTreatment: null }] });
     });
 
     it("needs a GSTIN for a sale with GST, also if the draft was saved with one", async () => {

@@ -32,7 +32,11 @@ function KnownDebtors({ name, phone, onChoose }: { name: string; phone: string; 
   if (known.length === 0) return null;
   return (
     <div role="status" className="space-y-2 text-sm sm:col-span-2 lg:col-span-3">
-      <p className="text-warning">A debtor with this name or mobile number is known already:</p>
+      <p className="text-warning">
+        {sameNumber.length > 0
+          ? "This mobile number belongs to a debtor already, and the bill will be entered for that debtor:"
+          : "A debtor with this name is known already:"}
+      </p>
       <ul className="flex flex-wrap gap-2">
         {known.map((row) => (
           <li key={row.id}>
@@ -46,7 +50,7 @@ function KnownDebtors({ name, phone, onChoose }: { name: string; phone: string; 
   );
 }
 
-/** What a customer at the counter is asked for. */
+/** What a customer at the counter is asked for. All of it is required. */
 export function CounterCustomerFields({
   form: { register, control, formState },
   onChoose,
@@ -60,9 +64,16 @@ export function CounterCustomerFields({
   return (
     <>
       <TextField label="Customer name" required error={errors?.name?.message} {...register("customer.name")} />
-      <TextField label="Mobile number" type="tel" error={errors?.phone?.message} {...register("customer.phone")} />
+      <TextField
+        label="Mobile number"
+        type="tel"
+        required
+        error={errors?.phone?.message}
+        {...register("customer.phone")}
+      />
       <TextAreaField
         label="Address"
+        required
         className="lg:row-span-2"
         error={errors?.billingAddress?.message}
         {...register("customer.billingAddress")}

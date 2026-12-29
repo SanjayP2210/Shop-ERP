@@ -18,20 +18,21 @@ export function averageAfterReceipt(
 const ROUNDING = exact("0.0001");
 
 /**
- * The average cost after a receipt is taken back at what its goods had cost, as if they had never come in. This is
- * the only way in which goods that leave change the average.
+ * The average cost after the cost or the quantity of an earlier purchase was corrected. Goods that have left keep the
+ * cost they left with, so only the value of what is still there changes.
  *
- * Undefined if the stock is not worth that much any more, because goods have left at the cost to be corrected.
+ * Undefined if the stock would be worth less than nothing, because goods have left at the cost to be corrected.
  *
  * @param stock All stock of the product before, in every batch.
+ * @param change Of the quantity, and of the value of all stock.
  */
-export function averageAfterReversedReceipt(
+export function averageAfterCorrection(
   stock: { quantity: Decimal; averageCost: Decimal },
-  reversed: { quantity: Decimal; unitCost: Decimal },
+  change: { quantity: Decimal; value: Decimal },
 ): Decimal | undefined {
-  const quantity = exact(stock.quantity).minus(reversed.quantity);
+  const quantity = exact(stock.quantity).plus(change.quantity);
   if (quantity.isZero()) return exact(stock.averageCost);
-  const value = exact(stock.quantity).times(stock.averageCost).minus(exact(reversed.quantity).times(reversed.unitCost));
+  const value = exact(stock.quantity).times(stock.averageCost).plus(change.value);
   if (!value.isNegative()) return toUnitCost(value.dividedBy(quantity));
   return value.abs().greaterThan(ROUNDING.times(stock.quantity)) ? undefined : exact(0);
 }

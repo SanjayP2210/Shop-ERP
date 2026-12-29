@@ -295,9 +295,8 @@ export class StockService {
   }
 
   /**
-   * By batch, or null for stock without one. Of the latest goods that came in and were not taken back: by the date of
-   * their document, and on one date by when it was entered. Correcting an older bill posts its goods again, which does
-   * not make them the latest.
+   * By batch, or null for stock without one. Of the latest goods that came in: by the date of their document, and on
+   * one date by when it was entered. Correcting an older bill changes its price, and does not make it the latest.
    */
   private async purchaseRates(
     tx: TenantClient,
@@ -305,17 +304,16 @@ export class StockService {
     productId: string,
   ): Promise<Map<string | null, Decimal>> {
     const rows = await tx.$queryRaw<{ batchId: string | null; rate: Decimal }[]>`
-      SELECT DISTINCT ON (m.batch_id) m.batch_id AS "batchId", coalesce(i.unit_price, m.unit_cost) AS rate
-      FROM stock_movements m
-      LEFT JOIN purchase_items i ON i.tenant_id = m.tenant_id AND i.id = m.purchase_item_id
-      LEFT JOIN purchases p ON p.tenant_id = i.tenant_id AND p.id = i.purchase_id
-      WHERE m.tenant_id = ${tenantId}::uuid AND m.product_id = ${productId}::uuid
-        AND m.movement_type IN ('PURCHASE', 'OPENING_STOCK')
-        AND NOT EXISTS (
-          SELECT FROM stock_movements r WHERE r.tenant_id = m.tenant_id AND r.reverses_movement_id = m.id
-        )
-      ORDER BY m.batch_id, m.movement_date DESC, coalesce(p.first_entered_at, p.created_at, m.created_at) DESC,
-        m.posting_seq DESC`;
+      SELECT DISTINCT ON (batch_id) batch_id AS "batchId", rate FROM (
+        SELECT i.batch_id, i.unit_price AS rate, p.purchase_date AS date, p.created_at, i.line_number AS line
+        FROM purchase_items i JOIN purchases p ON p.tenant_id = i.tenant_id AND p.id = i.purchase_id
+        WHERE i.tenant_id = ${tenantId}::uuid AND i.product_id = ${productId}::uuid
+          AND p.status = 'CONFIRMED' AND i.quantity > 0
+        UNION ALL
+        SELECT batch_id, unit_cost, movement_date, created_at, 0 FROM stock_movements
+        WHERE tenant_id = ${tenantId}::uuid AND product_id = ${productId}::uuid AND movement_type = 'OPENING_STOCK'
+      ) goods
+      ORDER BY batch_id, date DESC, created_at DESC, line DESC`;
     return new Map(rows.map(({ batchId, rate }) => [batchId, rate]));
   }
 
@@ -477,10 +475,12 @@ async function count(tx: TenantClient, rows: Prisma.Sql, where: Prisma.Sql): Pro
 }
 
 // The documents of other modules, only for their number and ID, and whom they are about (AD-37).
+const PURCHASE_ITEM = {
+  select: { id: true, purchase: { select: { id: true, purchaseNumber: true, supplierName: true } } },
+} satisfies Prisma.StockMovement$purchaseItemArgs;
 const DOCUMENTS = {
-  purchaseItem: {
-    select: { id: true, purchase: { select: { id: true, purchaseNumber: true, supplierName: true } } },
-  },
+  purchaseItem: PURCHASE_ITEM,
+  purchaseCorrectionLine: { select: { purchaseItem: PURCHASE_ITEM } },
   purchaseReturnItem: {
     select: {
       id: true,
@@ -517,9 +517,10 @@ type MovementRow = Prisma.StockMovementGetPayload<{ select: typeof MOVEMENT }> &
   Pick<Movement, "unitCost" | "averageCost">;
 
 function viewMovement(row: MovementRow): Movement {
-  const { purchaseItem, purchaseReturnItem, saleItem, salesReturnItem, stockAdjustment, ...rest } = row;
-  const { movementDate, reversesMovement, ...movement } = rest;
-  const own = { purchaseItem, purchaseReturnItem, saleItem, salesReturnItem, stockAdjustment };
+  const { purchaseItem, purchaseCorrectionLine, purchaseReturnItem, saleItem, salesReturnItem, ...rest } = row;
+  const { stockAdjustment, movementDate, reversesMovement, ...movement } = rest;
+  const purchased = { purchaseItem, purchaseCorrectionLine, purchaseReturnItem };
+  const own = { ...purchased, saleItem, salesReturnItem, stockAdjustment };
   const { source, party } = documentOf(reversesMovement ?? own);
   const visible = party && PARTY_VIEWERS[party.kind].some((code) => requireTenant().permissions.has(code));
   return { ...movement, movementDate: fromDate(movementDate), source, party: visible ? party : null };
@@ -532,7 +533,8 @@ const PARTY_VIEWERS: Record<MovementParty["kind"], readonly PermissionCode[]> = 
 };
 
 function documentOf(row: DocumentRow): Pick<Movement, "source" | "party"> {
-  const { purchaseItem, purchaseReturnItem, saleItem, salesReturnItem, stockAdjustment } = row;
+  const { purchaseReturnItem, saleItem, salesReturnItem, stockAdjustment } = row;
+  const purchaseItem = row.purchaseItem ?? row.purchaseCorrectionLine?.purchaseItem;
   if (purchaseItem) {
     const { id, purchaseNumber: number, supplierName: name } = purchaseItem.purchase;
     return { source: { type: "purchase", id, number, itemId: purchaseItem.id }, party: { kind: "supplier", name } };

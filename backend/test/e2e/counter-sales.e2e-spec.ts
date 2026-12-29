@@ -34,6 +34,8 @@ describe("counter sales and entered GST rates", () => {
     p.sql("SELECT * FROM customers WHERE lower(name) = lower($1) ORDER BY created_at", [name]);
   let phones = 9000000000;
   const phone = () => String(++phones);
+  /** Everything that is asked for at the counter. */
+  const person = (name: string, values: Row = {}) => ({ name, phone: phone(), billingAddress: "1 Lane", ...values });
 
   describe("a counter sale", () => {
     it("adds a debtor without a GSTIN, and posts stock, tax and ledger like any sale", async () => {
@@ -70,77 +72,126 @@ describe("counter sales and entered GST rates", () => {
       expect(data(await p.staff.post(SALES, next), 201).customerId).toBe(draft.customerId);
     });
 
-    it("finds the debtor of an earlier sale instead of adding another", async () => {
-      const productId = await stocked();
-      const number = phone();
-      const first = data(await p.staff.post(COUNTER, request(productId, { name: "Meena Shah", phone: number })), 201);
-      const again = await p.staff.post(
-        COUNTER,
-        request(productId, { name: " MEENA shah", phone: number, billingAddress: "New" }),
-      );
-      expect(data(again, 201).customerId).toBe(first.customerId);
-      const fields = again.body.meta.warnings.map(({ field }: { field: string }) => field);
-      expect(fields).toEqual(["customer.name", "customer.billingAddress"]);
-      expect(await customers("Meena Shah")).toHaveLength(1);
-      expect((await customers("Meena Shah"))[0]!.billing_address).toBeNull();
-    });
+    const sell = async (customer: Row, productId: string) => {
+      const response = await p.staff.post(COUNTER, request(productId, customer));
+      const { customerId, customerName } = data(response, 201);
+      return { id: customerId as string, name: customerName as string, warnings: response.body.meta.warnings as Row[] };
+    };
 
-    it("finds a debtor by the same number in another form, and by the address without a number", async () => {
+    it("finds the debtor of an earlier sale by the mobile number, however it is written", async () => {
       const productId = await stocked();
-      const sell = async (customer: Row) => {
-        const response = await p.staff.post(COUNTER, request(productId, customer));
-        return { id: data(response, 201).customerId as string, warnings: response.body.meta.warnings as Row[] };
-      };
       const number = phone();
-      const first = await sell({ name: "Leela Nair", phone: `+91 ${number}`, billingAddress: "7 Lake View" });
-      for (const spelling of [number, `0${number}`, `91${number}`]) {
-        expect((await sell({ name: "Leela Nair", phone: spelling })).id).toBe(first.id);
+      const first = await sell(person("Meena Shah", { phone: `+91 ${number}` }), productId);
+      for (const spelling of [number, `0${number}`, `91${number}`, `+91 ${number}`]) {
+        const again = await sell(person(" MEENA shah", { phone: spelling }), productId);
+        expect(again).toMatchObject({ id: first.id, warnings: [{ field: "customer.name" }] });
       }
-      expect((await sell({ name: "leela nair", billingAddress: "7 lake view" })).id).toBe(first.id);
-      expect(await customers("Leela Nair")).toHaveLength(1);
-
-      // Two people of one name at one address. Without a number nobody can tell which of them it is.
-      const father = await sell({ name: "Kiran Rao", phone: phone(), billingAddress: "5 Lane" });
-      const son = await sell({ name: "Kiran Rao", phone: phone(), billingAddress: "5 Lane" });
-      expect(son.id).not.toBe(father.id);
-      const unknown = await sell({ name: "Kiran Rao", billingAddress: "5 Lane" });
-      expect([father.id, son.id]).not.toContain(unknown.id);
-      expect(unknown.warnings).toEqual([{ field: "name", message: "Another debtor has this name" }]);
-      // From now on it is the one without a number.
-      expect((await sell({ name: "Kiran Rao", billingAddress: "5 Lane" })).id).toBe(unknown.id);
+      const moved = await sell(person("Meena Shah", { phone: number, billingAddress: "New" }), productId);
+      expect(moved.id).toBe(first.id);
+      expect(moved.warnings.map(({ field }) => field)).toEqual(["customer.name", "customer.billingAddress"]);
+      expect(await customers("Meena Shah")).toEqual([expect.objectContaining({ billing_address: "1 Lane" })]);
     });
 
-    it("does not take two people for one", async () => {
+    it("uses the debtor with the number also under another name, and says whose it is", async () => {
       const productId = await stocked();
       const number = phone();
-      const sell = async (customer: Row) => {
-        const response = await p.staff.post(COUNTER, request(productId, customer));
-        return { id: data(response, 201).customerId as string, warnings: response.body.meta.warnings as Row[] };
+      const father = await sell(person("Jay Mehta", { phone: number }), productId);
+      const son = await sell(person("Om Mehta", { phone: number }), productId);
+      expect(son).toMatchObject({ id: father.id, name: "Jay Mehta" });
+      expect(son.warnings).toEqual([
+        { field: "customer.name", message: expect.stringContaining("This mobile number belongs to Jay Mehta") },
+      ]);
+      expect(await customers("Om Mehta")).toEqual([]);
+      // If several debtors have the number already, the name says which of them it is.
+      const other = data(await p.admin.post(CUSTOMERS, { ...person("Om Mehta"), phone: number }), 201);
+      expect((await sell(person("om mehta", { phone: number }), productId)).id).toBe(other.id);
+      // The same name with another number is somebody else.
+      const namesake = await sell(person("Jay Mehta"), productId);
+      expect(namesake.id).not.toBe(father.id);
+      expect(namesake.warnings).toEqual([{ field: "name", message: "Another debtor has this name" }]);
+    });
+
+    it("adds the address to a known debtor who has none, and never replaces one", async () => {
+      const productId = await stocked();
+      const number = phone();
+      const { id } = data(await p.admin.post(CUSTOMERS, { name: "Leela Nair", phone: number }), 201);
+      const customer = person("Leela Nair", { phone: number, billingAddress: "7 Lake View" });
+      const draft = data(await p.staff.post(COUNTER, request(productId, customer)), 201);
+      expect(draft).toMatchObject({ customerId: id, billingAddress: "7 Lake View", isCounterSale: true });
+      expect((await p.audits(id)).at(-1)).toMatchObject({
+        ...{ action: "customer.update" },
+        ...{ before: { billingAddress: null }, after: { billingAddress: "7 Lake View" } },
+      });
+    });
+
+    it("needs the name, mobile number and address, whatever the amount", async () => {
+      const productId = await stocked({ selling_price: "1" });
+      const before = await p.state();
+      for (const field of ["name", "phone", "billingAddress"]) {
+        for (const value of [undefined, null, "", "  "]) {
+          const { status, body } = await p.staff.post(COUNTER, request(productId, person("Asha", { [field]: value })));
+          expect([status, body.code]).toEqual([400, "VALIDATION_FAILED"]);
+          expect(body.errors.map((error: Row) => error.field)).toEqual([`customer.${field}`]);
+        }
+      }
+      expect(await p.state()).toEqual(before);
+    });
+
+    it("can be for a chosen debtor, who needs the same details also at the confirmation", async () => {
+      const productId = await stocked();
+      const send = (values: Row) =>
+        p.staff.post(COUNTER, { ...request(productId, {}), customer: undefined, ...values });
+      const add = async (values: Row) =>
+        data(await p.admin.post(CUSTOMERS, person("Chosen", values)), 201).id as string;
+      for (const missing of [{ phone: null }, { billingAddress: null }]) {
+        const customerId = await add(missing);
+        await p.refused(() => send({ customerId }), 409, "COUNTER_DETAILS_REQUIRED", "customerId");
+      }
+      await p.refused(() => send({}), 400, "CUSTOMER_REQUIRED", "customer");
+      const customerId = await add({});
+      await p.refused(() => send({ customerId, customer: person("Both") }), 400, "CUSTOMER_REQUIRED", "customer");
+      const foreign = await p.sql("SELECT id FROM customers WHERE tenant_id = $1", [p.otherShop.tenantId]);
+      await p.refused(() => send({ customerId: foreign[0]!.id }), 400, "CUSTOMER_NOT_AVAILABLE", "customerId");
+
+      const draft = data(await send({ customerId }), 201);
+      expect(draft).toMatchObject({ customerId, isCounterSale: true });
+      const confirm = () => p.staff.post(`${SALES}/${draft.id}/confirm`, {});
+      data(await p.admin.patch(`${CUSTOMERS}/${customerId}`, { phone: null }), 200);
+      await p.refused(confirm, 409, "COUNTER_DETAILS_REQUIRED", "customerId");
+      data(await p.admin.patch(`${CUSTOMERS}/${customerId}`, { phone: phone() }), 200);
+      expect(data(await confirm(), 200)).toMatchObject({ status: "CONFIRMED", isCounterSale: true });
+
+      // Other sales are not made at the counter, and do not need these details.
+      const plain = {
+        customerId: await add({ phone: null }),
+        invoiceDate: TODAY,
+        items: [{ productId, quantity: "1" }],
       };
-      const father = await sell({ name: "Jay Mehta", phone: number });
-      const son = await sell({ name: "Om Mehta", phone: number });
-      expect(son.id).not.toBe(father.id);
-      expect(son.warnings).toEqual([{ field: "phone", message: "Another debtor has this phone number" }]);
-      // Without a phone number, a name alone says little.
-      const [one, two] = [await sell({ name: "Amit" }), await sell({ name: "Amit" })];
-      expect(two.id).not.toBe(one.id);
-      const [home, same] = [
-        await sell({ name: "Amit", billingAddress: "1 Lane" }),
-        await sell({ name: "amit", billingAddress: "1 lane" }),
-      ];
-      expect(same.id).toBe(home.id);
+      expect(data(await p.staff.post(SALES, plain), 201).isCounterSale).toBe(false);
+    });
+
+    it("keeps the details of the customer on the invoice when the debtor changes", async () => {
+      const productId = await stocked();
+      const customer = person("Before", { billingAddress: "Old Road" });
+      const { id, customerId } = data(await p.staff.post(COUNTER, request(productId, customer)), 201);
+      const sale = data(await p.staff.post(`${SALES}/${id}/confirm`, {}), 200);
+      const kept = { customerName: "Before", customerPhone: customer.phone, billingAddress: "Old Road" };
+      expect(sale).toMatchObject({ ...kept, documentType: "TAX_INVOICE" });
+      const changed = { name: "After", phone: phone(), billingAddress: "New Road" };
+      data(await p.admin.patch(`${CUSTOMERS}/${customerId}`, changed), 200);
+      expect(data(await p.staff.get(`${SALES}/${id}`), 200)).toEqual(sale);
     });
 
     it("adds a debtor once when two sales are entered at once", async () => {
       const productId = await stocked();
-      const customer = { name: "Twice Entered", phone: phone() };
+      const customer = person("Twice Entered");
       const send = () => p.staff.post(COUNTER, request(productId, customer));
       const responses = await overlapping(p.database.owner, p.shop.tenantId, [send, send]);
       expect(outcomes(responses)).toEqual(["201", "201"]);
       expect(await customers("Twice Entered")).toHaveLength(1);
 
       const key = randomUUID();
-      const other = request(productId, { name: "Sent Twice" });
+      const other = request(productId, person("Sent Twice"));
       const sent = [1, 2].map(() => p.staff.post(COUNTER, other).set("Idempotency-Key", key));
       const [first, second] = [data(await sent[0]!, 201), data(await sent[1]!, 201)];
       expect(second.id).toBe(first.id);
@@ -149,7 +200,7 @@ describe("counter sales and entered GST rates", () => {
 
     it("adds nobody if the sale cannot be saved", async () => {
       const productId = await stocked();
-      const customer = { name: "Nobody", phone: phone() };
+      const customer = person("Nobody");
       const wrong = request(productId, customer, { items: [{ productId, quantity: "0.5" }] });
       await p.refused(() => p.staff.post(COUNTER, wrong), 400, "QUANTITY_TOO_PRECISE", "items.0.quantity");
       const foreign = request(await p.product({}, p.otherShop), customer);
@@ -159,22 +210,20 @@ describe("counter sales and entered GST rates", () => {
 
     it("refuses an inactive debtor, wrong details and users without permission", async () => {
       const productId = await stocked();
-      const customer = { name: "Gone Away", phone: phone() };
+      const customer = person("Gone Away");
       const { customerId } = data(await p.staff.post(COUNTER, request(productId, customer)), 201);
       data(await p.admin.post(`${CUSTOMERS}/${customerId}/deactivate`), 200);
       await p.refused(
         () => p.staff.post(COUNTER, request(productId, customer)),
         409,
         "CUSTOMER_INACTIVE",
-        "customer.name",
+        "customer.phone",
       );
 
       for (const [wrong, field] of [
-        [{ name: " " }, "customer.name"],
-        [{ phone: phone() }, "customer.name"],
-        [{ name: "A", phone: "12" }, "customer.phone"],
-        [{ name: "A", tenantId: p.otherShop.tenantId }, "customer.tenantId"],
-        [undefined, "customer"],
+        [person("A", { phone: "12" }), "customer.phone"],
+        [person("A", { tenantId: p.otherShop.tenantId }), "customer.tenantId"],
+        ["A", "customer"],
       ] as const) {
         const { status, body } = await p.staff.post(COUNTER, request(productId, wrong as Row));
         expect([status, body.code]).toEqual([400, "VALIDATION_FAILED"]);
@@ -182,13 +231,13 @@ describe("counter sales and entered GST rates", () => {
       }
       for (const code of ["sales:create", "customers:create"]) {
         const browser = await p.userWith(code);
-        await p.refused(() => browser.post(COUNTER, request(productId, { name: "A" })), 403, "FORBIDDEN");
+        await p.refused(() => browser.post(COUNTER, request(productId, person("A"))), 403, "FORBIDDEN");
       }
     });
 
     it("keeps debtors of other businesses apart", async () => {
       const productId = await p.product({}, p.otherShop);
-      const customer = { name: "Shared Name", phone: phone() };
+      const customer = person("Shared Name");
       const mine = data(await p.staff.post(COUNTER, request(await stocked(), customer)), 201);
       const theirs = data(await p.outsider.post(COUNTER, request(productId, customer)), 201);
       expect(theirs.customerId).not.toBe(mine.customerId);

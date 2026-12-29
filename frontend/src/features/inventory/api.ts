@@ -55,6 +55,7 @@ const movementSchema = z.object({
   movementType: z.enum([
     "OPENING_STOCK",
     "PURCHASE",
+    "PURCHASE_CORRECTION",
     "SALE",
     "PURCHASE_RETURN",
     "SALES_RETURN",

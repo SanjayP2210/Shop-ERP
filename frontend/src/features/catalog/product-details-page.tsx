@@ -7,6 +7,7 @@ import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { formatPercent, formatTimestamp, formatUnitPrice } from "@/lib/format";
+import { isZeroRate, reasonLabel } from "@/lib/gst-treatment";
 import { products } from "./api";
 import { useProductActions } from "./use-product-actions";
 import { PRODUCTS_CRUMB } from "./crumb";
@@ -74,6 +75,9 @@ export function ProductDetailsPage() {
               <Detail label="Purchase price, without GST">{formatUnitPrice(product.purchasePrice)}</Detail>
             )}
             <Detail label="GST rate">{formatPercent(product.gstRate)}</Detail>
+            {isZeroRate(product.gstRate) && (
+              <Detail label="Reason for no GST">{reasonLabel(product.gstTreatment) ?? "Not known yet"}</Detail>
+            )}
             <Detail label="HSN code">{product.hsnCode ?? undefined}</Detail>
           </DetailsList>
         </DetailsCard>

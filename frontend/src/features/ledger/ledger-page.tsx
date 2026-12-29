@@ -20,6 +20,7 @@ const TYPES: Record<string, string> = {
   SALE: "Sales bill",
   SALES_RETURN: "Credit note",
   PURCHASE: "Purchase bill",
+  PURCHASE_CORRECTION: "Bill correction",
   PURCHASE_RETURN: "Purchase return",
   RECEIPT: "Receipt",
   PAYMENT: "Payment",
@@ -30,7 +31,7 @@ const TYPES: Record<string, string> = {
 /** Those that the ledger of each kind has. */
 const TYPE_OPTIONS = {
   customer: ["OPENING_BALANCE", "SALE", "RECEIPT", "SALES_RETURN", "REFUND", "REVERSAL"],
-  supplier: ["OPENING_BALANCE", "PURCHASE", "PAYMENT", "PURCHASE_RETURN", "REFUND", "REVERSAL"],
+  supplier: ["OPENING_BALANCE", "PURCHASE", "PURCHASE_CORRECTION", "PAYMENT", "PURCHASE_RETURN", "REFUND", "REVERSAL"],
 } as const satisfies Record<PartyKind, readonly string[]>;
 
 const FILTERS = {

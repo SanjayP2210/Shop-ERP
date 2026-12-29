@@ -11,7 +11,7 @@ export const printedBill = (bill: BillDetails, business: Business): PrintedBillP
     bill.status === "DRAFT"
       ? "Draft. Not confirmed, and not in stock or accounts yet."
       : bill.status === "CANCELLED"
-        ? "Cancelled. This bill was corrected by another one."
+        ? "Cancelled."
         : undefined,
   issuer: {
     role: "Creditor",
@@ -22,7 +22,8 @@ export const printedBill = (bill: BillDetails, business: Business): PrintedBillP
   facts: [
     { label: "Bill number", value: bill.purchaseNumber },
     { label: "Creditor invoice number", value: bill.supplierInvoiceNumber },
-    { label: "Invoice date", value: formatDate(bill.invoiceDate) },
+    { label: "Bill date", value: formatDate(bill.invoiceDate) },
+    { label: "Modified bill date", value: bill.modifiedBillDate && formatDate(bill.modifiedBillDate) },
     { label: "Purchase date", value: formatDate(bill.purchaseDate) },
   ],
   priceNote: "Prices are without GST.",

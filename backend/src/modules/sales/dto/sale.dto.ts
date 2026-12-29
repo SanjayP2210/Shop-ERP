@@ -22,7 +22,7 @@ import {
   IsTimestamp,
 } from "../../../common/decorators/validation.decorators.ts";
 import { DocumentQueryDto } from "../../../common/dto/document-query.dto.ts";
-import { PaymentStatus } from "../../../generated/prisma/enums.ts";
+import { GstTreatment, PaymentStatus } from "../../../generated/prisma/enums.ts";
 import { IsPhone } from "../../parties/index.ts";
 import { DISPATCH_STATUSES, type DispatchState } from "../dispatch-status.ts";
 
@@ -53,6 +53,14 @@ export class SaleItemDto {
   @IsOmittable()
   @IsPercentage()
   gstRate?: string;
+
+  /**
+   * Why there is no GST, if the rate is 0. Only counts if the product does not say it. Entering it needs
+   * `products:update-prices`, like a rate.
+   */
+  @IsOptional()
+  @IsIn(Object.values(GstTreatment))
+  gstTreatment?: GstTreatment | null;
 }
 
 /** Tax amounts, totals and whether prices include GST are decided by the server, never accepted. */
@@ -82,26 +90,29 @@ export class CreateSaleDto extends OptionalSaleFields {
   items!: SaleItemDto[];
 }
 
-/** What a customer at the counter tells. Only the name is needed. */
+/** What a customer at the counter is always asked for. The business wants all of it, whatever the amount. */
 export class CounterCustomerDto {
   @IsLine(200)
   name!: string;
 
-  @IsOptional()
   @IsPhone()
-  phone?: string | null;
+  phone!: string;
 
-  @IsOptional()
   @IsText(1000)
-  billingAddress?: string | null;
+  billingAddress!: string;
 }
 
-/** A sale to somebody who is not known yet, and is saved as a customer with it. */
+/** A sale at the counter, either to somebody who is entered now, or to a known customer who has all details. */
 export class CreateCounterSaleDto extends OptionalSaleFields {
+  @IsOmittable()
   @IsObject()
   @ValidateNested()
   @Type(() => CounterCustomerDto)
-  customer!: CounterCustomerDto;
+  customer?: CounterCustomerDto;
+
+  @IsOmittable()
+  @IsId()
+  customerId?: string;
 
   @IsBusinessDate()
   invoiceDate!: string;

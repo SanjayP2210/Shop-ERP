@@ -33,8 +33,6 @@ export class DocumentDatesService {
   /**
    * The open financial year in which a document is confirmed. It is locked, so that it cannot be closed
    * before the transaction ends. The current year, April to March, is created with its first document.
-   *
-   * @param isAccepted The date is that of a confirmed document which this one corrects. It is not backdated again.
    */
   async yearForPosting(
     tx: TenantClient,
@@ -42,10 +40,9 @@ export class DocumentDatesService {
     timezone: string,
     field: string,
     date: BusinessDate,
-    { isAccepted = false }: { isAccepted?: boolean } = {},
   ): Promise<FinancialYear> {
     this.assertNotInFuture(timezone, { [field]: date });
-    if (!isAccepted && this.isBackdated(timezone, date) && !requireTenant().permissions.has(BACKDATE)) {
+    if (this.isBackdated(timezone, date) && !requireTenant().permissions.has(BACKDATE)) {
       const message = `Only the owner can confirm a document dated more than ${BACKDATING_DAYS} days ago`;
       throw new ForbiddenException({ code: "BACKDATING_NOT_ALLOWED", message, errors: [{ field, message }] });
     }

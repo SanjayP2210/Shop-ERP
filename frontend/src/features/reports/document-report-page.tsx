@@ -9,6 +9,7 @@ import { useListParams } from "@/lib/use-list-params";
 import { type Entry, purchaseBills, purchaseReturns, salesBills, salesReturns, useReport } from "./api";
 import { REPORT_PAGES } from "./catalogue";
 import { ColumnChart } from "./column-chart";
+import { CorrectedBills } from "./corrected-bills";
 import type { CsvColumn } from "./csv";
 import { PERIOD_FILTERS, type Interval, type Period, describePeriod, keyOf, slotOf } from "./period";
 import { PeriodPage } from "./period-page";
@@ -339,7 +340,10 @@ function Documents({ kind, period, partyId, bills, returns, params }: Shown) {
     { header: "Number", value: ({ entry }) => entry.number },
     { header: "Date", value: ({ entry }) => entry.date },
     ...(kind.party.kind === "supplier"
-      ? [{ header: "Bill number of creditor", value: ({ entry }: Line) => entry.supplierNumber }]
+      ? [
+          { header: "Bill number of creditor", value: ({ entry }: Line) => entry.supplierNumber },
+          { header: "Modified bill date", value: ({ entry }: Line) => entry.modifiedDate ?? undefined },
+        ]
       : []),
     { header: "Against bill", value: ({ entry }) => entry.againstBill ?? undefined },
     { header: kind.party.label, value: ({ entry }) => entry.partyName },
@@ -385,6 +389,7 @@ function Report({ view, ...shown }: Omit<Shown, "bills" | "returns"> & { view: I
       {(documents) => (
         <>
           {!documents.returns && <Notice>{kind.returns.missing}</Notice>}
+          <CorrectedBills bills={documents.bills} />
           <Summary kind={kind} {...documents} />
           {view === "document" ? (
             <Documents {...shown} {...documents} />

@@ -25,7 +25,8 @@ const contentOf = (bill: BillDetails, businessName: string): BillContent => ({
   facts: [
     { label: "Bill number", value: bill.purchaseNumber },
     { label: "Creditor invoice number", value: bill.supplierInvoiceNumber },
-    { label: "Invoice date", value: formatDate(bill.invoiceDate) },
+    { label: "Bill date", value: formatDate(bill.invoiceDate) },
+    { label: "Modified bill date", value: bill.modifiedBillDate && formatDate(bill.modifiedBillDate) },
     { label: "Purchase date", value: formatDate(bill.purchaseDate) },
   ],
   priceNote: "Prices are without GST.",

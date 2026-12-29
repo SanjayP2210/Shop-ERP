@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { gstTreatment } from "@/lib/gst-treatment";
 import { createResource, recordStatus } from "@/lib/resource";
 import type { CategoryInput, NameInput, ProductInput, UnitInput } from "./schemas";
 
@@ -18,6 +19,7 @@ const productSchema = z.object({
   unit: reference.extend({ symbol: z.string(), decimalPlaces: z.number() }),
   hsnCode: z.string().nullable(),
   gstRate: z.string(),
+  gstTreatment,
   sellingPrice: z.string(),
   mrp: z.string().nullable(),
   trackBatches: z.boolean(),

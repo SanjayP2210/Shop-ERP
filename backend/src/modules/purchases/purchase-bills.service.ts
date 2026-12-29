@@ -1,6 +1,7 @@
-import { BadRequestException, ConflictException, HttpException, Injectable, NotFoundException } from "@nestjs/common";
-import { type BusinessDate, fromDate, toDate } from "../../common/business-date.ts";
-import { type Decimal, ZERO, exact, toUnitCost } from "../../common/decimal.ts";
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
+import { type BusinessDate, fromDate, toDate, today } from "../../common/business-date.ts";
+import { type Decimal, ZERO, exact, sum } from "../../common/decimal.ts";
 import { conflict, invalid } from "../../common/errors.ts";
 import type { FieldError } from "../../common/types/api-response.ts";
 import { type TenantClient, TenantDatabase, type TenantScope } from "../../database/tenant-database.ts";
@@ -23,6 +24,7 @@ import type {
 } from "./dto/purchase-bill.dto.ts";
 import { EDIT_DAYS, editableUntil, isEditWindowOpen } from "./edit-window.ts";
 import { calculatePurchase } from "./purchase-calculation.ts";
+import { type LineCorrection, correctLine, unitCostOf } from "./purchase-correction.ts";
 
 /** Every amount, because each of them reveals the cost of the goods. */
 const billAmounts = (visible: boolean) => ({
@@ -60,6 +62,8 @@ const BILL = {
   supplierInvoiceNumber: true,
   invoiceDate: true,
   purchaseDate: true,
+  revision: true,
+  modifiedBillDate: true,
   supplierId: true,
   supplierName: true,
   supplierGstin: true,
@@ -101,24 +105,22 @@ type Dated<Row, Fields extends keyof Row> = Omit<Row, Fields> & Record<Fields, B
 type ItemRow = Prisma.PurchaseItemGetPayload<{ select: typeof ITEM }> & ItemAmounts;
 
 /** In a list, without the lines. Amounts are absent for users who may not see costs, not null. */
-export type PurchaseBill = Dated<Prisma.PurchaseGetPayload<{ select: typeof BILL }>, "invoiceDate" | "purchaseDate"> &
-  BillAmounts;
+export type PurchaseBill = Omit<
+  Dated<Prisma.PurchaseGetPayload<{ select: typeof BILL }>, "invoiceDate" | "purchaseDate">,
+  "modifiedBillDate"
+> &
+  BillAmounts & {
+    /** The day of the last correction. `invoiceDate`, the date of the bill, never changes. */
+    modifiedBillDate: BusinessDate | null;
+  };
 export type PurchaseBillDetails = PurchaseBill & {
   supplierAddress: string | null;
-  /** The bill that this one corrected, and the one that corrected this one. */
-  amends: BillReference | null;
-  amendedBy: BillReference | null;
   /** The last day on which the bill can be edited. */
   editableUntil: BusinessDate;
-  /** Why it cannot be edited now, or null if it can. A draft is changed, a confirmed bill is amended. */
+  /** Why it cannot be edited now, or null if it can. A draft is changed, a confirmed bill is corrected. */
   editBlockedBy: EditBlock | null;
   items: (Omit<ItemRow, "expiryDate"> & { expiryDate: BusinessDate | null })[];
 };
-
-export interface BillReference {
-  id: string;
-  purchaseNumber: string | null;
-}
 
 export type EditBlock = "CANCELLED" | "WINDOW_CLOSED" | "RETURNS" | "PAYMENTS";
 
@@ -126,7 +128,6 @@ export type EditBlock = "CANCELLED" | "WINDOW_CLOSED" | "RETURNS" | "PAYMENTS";
 const EDITING = {
   status: true,
   createdAt: true,
-  firstEnteredAt: true,
   paymentStatus: true,
   grandTotal: true,
   returns: { where: { status: { not: "CANCELLED" } }, select: { id: true }, take: 1 },
@@ -182,9 +183,135 @@ type Values = Prisma.PurchaseGetPayload<{ select: typeof VALUES }>;
 /** A bill that was checked and calculated, but not saved. */
 type Prepared = Awaited<ReturnType<PurchaseBillsService["prepare"]>>;
 
+/** What the history keeps of a bill besides {@link COPIED_FROM_SUPPLIER}. */
+const VERSION = {
+  supplierInvoiceNumber: true,
+  invoiceDate: true,
+  purchaseDate: true,
+  supplyType: true,
+  notes: true,
+  subtotal: true,
+  invoiceDiscountAmount: true,
+  discountAmount: true,
+  taxableAmount: true,
+  cgstAmount: true,
+  sgstAmount: true,
+  igstAmount: true,
+  totalTax: true,
+  roundOff: true,
+  grandTotal: true,
+} satisfies Prisma.PurchaseSelect;
+const VERSION_ITEM = {
+  ...COPIED_FROM_PRODUCT,
+  ...VALUES.items.select,
+  grossAmount: true,
+  invoiceDiscountShare: true,
+  taxableAmount: true,
+  cgstAmount: true,
+  sgstAmount: true,
+  igstAmount: true,
+  lineTotal: true,
+} satisfies Prisma.PurchaseItemSelect;
+const CONFIRMED_ITEM = { ...VERSION_ITEM, id: true, batchId: true } satisfies Prisma.PurchaseItemSelect;
+type ConfirmedItem = Prisma.PurchaseItemGetPayload<{ select: typeof CONFIRMED_ITEM }>;
+
+/** A line of a corrected bill. */
+interface CorrectedLine {
+  id: string;
+  isNew: boolean;
+  productId: string;
+  batchId: string | null;
+  /** Undefined for a line that is taken off the bill. */
+  item?: Prepared["items"][number];
+  /** Undefined if its goods are the same as before. */
+  change?: LineCorrection;
+}
+
+/** The lines that corrections took off a bill are numbered from here. A bill has at most 200 others. */
+const REMOVED_LINES = 10_000;
+const NO_GOODS = {
+  quantity: ZERO,
+  grossAmount: ZERO,
+  lineDiscountAmount: ZERO,
+  invoiceDiscountShare: ZERO,
+  taxableAmount: ZERO,
+  cgstAmount: ZERO,
+  sgstAmount: ZERO,
+  igstAmount: ZERO,
+  lineTotal: ZERO,
+};
+
+/** Without the values for users who may not see costs, because nearly all of them reveal the cost of the goods. */
+const correctionFields = (visible: boolean) =>
+  ({
+    id: true,
+    revision: true,
+    purchaseNumber: true,
+    billDate: true,
+    modifiedBillDate: true,
+    reason: true,
+    createdAt: true,
+    createdById: true,
+    before: visible,
+    after: visible,
+    totalDifference: visible,
+    costDifference: visible,
+    stockAdjustment: visible,
+    ledgerEntry: { select: { id: true } },
+    lines: {
+      select: {
+        purchaseItemId: true,
+        previousQuantity: true,
+        newQuantity: true,
+        remainingQuantity: true,
+        previousUnitCost: visible,
+        newUnitCost: visible,
+        costDifference: visible,
+        stockAdjustment: visible,
+        purchaseItem: { select: { productName: true, unitSymbol: true, batchNumber: true } },
+        stockMovement: { select: { id: true } },
+      },
+      orderBy: { purchaseItem: { lineNumber: "asc" } },
+    },
+  }) satisfies Prisma.PurchaseCorrectionSelect;
+
+export interface PurchaseCorrectionView {
+  id: string;
+  revision: number;
+  purchaseNumber: string;
+  billDate: BusinessDate;
+  modifiedBillDate: BusinessDate;
+  reason: string;
+  createdAt: Date;
+  createdById: string;
+  /** Like all amounts and costs here, absent for users who may not see costs. */
+  before?: Prisma.JsonValue;
+  after?: Prisma.JsonValue;
+  totalDifference?: Decimal;
+  costDifference?: Decimal;
+  /** What of it was added to the cost of goods in stock. The rest is only recorded here. */
+  stockAdjustment?: Decimal;
+  ledgerEntryId: string | null;
+  lines: {
+    purchaseItemId: string;
+    productName: string;
+    unitSymbol: string;
+    batchNumber: string | null;
+    previousQuantity: Decimal;
+    newQuantity: Decimal;
+    remainingQuantity: Decimal;
+    previousUnitCost?: Decimal;
+    newUnitCost?: Decimal;
+    costDifference?: Decimal;
+    stockAdjustment?: Decimal;
+    /** Null if none of the goods were left, so that nothing was posted. */
+    stockMovementId: string | null;
+  }[];
+}
+
 /**
- * Purchase bills and the stock they bring. Only drafts are changed. A confirmed bill is corrected with a return, or for
- * 30 days by {@link PurchaseBillsService.amend}, which puts another bill in its place.
+ * Purchase bills and the stock they bring. Only drafts are changed freely. A confirmed bill is corrected with a return,
+ * or for 30 days by {@link PurchaseBillsService.amend}, which keeps every version of it.
  */
 @Injectable()
 export class PurchaseBillsService {
@@ -211,7 +338,7 @@ export class PurchaseBillsService {
         supplierId,
         paymentStatus,
         purchaseDate: { gte: dateFrom && toDate(dateFrom), lte: dateTo && toDate(dateTo) },
-        ...(productId && { items: { some: { productId } } }),
+        ...(productId && { items: { some: { productId, quantity: { gt: 0 } } } }),
         ...(search && {
           OR: [
             { purchaseNumber: containsText(search) },
@@ -254,105 +381,252 @@ export class PurchaseBillsService {
   }
 
   /**
-   * Corrects a confirmed bill within {@link EDIT_DAYS} days. The bill stays as it was confirmed and is cancelled. Its
-   * stock movements and its ledger entry are taken back by opposite ones, and a new confirmed bill takes its place.
-   * All of it is saved together, or nothing is.
+   * Corrects a confirmed bill in place within {@link EDIT_DAYS} days. It keeps its number, supplier and dates, and the
+   * version before is kept in its history. All of it is saved together, or nothing is.
    *
-   * The reversal has the date of the bill, so that the balance of every day since is that of the corrected bill.
+   * Everything that changes is posted today, as new records for the difference: goods that are still in stock get the
+   * corrected cost, and the supplier is owed the corrected total. Goods that were sold keep the cost they left with,
+   * and their part of the difference is only in the history.
+   *
+   * @param revision Of the version that the user has seen.
    */
   async amend(
     id: string,
-    { reason, ...request }: AmendPurchaseBillDto,
+    { reason, revision, ...request }: AmendPurchaseBillDto,
     key: string | undefined,
   ): Promise<SavedPurchaseBill> {
     return this.database.post(async (tx, scope) => {
       const { tenantId, userId } = scope;
-      const body = { id, reason, ...request };
-      const newId = await this.idempotency.once(tx, scope, key, "purchase.amend", body, async () => {
+      const body = { id, reason, revision, ...request };
+      await this.idempotency.once(tx, scope, key, "purchase.amend", body, async () => {
         const settings = await this.tenants.documentSettings(tx, { lock: true });
-        const { purchaseNumber, financialYearId, ...bill } = await this.lockForAmendment(tx, tenantId, id, settings);
-        await this.dates.assertYearOpen(tx, tenantId, financialYearId);
+        const bill = await this.lockForAmendment(tx, tenantId, id, settings);
+        if (bill.revision !== revision) {
+          const message =
+            "The bill was corrected after you opened it. Load it again, and check it before you change it";
+          throw new ConflictException({ code: "PURCHASE_BILL_OUTDATED", message });
+        }
+        await this.dates.assertYearOpen(tx, tenantId, bill.financialYearId!);
+        const date = today(settings.timezone);
+        await this.dates.yearForPosting(tx, tenantId, settings.timezone, "modifiedBillDate", date);
 
-        // The products of both bills at once, because a stronger lock later could block another posting.
+        // The products of both versions at once, because a stronger lock later could block another posting.
         const productIds = [...bill.items, ...request.items].map(({ productId }) => productId);
         await this.products.lock(tx, tenantId, productIds, "stock");
-        const corrected = await this.prepare(tx, tenantId, settings, request, "stock");
-        const isEnteredSame = Object.keys(differences(snapshot(bill), snapshot(corrected))[1]).length === 0;
+        const { supplierId, invoiceDate, purchaseDate } = bill;
+        const kept = { supplierId, invoiceDate: fromDate(invoiceDate), purchaseDate: fromDate(purchaseDate) };
+        const corrected = await this.prepare(tx, tenantId, settings, { ...request, ...kept }, "stock");
+        const [before, after] = differences(snapshot(bill), snapshot(corrected));
         // For example the GSTIN of the supplier, which may have been missing when the bill was confirmed.
         const isCopiedSame = copiedDetails(bill, bill.items) === copiedDetails(corrected.header, corrected.items);
-        if (isEnteredSame && isCopiedSame) {
+        if (Object.keys(after).length === 0 && isCopiedSame) {
           throw new BadRequestException({ code: "NOTHING_CHANGED", message: "The bill is the same as before" });
         }
 
-        // First, because an invoice of a supplier can be confirmed only once.
-        await tx.purchase.update({
-          where: { id, tenantId },
-          data: {
-            status: "CANCELLED",
-            outstandingAmount: ZERO,
-            paymentStatus: "UNPAID",
-            cancelledAt: new Date(),
-            cancelledById: userId,
-            cancellationReason: reason,
-            updatedById: userId,
-          },
-          select: { id: true },
-        });
-        const date = fromDate(bill.purchaseDate);
-        const description = `Corrected purchase bill ${purchaseNumber}`;
-        await this.supplierLedger.reversePurchase(tx, scope, { purchaseId: id, date, description });
-
-        const replacement = await tx.purchase.create({
-          data: {
-            ...corrected.header,
-            tenantId,
-            amendsPurchaseId: id,
-            firstEnteredAt: bill.firstEnteredAt ?? bill.createdAt,
-            createdById: userId,
-            updatedById: userId,
-          },
-          select: { id: true },
-        });
-        await this.saveItems(tx, tenantId, replacement.id, corrected.items, []);
-        await this.record(tx, replacement.id, "create", { after: { ...snapshot(corrected), amendsPurchaseId: id } });
-
-        const itemIds = bill.items.map((item) => item.id);
-        for (const { productId, batchNumber, expiryDate, mrp } of corrected.items) {
-          if (batchNumber === null) continue;
+        const itemIds = [...bill.items.map((item) => item.id), ...bill.removedItemIds];
+        const batchIds: (string | null)[] = [];
+        for (const [index, { productId, batchNumber, expiryDate, mrp }] of corrected.items.entries()) {
+          if (batchNumber === null) {
+            batchIds.push(null);
+            continue;
+          }
           const batch = { productId, batchNumber, expiryDate: expiryDate && fromDate(expiryDate), mrp: mrp?.toFixed() };
           await this.batches.correct(tx, scope, batch, itemIds);
+          batchIds.push(await this.batches.receive(tx, scope, batch, `items.${index}`));
         }
-        // The corrected goods come in before the others leave, so that goods which were sold meanwhile are covered.
-        await this.postDraft(tx, scope, replacement.id, { acceptedDate: date });
-        await this.takeBackStock(tx, scope, { purchaseId: id, date, reason });
+        const lines = await this.correctLines(tx, tenantId, bill.items, corrected.items, batchIds);
 
-        await this.record(tx, id, "amend", {
-          before: { status: "CONFIRMED" },
-          after: { status: "CANCELLED", reason, amendedById: replacement.id },
+        const { grandTotal } = corrected.header;
+        const totalDifference = grandTotal.minus(bill.grandTotal);
+        const total = (field: "costDifference" | "stockAdjustment") =>
+          sum(lines.flatMap(({ change }) => (change ? [change[field]] : [])));
+        const correction = await tx.purchaseCorrection.create({
+          data: {
+            tenantId,
+            purchaseId: id,
+            revision: revision + 1,
+            purchaseNumber: bill.purchaseNumber!,
+            billDate: invoiceDate,
+            modifiedBillDate: toDate(date),
+            reason,
+            before: json(versionOf(bill, bill.items)),
+            after: json(versionOf(corrected.header, corrected.items)),
+            totalDifference,
+            costDifference: total("costDifference"),
+            stockAdjustment: total("stockAdjustment"),
+            createdById: userId,
+          },
+          select: { id: true },
         });
-        return replacement.id;
+        await refuseSameInvoice(
+          tx.purchase.update({
+            where: { id, tenantId },
+            data: {
+              ...corrected.header,
+              revision: revision + 1,
+              modifiedBillDate: toDate(date),
+              outstandingAmount: grandTotal,
+              paymentStatus: grandTotal.isZero() ? "PAID" : "UNPAID",
+              updatedById: userId,
+            },
+            select: { id: true },
+          }),
+        );
+        await this.saveCorrectedItems(tx, tenantId, id, lines, bill.removedItemIds.length);
+        await this.postCorrectedStock(tx, scope, { purchaseId: id, correctionId: correction.id, date, reason, lines });
+        await this.supplierLedger.postCorrection(tx, scope, {
+          supplierId,
+          purchaseCorrectionId: correction.id,
+          date,
+          difference: totalDifference,
+          description: "Purchase bill corrected",
+        });
+        await this.record(tx, id, "amend", { before, after: { ...after, reason, revision: revision + 1 } });
+        return id;
       });
-      return this.saved(tx, tenantId, newId);
+      return this.saved(tx, tenantId, id);
     });
   }
 
-  private async takeBackStock(
+  /**
+   * Finds what becomes of each line. A line stays the same one if it has the same product and batch. Any other is
+   * added, or taken off the bill.
+   */
+  private async correctLines(
+    tx: TenantClient,
+    tenantId: string,
+    before: readonly ConfirmedItem[],
+    after: Prepared["items"],
+    batchIds: readonly (string | null)[],
+  ): Promise<CorrectedLine[]> {
+    const goods = (productId: string, batchId: string | null) => `${productId}/${batchId ?? ""}`;
+    const remaining = await this.stock.remainingOfPurchase(
+      tx,
+      tenantId,
+      before.map(({ id }) => id),
+    );
+    const unmatched = [...before];
+    const lines = after.map((item, index): CorrectedLine => {
+      const batchId = batchIds[index] ?? null;
+      const same = unmatched.findIndex((old) => goods(old.productId, old.batchId) === goods(item.productId, batchId));
+      const old = same < 0 ? undefined : unmatched.splice(same, 1)[0];
+      const change = correctLine(old, item, old ? remaining.get(old.id)! : ZERO);
+      if (!change) throw goodsUsed(`items.${index}.quantity`, old!.quantity.minus(remaining.get(old!.id)!));
+      return { id: old?.id ?? randomUUID(), isNew: !old, productId: item.productId, batchId, item, change };
+    });
+    for (const { id, productId, batchId, quantity, taxableAmount } of unmatched) {
+      const change = correctLine({ quantity, taxableAmount }, undefined, remaining.get(id)!);
+      if (!change) throw goodsUsed("items", quantity.minus(remaining.get(id)!));
+      lines.push({ id, isNew: false, productId, batchId, change });
+    }
+    return lines.map(({ change, ...line }) => ({ ...line, change: change && hasChanged(change) ? change : undefined }));
+  }
+
+  /** The lines of a corrected bill, in their new order. Those that are taken off stay behind them, without goods. */
+  private async saveCorrectedItems(
+    tx: TenantClient,
+    tenantId: string,
+    purchaseId: string,
+    lines: readonly CorrectedLine[],
+    removedBefore: number,
+  ): Promise<void> {
+    // Out of the way, because two lines never have the same number.
+    await tx.purchaseItem.updateMany({
+      where: { tenantId, purchaseId, quantity: { gt: 0 } },
+      data: { lineNumber: { increment: 2 * REMOVED_LINES } },
+    });
+    let removed = removedBefore;
+    for (const [index, { id, isNew, batchId, item }] of lines.entries()) {
+      if (!item) {
+        const lineNumber = REMOVED_LINES + ++removed;
+        await tx.purchaseItem.update({
+          where: { id, tenantId },
+          data: { ...NO_GOODS, lineNumber },
+          select: { id: true },
+        });
+      } else if (isNew) {
+        const data = { ...item, id, tenantId, purchaseId, batchId, lineNumber: index + 1 };
+        await tx.purchaseItem.create({ data, select: { id: true } });
+      } else {
+        const data = { ...item, lineNumber: index + 1 };
+        await tx.purchaseItem.update({ where: { id, tenantId }, data, select: { id: true } });
+      }
+    }
+  }
+
+  private async postCorrectedStock(
     tx: TenantClient,
     scope: TenantScope,
-    reversal: { purchaseId: string; date: BusinessDate; reason: string },
+    correction: {
+      purchaseId: string;
+      correctionId: string;
+      date: BusinessDate;
+      reason: string;
+      lines: CorrectedLine[];
+    },
   ): Promise<void> {
-    try {
-      await this.stock.reversePurchase(tx, scope, reversal);
-    } catch (error) {
-      const response = error instanceof HttpException ? error.getResponse() : undefined;
-      if ((response as { code?: string } | undefined)?.code !== "INSUFFICIENT_STOCK") throw error;
-      throw new ConflictException({
-        code: "PURCHASE_GOODS_USED",
-        message:
-          "Goods of this bill have already been sold or used. " +
-          "Keep at least their quantity, in the same batch, or use a purchase return",
-      });
+    const { purchaseId, correctionId, date, reason, lines } = correction;
+    const changed = lines.flatMap(({ id, productId, batchId, change }, index) =>
+      change ? [{ lineId: randomUUID(), purchaseItemId: id, productId, batchId, index, change }] : [],
+    );
+    await tx.purchaseCorrectionLine.createMany({
+      data: changed.map(({ lineId, purchaseItemId, productId, batchId, change }) => ({
+        id: lineId,
+        tenantId: scope.tenantId,
+        correctionId,
+        purchaseItemId,
+        productId,
+        batchId,
+        previousQuantity: change.previousQuantity,
+        newQuantity: change.newQuantity,
+        previousUnitCost: change.previousUnitCost,
+        newUnitCost: change.newUnitCost,
+        remainingQuantity: change.remainingQuantity,
+        costDifference: change.costDifference,
+        stockAdjustment: change.stockAdjustment,
+      })),
+    });
+    const entries = changed
+      .map(({ lineId, productId, batchId, index, change }) => ({
+        source: { movementType: "PURCHASE_CORRECTION" as const, purchaseCorrectionLineId: lineId },
+        productId,
+        batchId,
+        quantity: change.newQuantity.minus(change.previousQuantity),
+        unitCost: change.newUnitCost,
+        correctedValue: change.stockValue,
+        reason,
+        field: `items.${index}`,
+      }))
+      // Goods that have all left change nothing in the stock.
+      .filter(({ quantity, correctedValue }) => !quantity.isZero() || !correctedValue.isZero())
+      // What adds value comes first, so that goods which only move to another line or batch never seem to be missing.
+      .sort((one, other) => other.correctedValue.comparedTo(one.correctedValue));
+    if (entries.length > 0) {
+      await this.stock.post(tx, scope, { date, document: { type: "purchase", id: purchaseId }, entries });
     }
+  }
+
+  /** Every correction of a bill with both versions, the latest first. */
+  async corrections(id: string): Promise<PurchaseCorrectionView[]> {
+    const visible = mayViewCost();
+    return this.database.run(async (tx, { tenantId }) => {
+      const bill = await tx.purchase.findFirst({
+        where: { tenantId, id },
+        select: { corrections: { select: correctionFields(visible), orderBy: { revision: "desc" } } },
+      });
+      if (!bill) throw notFound();
+      return bill.corrections.map(({ billDate, modifiedBillDate, ledgerEntry, lines, ...correction }) => ({
+        ...correction,
+        billDate: fromDate(billDate),
+        modifiedBillDate: fromDate(modifiedBillDate),
+        ledgerEntryId: ledgerEntry?.id ?? null,
+        lines: lines.map(({ purchaseItem, stockMovement, ...line }) => ({
+          ...line,
+          ...purchaseItem,
+          stockMovementId: stockMovement?.id ?? null,
+        })),
+      }));
+    });
   }
 
   async update(id: string, request: UpdatePurchaseBillDto): Promise<SavedPurchaseBill> {
@@ -398,24 +672,13 @@ export class PurchaseBillsService {
     });
   }
 
-  /**
-   * Locks in the fixed order of transaction-architecture.md.
-   *
-   * @param acceptedDate Of the confirmed bill that the draft corrects. It was allowed when that one was confirmed.
-   */
-  private async postDraft(
-    tx: TenantClient,
-    scope: TenantScope,
-    id: string,
-    { acceptedDate }: { acceptedDate?: BusinessDate } = {},
-  ): Promise<void> {
+  /** Locks in the fixed order of transaction-architecture.md. */
+  private async postDraft(tx: TenantClient, scope: TenantScope, id: string): Promise<void> {
     const { tenantId, userId } = scope;
     const settings = await this.tenants.documentSettings(tx, { lock: true });
     const draft = await this.lockDraft(tx, tenantId, id);
     const date = fromDate(draft.purchaseDate);
-    const year = await this.dates.yearForPosting(tx, tenantId, settings.timezone, "purchaseDate", date, {
-      isAccepted: date === acceptedDate,
-    });
+    const year = await this.dates.yearForPosting(tx, tenantId, settings.timezone, "purchaseDate", date);
 
     // Everything is checked and calculated again, because the supplier, the products or the state of the
     // business may have changed since the draft was saved. Nobody has seen another result yet.
@@ -447,8 +710,7 @@ export class PurchaseBillsService {
         productId,
         batchId,
         quantity,
-        // After discounts and without GST. The round-off is no cost of the goods (OQ-13).
-        unitCost: toUnitCost(exact(taxableAmount).dividedBy(quantity)),
+        unitCost: unitCostOf({ quantity, taxableAmount }),
         field: `items.${index}`,
       })),
     });
@@ -590,21 +852,22 @@ export class PurchaseBillsService {
         ...billAmounts(visible),
         ...EDITING,
         supplierAddress: true,
-        amendsPurchase: { select: { id: true, purchaseNumber: true } },
-        amendedBy: { select: { id: true, purchaseNumber: true } },
-        items: { select: { ...ITEM, ...itemAmounts(visible) }, orderBy: { lineNumber: "asc" } },
+        items: {
+          // Without those that a correction took off.
+          where: { quantity: { gt: 0 } },
+          select: { ...ITEM, ...itemAmounts(visible) },
+          orderBy: { lineNumber: "asc" },
+        },
       },
     });
     if (!row) throw notFound();
-    const { items, supplierAddress, amendsPurchase, amendedBy, returns, firstEnteredAt, grandTotal, ...bill } = row;
+    const { items, supplierAddress, returns, grandTotal, ...bill } = row;
     const { timezone } = await this.tenants.documentSettings(tx, { lock: false });
-    const editing = { ...bill, returns, firstEnteredAt, grandTotal };
+    const editing = { ...bill, returns, grandTotal };
     return {
       ...viewBill(bill),
       ...(visible && { grandTotal }),
       supplierAddress,
-      amends: amendsPurchase,
-      amendedBy,
       editableUntil: editableUntil(editing, timezone),
       editBlockedBy: editBlock(editing, timezone),
       items: items.map(({ expiryDate, ...item }) => ({ ...item, expiryDate: expiryDate && fromDate(expiryDate) })),
@@ -617,10 +880,12 @@ export class PurchaseBillsService {
     const row = await tx.purchase.findFirst({
       where: { tenantId, id },
       select: {
-        ...VALUES,
+        ...VERSION,
         ...EDITING,
         ...COPIED_FROM_SUPPLIER,
-        items: { ...VALUES.items, select: { ...VALUES.items.select, ...COPIED_FROM_PRODUCT, id: true } },
+        supplierId: true,
+        items: { select: CONFIRMED_ITEM, orderBy: { lineNumber: "asc" } },
+        revision: true,
         purchaseNumber: true,
         financialYearId: true,
       },
@@ -640,18 +905,23 @@ export class PurchaseBillsService {
       const message = "Payments or credits are allocated to this bill. Release them first, and allocate them again";
       throw new ConflictException({ code: "PURCHASE_HAS_PAYMENTS", message });
     }
-    return { ...row, financialYearId: row.financialYearId! };
+    const { items, ...bill } = row;
+    return {
+      ...bill,
+      items: items.filter(({ quantity }) => !quantity.isZero()),
+      removedItemIds: items.filter(({ quantity }) => quantity.isZero()).map((item) => item.id),
+    };
   }
 
   private async lockDraft(
     tx: TenantClient,
     tenantId: string,
     id: string,
-  ): Promise<Values & Pick<Editing, "createdAt" | "firstEnteredAt">> {
+  ): Promise<Values & Pick<Editing, "createdAt">> {
     await tx.$queryRaw`SELECT 1 FROM purchases WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
     const row = await tx.purchase.findFirst({
       where: { tenantId, id },
-      select: { ...VALUES, status: true, createdAt: true, firstEnteredAt: true },
+      select: { ...VALUES, status: true, createdAt: true },
     });
     if (!row) throw notFound();
     const { status, ...values } = row;
@@ -786,16 +1056,41 @@ const copiedDetails = (
     ]),
   ]);
 
+/** Everything on a bill, as the history keeps it. Also takes what {@link PurchaseBillsService} is about to save. */
+function versionOf(
+  bill: Prisma.PurchaseGetPayload<{ select: typeof VERSION & typeof COPIED_FROM_SUPPLIER }>,
+  items: readonly Prisma.PurchaseItemGetPayload<{ select: typeof VERSION_ITEM }>[],
+): object {
+  const pick = (values: object, fields: object) =>
+    Object.fromEntries(Object.keys(fields).map((field) => [field, (values as Record<string, unknown>)[field]]));
+  const day = (date: Date | null) => date && fromDate(date);
+  return {
+    ...pick(bill, { ...VERSION, ...COPIED_FROM_SUPPLIER }),
+    invoiceDate: day(bill.invoiceDate),
+    purchaseDate: day(bill.purchaseDate),
+    items: items.map((item) => ({ ...pick(item, VERSION_ITEM), expiryDate: day(item.expiryDate) })),
+  };
+}
+
+const hasChanged = ({ previousQuantity, newQuantity, costDifference, stockValue }: LineCorrection): boolean =>
+  !previousQuantity.equals(newQuantity) || !costDifference.isZero() || !stockValue.isZero();
+
 const json = (values: object) => JSON.parse(JSON.stringify(values)) as Prisma.InputJsonObject;
 
 const given = (request: UpdatePurchaseBillDto) =>
   Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined)) as UpdatePurchaseBillDto;
 
-const viewBill = <Row extends { invoiceDate: Date; purchaseDate: Date }>({
+const viewBill = <Row extends { invoiceDate: Date; purchaseDate: Date; modifiedBillDate: Date | null }>({
   invoiceDate,
   purchaseDate,
+  modifiedBillDate,
   ...bill
-}: Row) => ({ ...bill, invoiceDate: fromDate(invoiceDate), purchaseDate: fromDate(purchaseDate) });
+}: Row) => ({
+  ...bill,
+  invoiceDate: fromDate(invoiceDate),
+  purchaseDate: fromDate(purchaseDate),
+  modifiedBillDate: modifiedBillDate && fromDate(modifiedBillDate),
+});
 
 /** The unique index decides, because two bills can be confirmed at once (BR-04). */
 async function refuseSameInvoice(confirming: Promise<unknown>): Promise<void> {
@@ -816,6 +1111,15 @@ function editBlock(bill: Editing, timezone: string): EditBlock | null {
   if (bill.returns.length > 0) return "RETURNS";
   return bill.paymentStatus !== "UNPAID" && !bill.grandTotal.isZero() ? "PAYMENTS" : null;
 }
+
+const goodsUsed = (field: string, used: Decimal) =>
+  new ConflictException({
+    code: "PURCHASE_GOODS_USED",
+    message:
+      "Goods of this bill have already been sold or used. " +
+      "Keep at least their quantity, in the same batch, or use a purchase return",
+    errors: [{ field, message: `${used.toFixed()} have already been sold or used` }],
+  });
 
 const windowClosed = () =>
   new ConflictException({

@@ -9,7 +9,6 @@ import {
   type PartyIdentity,
   type Warning,
   duplicateWarnings,
-  equalsText,
   lockNewParties,
   nextPartyCode,
   partyMatches,
@@ -75,11 +74,13 @@ export interface SavedCustomer {
   warnings: Warning[];
 }
 
+const isSameName = (one: string, other: string) => one.trim().toLowerCase() === other.trim().toLowerCase();
+
 /** What a customer at the counter tells. */
 export interface CounterCustomer {
   name: string;
-  phone?: string | null;
-  billingAddress?: string | null;
+  phone: string;
+  billingAddress: string;
 }
 
 /** A customer as a sales document names them. */
@@ -175,50 +176,68 @@ export class CustomersService {
   async forCounterSale(
     tx: TenantClient,
     scope: TenantScope,
-    { name, phone = null, billingAddress = null }: CounterCustomer,
+    { name, phone, billingAddress }: CounterCustomer,
     stateCode: string,
   ): Promise<{ id: string; warnings: Warning[] }> {
     const { tenantId } = scope;
     await lockNewParties(tx, tenantId, "customer");
-    const known = await this.findSame(tx, tenantId, { name, phone, billingAddress });
+    const known = await this.findSame(tx, tenantId, { name, phone });
     if (!known) {
       const customerCode = await nextPartyCode(tx, tenantId, "customer");
       const customer = await this.insert(tx, scope, { name, phone, billingAddress, stateCode, customerCode });
       return { id: customer.id, warnings: await this.warnings(tx, tenantId, customer.id, { name, phone }) };
     }
     if (known.status !== "ACTIVE") {
-      const message = "This debtor exists already, but is inactive. Activate it first";
-      throw conflict("CUSTOMER_INACTIVE", "customer.name", message);
+      const message = `This mobile number belongs to ${known.name}, who is inactive. Activate that debtor first`;
+      throw conflict("CUSTOMER_INACTIVE", "customer.phone", message);
     }
-    const message = "This debtor exists already, and the bill was entered for it";
-    const isOtherAddress = billingAddress !== null && billingAddress !== known.billingAddress;
-    const kept = { field: "customer.billingAddress", message: "The address of the debtor was not changed" };
-    return { id: known.id, warnings: [{ field: "customer.name", message }, ...(isOtherAddress ? [kept] : [])] };
+    const message = isSameName(known.name, name)
+      ? "This debtor exists already, and the bill was entered for it"
+      : `This mobile number belongs to ${known.name}, and the bill was entered for that debtor. ` +
+        "Check the name before you confirm it";
+    const warnings = [{ field: "customer.name", message }];
+    if (known.billingAddress === null) {
+      await this.addAddress(tx, scope, known.id, billingAddress);
+    } else if (known.billingAddress !== billingAddress) {
+      warnings.push({ field: "customer.billingAddress", message: "The address of the debtor was not changed" });
+    }
+    return { id: known.id, warnings };
+  }
+
+  /** The debtor had none, and the invoice needs it. */
+  private async addAddress(
+    tx: TenantClient,
+    { tenantId, userId }: TenantScope,
+    id: string,
+    billingAddress: string,
+  ): Promise<void> {
+    await tx.customer.update({
+      where: { id, tenantId },
+      data: { billingAddress, updatedById: userId },
+      select: { id: true },
+    });
+    await this.audit.record(tx, {
+      action: "customer.update",
+      entityType: "customer",
+      entityId: id,
+      before: { billingAddress: null },
+      after: { billingAddress },
+    });
   }
 
   /**
-   * Somebody with the same phone number and name is the same customer. Without a phone number, the name and the address
-   * have to be the same, because two people can share a name. If that fits several, they cannot be told apart, and only
-   * one who gave no phone number either is meant. An inactive one is found only if no active one fits.
+   * The customer of the business who has this mobile number, however it was written. If several share it, the one with
+   * this name, or else the first one. An inactive one is found only if no active one has the number.
    */
-  private async findSame(
-    tx: TenantClient,
-    tenantId: string,
-    { name, phone, billingAddress }: { name: string; phone: string | null; billingAddress: string | null },
-  ) {
-    if (phone === null && billingAddress === null) return undefined;
+  private async findSame(tx: TenantClient, tenantId: string, { name, phone }: { name: string; phone: string }) {
     const matches = await tx.customer.findMany({
-      where: {
-        tenantId,
-        name: equalsText(name),
-        ...(phone === null ? { billingAddress: equalsText(billingAddress!) } : { phone: { in: samePhones(phone) } }),
-      },
-      select: { id: true, status: true, phone: true, billingAddress: true },
+      where: { tenantId, phone: { in: samePhones(phone) } },
+      select: { id: true, name: true, status: true, billingAddress: true },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
     const active = matches.filter(({ status }) => status === "ACTIVE");
-    if (active.length === 0) return matches[0];
-    return phone !== null || active.length === 1 ? active[0] : active.find((match) => match.phone === null);
+    const candidates = active.length > 0 ? active : matches;
+    return candidates.find((match) => isSameName(match.name, name)) ?? candidates[0];
   }
 
   /** Also changes an inactive customer. Documents keep the details they were confirmed with. */

@@ -15,6 +15,7 @@ export const product = {
   unit: { id: "unit-1", name: "Box", symbol: "box", decimalPlaces: 0, status: "ACTIVE" },
   hsnCode: null,
   gstRate: "12",
+  gstTreatment: "TAXABLE" as string | null,
   sellingPrice: "289",
   mrp: "320",
   minimumStockLevel: null,

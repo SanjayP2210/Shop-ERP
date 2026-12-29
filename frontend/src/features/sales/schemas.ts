@@ -13,7 +13,10 @@ import {
   requiredDate,
   requiredLine,
 } from "@/lib/validation";
+import { isZeroRate } from "@/lib/gst-treatment";
 import { addQuantities, lineAmount, pendingDispatch, previewSale } from "./calculation";
+
+const REQUIRED = "This field is required";
 
 /** What a line shows of its product and needs to check it. Not sent. */
 export interface LineProduct {
@@ -30,6 +33,8 @@ export interface LineProduct {
   mrp?: string;
   /** Of the product. The line can have another one. */
   gstRate?: string;
+  /** Why the product has no GST, if it is recorded there. Then nothing else counts for the line. */
+  noGstReason?: string;
   /** A line of a saved draft. Its list price can be older than the selling price of the product now. */
   isSaved?: boolean;
 }
@@ -43,6 +48,8 @@ const saleLine = z
     /** Of the batch, or else of the product. */
     mrp: z.string(),
     gstRate: percentage,
+    /** Why this line has no GST. Empty if it has, or if nobody has said it. */
+    gstTreatment: z.string(),
     /** On the price basis of the sale. Empty if unknown. */
     listPrice: z.string(),
     quantity: positiveDecimal(18, 3),
@@ -64,13 +71,14 @@ const saleLine = z
   })
   // Without what is only shown. A price that is left out is the selling price of the product.
   // Its GST rate is also left out, so that the API takes the one that the product has when the sale is confirmed.
-  .transform(({ productId, product, batchId, quantity, unitPrice, discountAmount, gstRate }) => ({
+  .transform(({ productId, product, batchId, quantity, unitPrice, discountAmount, gstRate, gstTreatment }) => ({
     productId,
     batchId: batchId || null,
     quantity,
     ...(unitPrice !== null && { unitPrice }),
     discountAmount,
     ...(!isSameNumber(gstRate, product.gstRate) && { gstRate }),
+    ...(isZeroRate(gstRate) && gstTreatment !== "" && { gstTreatment }),
   }));
 
 const saleFields = z.object({
@@ -87,9 +95,9 @@ export type SaleLineForm = SaleForm["items"][number];
 export type SaleValues = z.output<typeof saleFields>;
 /** Of a chosen debtor. */
 export type SaleInput = Omit<SaleValues, "customer">;
-export interface CounterSaleInput extends Omit<SaleValues, "customerId"> {
-  customer: SaleValues["customer"];
-}
+/** Either somebody who is entered, or a chosen debtor. */
+export type CounterSaleInput = Omit<SaleValues, "customerId" | "customer"> &
+  ({ customer: SaleValues["customer"] } | { customerId: string });
 
 /**
  * @param today No date may be after it.
@@ -102,7 +110,10 @@ export const saleSchema = (today: string, lines: () => readonly SaleLineForm[], 
       context.addIssue({ code: "custom", path: field.split("."), message });
     if (isNewCustomer()) {
       const name = requiredLine(200).safeParse(customer.name);
-      if (!name.success) issue("customer.name", name.error.issues[0]?.message ?? "This field is required");
+      if (!name.success) issue("customer.name", name.error.issues[0]?.message ?? REQUIRED);
+      // The shop asks every customer at the counter for these, whatever the amount.
+      if (customer.phone === null) issue("customer.phone", REQUIRED);
+      if (customer.billingAddress === null) issue("customer.billingAddress", REQUIRED);
     } else if (customerId === "") issue("customerId", "Choose a debtor");
     if (invoiceDate > today) issue("invoiceDate", "The date must not be in the future");
     const amounts = previewSale(lines(), "", undefined, undefined);

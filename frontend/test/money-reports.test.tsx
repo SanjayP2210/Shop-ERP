@@ -4,7 +4,7 @@ import { payment, supplierParty } from "./support/accounting";
 import { type Call, permissionsOf } from "./support/api";
 import { choose, expense } from "./support/cash-bank";
 import { openAs } from "./support/render-app";
-import { catchDownloads, documentRoutes, figure, listOf } from "./support/reports";
+import { catchDownloads, documentRoutes, figure, listOf, purchase } from "./support/reports";
 
 const PERIOD = "dateFrom=2026-12-01&dateTo=2026-12-31";
 const without = (...codes: string[]) => permissionsOf("BUSINESS_OWNER").filter((code) => !codes.includes(code));
@@ -202,6 +202,18 @@ describe("GST summary", () => {
       "Net purchases,,770.00,43.20,43.20,9.00,95.40",
       "Expenses with GST,1,1000.00,90.00,90.00,0.00,180.00",
     ]);
+  });
+
+  it("says which purchase bills were corrected later, and leaves the GST return to an accountant", async () => {
+    const changed = {
+      ...purchase("PUR-9", "2026-12-05", "supplier-1", ["100", "6", "6", "0", "0", "112"]),
+      modifiedBillDate: "2027-01-04",
+    };
+    await openAs(undefined, `/gst-summary?${PERIOD}`, { ...routes, "GET /purchase-bills": listOf([changed]) });
+    const notice = await screen.findByText(/1 purchase bill of this period was corrected later/);
+    expect(notice).toHaveTextContent("PUR-9 on 4 Jan 2027");
+    expect(notice).toHaveTextContent("A GST return that was already filed is not changed by this. Ask your accountant");
+    expect(within(notice).getByRole("link", { name: "PUR-9" })).toHaveAttribute("href", "/purchase-bills/PUR-9");
   });
 
   it("names what a role does not show, and calls nothing net without it", async () => {

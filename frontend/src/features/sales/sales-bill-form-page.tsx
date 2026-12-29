@@ -20,6 +20,7 @@ import { useBusinessIdentity, useBusinessState, usePricesIncludeTax, useToday } 
 import { isUncertain } from "@/lib/form-errors";
 import { formatMoney, formatPercent } from "@/lib/format";
 import { stateLabel } from "@/lib/gst-states";
+import { reasonOf } from "@/lib/gst-treatment";
 import { useCan } from "@/lib/permissions";
 import { useRecordForm } from "@/lib/use-record-form";
 import { type SaleDetails, type SupplyType, sales, useCreateCounterSale } from "./api";
@@ -57,6 +58,7 @@ const initialValues = (today: string, sale?: SaleDetails): SaleForm => ({
       batchId: item.batchId ?? "",
       mrp: item.mrp ?? "",
       gstRate: item.gstRate,
+      gstTreatment: reasonOf(item.gstTreatment),
       listPrice: item.listPrice,
       quantity: item.quantity,
       unitPrice: item.unitPrice,
@@ -131,19 +133,28 @@ function Totals({
   );
 }
 
+const addressOf = ({ billingAddress, city, postalCode }: Customer) =>
+  [billingAddress, [city, postalCode].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+
+/** What the shop asks every customer at the counter for, and this debtor does not have. */
+function missingAtCounter(customer: Customer): string | undefined {
+  const missing = [!customer.phone && "mobile number", !addressOf(customer) && "address"].filter(Boolean);
+  if (missing.length === 0) return undefined;
+  return `A counter sale needs the ${missing.join(" and ")} of the debtor. Add ${missing.length > 1 ? "them" : "it"} to the debtor first`;
+}
+
 function CustomerNote({ customer, businessState }: { customer: Customer; businessState: string | undefined }) {
   const can = useCan();
   const { data: outstanding } = useCustomerOutstanding(customer.id);
-  const { id, gstin, stateCode, phone, billingAddress, city, postalCode, shippingAddresses } = customer;
+  const { id, gstin, stateCode, phone, shippingAddresses } = customer;
   const delivery = shippingAddresses.find(({ isDefault }) => isDefault);
-  const billing = [billingAddress, [city, postalCode].filter(Boolean).join(" ")].filter(Boolean).join(", ");
   return (
     <div className="space-y-1 text-sm text-muted-foreground sm:col-span-2 lg:col-span-3">
       <p>
         {[gstin ? `GSTIN ${gstin}` : "No GSTIN", stateLabel(stateCode), phone].filter(Boolean).join(" · ")}
         {businessState && ` · ${stateCode === businessState ? "CGST and SGST" : "IGST"}`}
       </p>
-      <p className="break-words">Billing address: {billing || "none"}</p>
+      <p className="break-words">Billing address: {addressOf(customer) || "none"}</p>
       <p className="break-words">
         Delivery address: {delivery ? `${delivery.label}, ${delivery.address}` : "the billing address"}
         {shippingAddresses.length > 1 && ". The bill takes the default address of the debtor"}
@@ -184,7 +195,7 @@ function SaleBillForm({ sale, today, isCounter = false }: { sale?: SaleDetails; 
   const createSale = sales.useCreate();
   const createCounterSale = useCreateCounterSale();
   const [isNewCustomer, setIsNewCustomer] = useState(isCounter);
-  const create = isNewCustomer ? createCounterSale : createSale;
+  const create = isCounter ? createCounterSale : createSale;
   const update = sales.useUpdate();
   const initial = initialValues(today, sale);
   const { form, submit, isPending, error } = useRecordForm<SaleForm, SaleValues, SaleDetails>({
@@ -196,8 +207,8 @@ function SaleBillForm({ sale, today, isCounter = false }: { sale?: SaleDetails; 
     initial,
     id: sale?.id,
     create: ({ customer, customerId, ...values }) =>
-      isNewCustomer
-        ? createCounterSale.mutateAsync({ ...values, customer })
+      isCounter
+        ? createCounterSale.mutateAsync({ ...values, ...(isNewCustomer ? { customer } : { customerId }) })
         : createSale.mutateAsync({ ...values, customerId }),
     // The debtor of a saved bill is always chosen, so nothing was entered in `customer`.
     update: ({ id, changes }) => update.mutateAsync({ id, changes: omitCustomer(changes) }),
@@ -213,6 +224,7 @@ function SaleBillForm({ sale, today, isCounter = false }: { sale?: SaleDetails; 
   const customerId = isNewCustomer ? "" : chosenId;
   // Fresh, because a draft can be outdated for the very reason that the customer was changed.
   const { data: customer } = customers.useDetails(customerId, { fresh: true, enabled: customerId !== "" });
+  const missingDetails = (isCounter || sale?.isCounterSale) && customer ? missingAtCounter(customer) : undefined;
   const businessState = useBusinessState();
   const productPricesIncludeTax = usePricesIncludeTax();
   const basis: PriceBasis = {
@@ -276,13 +288,16 @@ function SaleBillForm({ sale, today, isCounter = false }: { sale?: SaleDetails; 
             <Printer /> Print
           </Button>
         }
-        onSubmit={() => submit((id) => leave(`/sales-bills/${id}`))}
+        onSubmit={() => {
+          if (missingDetails) return form.setFocus("customerId");
+          submit((id) => leave(`/sales-bills/${id}`));
+        }}
       >
         <FormSection
           title="Debtor and date"
           description={
             isCounter && isNewCustomer
-              ? "Only the name is needed. The customer is saved as a debtor, for later bills and receipts."
+              ? "The name, mobile number and address are needed for every counter sale. The customer is saved as a debtor, for later bills and receipts."
               : undefined
           }
         >
@@ -314,7 +329,7 @@ function SaleBillForm({ sale, today, isCounter = false }: { sale?: SaleDetails; 
             <FormField
               label="Debtor"
               required
-              error={errors.customerId?.message}
+              error={errors.customerId?.message ?? missingDetails}
               className="sm:col-span-2 lg:col-span-1"
             >
               {(props) => (
@@ -405,7 +420,7 @@ export function CounterSalePage() {
     <>
       <PageHeader
         title="Counter sale"
-        description="For customers in the shop. A GSTIN is not needed, and GST is charged as usual."
+        description="For customers in the shop. GST and the invoice are those of every sale, and a GSTIN is not needed."
         parents={[SALES_CRUMB]}
       />
       {today ? <SaleBillForm today={today} isCounter /> : <LoadingSkeleton lines={8} />}

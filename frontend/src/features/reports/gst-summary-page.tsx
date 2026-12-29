@@ -15,6 +15,7 @@ import {
   useReport,
 } from "./api";
 import { REPORT_PAGES } from "./catalogue";
+import { CorrectedBills } from "./corrected-bills";
 import { PERIOD_FILTERS, type Period, describePeriod } from "./period";
 import { PeriodPage } from "./period-page";
 import { Amounts, Figure, Figures, Notice, ReportBody, ReportTable, Small } from "./report-parts";
@@ -145,6 +146,7 @@ function Summary({
       {missing.length > 0 && (
         <Notice>Your role does not show {missingText}, so they are missing in this summary.</Notice>
       )}
+      <CorrectedBills bills={purchases} isGst />
       <Figures>
         {[parts.sales, parts.purchases, parts.expenses].map((lines) => {
           const last = lines.at(-1);

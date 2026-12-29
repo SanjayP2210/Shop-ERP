@@ -41,10 +41,16 @@ const addMask = async (user: UserEvent, quantity: string) => {
   await user.type(field(line, "Quantity"), quantity);
   return line;
 };
+/** Everything that a counter sale needs of its customer. */
+const enter = async (user: UserEvent, name: string) => {
+  await user.type(await screen.findByLabelText(/^Customer name/), name);
+  await user.type(screen.getByLabelText(/^Mobile number/), "9876543210");
+  await user.type(screen.getByLabelText(/^Address/), "12 Station Road");
+};
 const save = (user: UserEvent) => user.click(screen.getByRole("button", { name: /^Save/ }));
 
 describe("counter sale", () => {
-  it("needs a name and no GSTIN, and sends the debtor with the sale", async () => {
+  it("needs the name, mobile number and address but no GSTIN, and sends the debtor with the sale", async () => {
     const { user, api, location } = await openAs(permissionsOf("BUSINESS_ADMIN"), "/counter-sale", {
       ...routes,
       "POST /sales/counter": () => ok(draftSale, { message: "Counter sale created", meta: { warnings: [] } }),
@@ -55,12 +61,14 @@ describe("counter sale", () => {
     expect(await screen.findByText("Grand total")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Total" })).toHaveTextContent("CGST₹18.00SGST₹18.00");
     await save(user);
-    expect(await screen.findByText("This field is required")).toBeInTheDocument();
-    expect(api.to("POST /sales/counter")).toHaveLength(0);
-
+    expect(await screen.findAllByText("This field is required")).toHaveLength(3);
     await user.type(screen.getByLabelText(/^Customer name/), "Ravi Patel");
-    await user.type(screen.getByLabelText("Mobile number"), "98765 43210");
-    await user.type(screen.getByLabelText("Address"), "12 Station Road");
+    await user.type(screen.getByLabelText(/^Address/), "12 Station Road");
+    await save(user);
+    await waitFor(() => expect(screen.getAllByText("This field is required")).toHaveLength(1));
+    expect(screen.getByLabelText(/^Mobile number/)).toHaveAttribute("aria-invalid", "true");
+    expect(api.to("POST /sales/counter")).toHaveLength(0);
+    await user.type(screen.getByLabelText(/^Mobile number/), "98765 43210");
     await save(user);
     await waitFor(() => expect(location()).toBe("/sales-bills/sale-1"));
     const [request] = api.to("POST /sales/counter");
@@ -78,18 +86,34 @@ describe("counter sale", () => {
     const { user, api } = await openAs(undefined, "/counter-sale", {
       ...routes,
       "GET /customers": ({ query }) => page(query.search === "9800000001" || !query.search ? [customer] : []),
-      "POST /sales": () => ok(draftSale, { message: "Sale created", meta: { warnings: [] } }),
+      "POST /sales/counter": () => ok(draftSale, { message: "Counter sale created", meta: { warnings: [] } }),
     });
     await addMask(user, "1");
     // The country code does not matter, whichever way the number was saved.
-    await user.type(screen.getByLabelText("Mobile number"), "+91 98000 00001");
+    await user.type(screen.getByLabelText(/^Mobile number/), "+91 98000 00001");
     await user.click(await screen.findByRole("button", { name: "Use Example Hospital · 9800000001 · Ahmedabad" }));
     expect(await screen.findByRole("combobox", { name: "Debtor: Example Hospital" })).toBeInTheDocument();
     await save(user);
-    await waitFor(() => expect(api.to("POST /sales")).toHaveLength(1));
-    expect(api.to("POST /sales")[0]?.body).toMatchObject({ customerId: "customer-1" });
-    expect(api.to("POST /sales")[0]?.body).not.toHaveProperty("customer");
-    expect(api.to("POST /sales/counter")).toHaveLength(0);
+    await waitFor(() => expect(api.to("POST /sales/counter")).toHaveLength(1));
+    expect(api.to("POST /sales/counter")[0]?.body).toMatchObject({ customerId: "customer-1" });
+    expect(api.to("POST /sales/counter")[0]?.body).not.toHaveProperty("customer");
+    expect(api.to("POST /sales")).toHaveLength(0);
+  });
+
+  it("does not save a chosen debtor without a mobile number or address", async () => {
+    const bare = { ...customer, phone: null, city: null };
+    const { user, api } = await openAs(undefined, "/counter-sale", {
+      ...routes,
+      "GET /customers": () => page([bare]),
+      "GET /customers/:id": () => ok(bare),
+    });
+    await user.click(await screen.findByRole("button", { name: "Existing debtor" }));
+    await user.click(await screen.findByRole("combobox", { name: "Debtor" }));
+    await user.click(await screen.findByRole("option", { name: /Example Hospital/ }));
+    expect(await screen.findByText(/needs the mobile number and address of the debtor/)).toBeInTheDocument();
+    await addMask(user, "1");
+    await save(user);
+    expect(api.calls.filter(({ method, path }) => method === "POST" && path.startsWith("/sales"))).toEqual([]);
   });
 
   it("offers a debtor of the same name, but not one whose name only contains it", async () => {
@@ -110,7 +134,7 @@ describe("counter sale", () => {
       "POST /sales/counter": () => fail(409, "CUSTOMER_INACTIVE", message, [{ field: "customer.name", message }]),
     });
     await addMask(user, "1");
-    await user.type(screen.getByLabelText(/^Customer name/), "Gone Away");
+    await enter(user, "Gone Away");
     await save(user);
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Customer name/)).toHaveValue("Gone Away");
@@ -191,6 +215,56 @@ describe("the GST rate of a sales line", () => {
   });
 });
 
+describe("a sales line without GST", () => {
+  const free = { ...mask, gstRate: "0", gstTreatment: null as string | null };
+  const open = async (product: object, permissions?: Parameters<typeof openAs>[0]) => {
+    const view = await openAs(permissions, "/sales-bills/new", {
+      ...routes,
+      "GET /customers": () => page([customer]),
+      "GET /products": () => page([product]),
+      "POST /sales": () => ok(draftSale, { message: "Sale created" }),
+    });
+    await view.user.click(await screen.findByRole("combobox", { name: "Debtor" }));
+    await view.user.click(await screen.findByRole("option", { name: /Example Hospital/ }));
+    return { ...view, line: await addMask(view.user, "1") };
+  };
+  const sentLine = async (api: Awaited<ReturnType<typeof open>>["api"]) => {
+    await waitFor(() => expect(api.to("POST /sales")).toHaveLength(1));
+    return (api.to("POST /sales")[0]?.body as { items: object[] }).items[0];
+  };
+
+  it("asks for the reason if the product does not say it, and never assumes one", async () => {
+    const { user, api, line } = await open(free);
+    const reason = within(line).getByRole("combobox", { name: "Reason for no GST" });
+    expect(reason).toHaveTextContent("Not known yet");
+    await user.click(reason);
+    await user.click(await screen.findByRole("option", { name: "Nil-rated" }));
+    await save(user);
+    expect(await sentLine(api)).toMatchObject({ gstTreatment: "NIL_RATED" });
+  });
+
+  it("can be saved as a draft without the reason", async () => {
+    const { user, api } = await open(free);
+    await save(user);
+    expect(await sentLine(api)).not.toHaveProperty("gstTreatment");
+  });
+
+  it("shows what the product says instead of asking, and asks for none with a rate", async () => {
+    const { user, line } = await open({ ...free, gstTreatment: "EXEMPT" });
+    expect(line).toHaveTextContent("No GST: Exempt");
+    expect(within(line).queryByRole("combobox", { name: "Reason for no GST" })).not.toBeInTheDocument();
+    await user.clear(field(line, "GST rate"));
+    await user.type(field(line, "GST rate"), "5");
+    expect(line).not.toHaveTextContent("No GST");
+  });
+
+  it("is explained to staff, who may not say it", async () => {
+    const { line } = await open(free, permissionsOf("STAFF"));
+    expect(within(line).getByRole("combobox", { name: "Reason for no GST" })).toBeDisabled();
+    expect(line).toHaveTextContent("An owner or admin has to say it");
+  });
+});
+
 describe("printing a sales bill", () => {
   let print: Mock;
   beforeEach(() => {
@@ -199,7 +273,7 @@ describe("printing a sales bill", () => {
 
   it("prints the form of a counter sale, which is no invoice yet", async () => {
     const { user } = await openAs(undefined, "/counter-sale", routes);
-    await user.type(await screen.findByLabelText(/^Customer name/), "Ravi Patel");
+    await enter(user, "Ravi Patel");
     await addMask(user, "2");
     await user.click(screen.getByRole("button", { name: "Print" }));
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
@@ -234,7 +308,7 @@ describe("printing a sales bill", () => {
 
   it("asks staff to save first, because their role does not show whether prices include GST", async () => {
     const { user } = await openAs(permissionsOf("STAFF"), "/counter-sale", routes);
-    await user.type(await screen.findByLabelText(/^Customer name/), "Ravi Patel");
+    await enter(user, "Ravi Patel");
     await addMask(user, "2");
     await user.click(screen.getByRole("button", { name: "Print" }));
     expect(await screen.findByText(/Save it as a draft, and print it then/)).toBeInTheDocument();

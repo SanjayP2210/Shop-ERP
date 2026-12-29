@@ -209,7 +209,7 @@ describe("new purchase bill", () => {
   const header = async (user: UserEvent) => {
     await chooseSupplier(user);
     await user.type(screen.getByLabelText(/^Creditor invoice number/), "AB/1207");
-    await user.type(screen.getByLabelText(/^Invoice date/), "2026-12-19");
+    await user.type(screen.getByLabelText(/^Bill date/), "2026-12-19");
   };
 
   it("takes several products, shows the exact total, and sends decimals as text", async () => {

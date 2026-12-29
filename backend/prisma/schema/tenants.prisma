@@ -48,6 +48,8 @@ model Business {
   stockAdjustments          StockAdjustment[]
   purchases                 Purchase[]
   purchaseItems             PurchaseItem[]
+  purchaseCorrections       PurchaseCorrection[]
+  purchaseCorrectionLines   PurchaseCorrectionLine[]
   purchaseReturns           PurchaseReturn[]
   purchaseReturnItems       PurchaseReturnItem[]
   sales                     Sale[]

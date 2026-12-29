@@ -9,6 +9,7 @@ import {
   useWatch,
 } from "react-hook-form";
 import { DecimalField, FormField, FormSection } from "@/components/shared/form-fields";
+import { NoGstReasonField } from "@/components/shared/no-gst-reason-field";
 import { RecordSelect } from "@/components/shared/record-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +17,7 @@ import { type Product, products } from "@/features/catalog";
 import { BatchSelect, useProductStock } from "@/features/inventory";
 import { isMore } from "@/lib/amounts";
 import { formatMoney, formatQuantity, formatUnitPrice, NO_VALUE } from "@/lib/format";
+import { isZeroRate, reasonLabel, reasonOf } from "@/lib/gst-treatment";
 import { useCan } from "@/lib/permissions";
 import { exceedsMrp, lineAmount, onPriceBasis, priceOf } from "./calculation";
 import type { SaleForm, SaleValues, SaleLineForm } from "./schemas";
@@ -51,10 +53,12 @@ function newLine(product: Product, basis: PriceBasis): SaleLineForm {
       hsnCode: product.hsnCode,
       mrp: product.mrp ?? "",
       gstRate: product.gstRate,
+      noGstReason: reasonOf(product.gstTreatment),
     },
     batchId: "",
     mrp: product.mrp ?? "",
     gstRate: product.gstRate,
+    gstTreatment: "",
     listPrice,
     quantity: "",
     // Without a selling price, the user has to see that the field is empty.
@@ -127,6 +131,36 @@ function PriceField({
     basisHint(pricesIncludeTax)
   );
   return <DecimalField label="Price" prefix="₹" error={error} hint={hint} {...register(`items.${index}.unitPrice`)} />;
+}
+
+/** Only without GST. The reason that is recorded for the product counts first. */
+function ReasonField({ form: { control }, index, error }: { form: Form; index: number; error?: string }) {
+  const line = useWatch({ control, name: `items.${index}` }) as SaleLineForm | undefined;
+  const canChangeRate = useCan()("products:update-prices");
+  if (!line || !isZeroRate(line.gstRate)) return null;
+  const { noGstReason, gstRate } = line.product;
+  if (noGstReason && isZeroRate(gstRate ?? "")) {
+    return <p className="self-center text-xs text-muted-foreground">No GST: {reasonLabel(noGstReason)}</p>;
+  }
+  return (
+    <Controller
+      control={control}
+      name={`items.${index}.gstTreatment`}
+      render={({ field }) => (
+        <NoGstReasonField
+          value={field.value}
+          onChange={field.onChange}
+          disabled={!canChangeRate}
+          hint={
+            canChangeRate
+              ? "Needed before an invoice under GST is confirmed. What the product says counts first"
+              : "An owner or admin has to say it, here or in the product"
+          }
+          error={error}
+        />
+      )}
+    />
+  );
 }
 
 function Line({
@@ -245,6 +279,7 @@ function Line({
           error={errors?.gstRate?.message}
           {...register(`items.${index}.gstRate`)}
         />
+        <ReasonField form={form} index={index} error={errors?.gstTreatment?.message} />
         <DecimalField
           label="Line discount"
           prefix="₹"

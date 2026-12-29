@@ -137,10 +137,12 @@ export class BatchesService {
         tenantId: scope.tenantId,
         productId: details.productId,
         batchId: batch.id,
-        movementType: { in: ["PURCHASE", "OPENING_STOCK", "ADJUSTMENT"] },
         quantity: { gt: 0 },
-        reversedByMovement: null,
-        OR: [{ purchaseItemId: null }, { purchaseItemId: { notIn: purchaseItemIds } }],
+        OR: [
+          { movementType: { in: ["OPENING_STOCK", "ADJUSTMENT"] } },
+          { purchaseItemId: { notIn: purchaseItemIds } },
+          { purchaseCorrectionLine: { purchaseItemId: { notIn: purchaseItemIds } } },
+        ],
       },
       select: { id: true },
     });

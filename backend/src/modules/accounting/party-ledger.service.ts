@@ -89,7 +89,8 @@ const LEDGERS = {
     entries: Prisma.raw("customer_ledger_entries"),
     party: Prisma.raw("customer_id"),
     balance: Prisma.raw("debit - credit"),
-    document: Prisma.raw("sale_id"),
+    /** Of the entry `s`. */
+    document: Prisma.raw("s.sale_id"),
     documentType: "SALE",
     return: Prisma.raw("sales_return_id"),
     returnType: "SALES_RETURN",
@@ -103,7 +104,10 @@ const LEDGERS = {
     entries: Prisma.raw("supplier_ledger_entries"),
     party: Prisma.raw("supplier_id"),
     balance: Prisma.raw("credit - debit"),
-    document: Prisma.raw("purchase_id"),
+    // A correction belongs to the bill that it corrects.
+    document: Prisma.raw(`coalesce(s.purchase_id, (
+      SELECT k.purchase_id FROM purchase_corrections k WHERE k.tenant_id = s.tenant_id AND k.id = s.purchase_correction_id
+    ))`),
     documentType: "PURCHASE",
     return: Prisma.raw("purchase_return_id"),
     returnType: "PURCHASE_RETURN",
@@ -194,10 +198,10 @@ export class PartyLedgerService {
       const rows = await tx.$queryRaw<EntryRow[]>`
         SELECT e.id, e.entry_date AS date, e.entry_type::text AS type, e.debit, e.credit, e.balance, e.description,
           e.created_at,
-          CASE WHEN s.${document} IS NOT NULL THEN ${documentType}
+          CASE WHEN ${document} IS NOT NULL THEN ${documentType}
             WHEN s.${returns.return} IS NOT NULL THEN ${returns.returnType}
             WHEN s.payment_id IS NOT NULL THEN 'PAYMENT' ELSE 'OPENING_BALANCE' END AS document_type,
-          coalesce(s.${document}, s.${returns.return}, s.payment_id, s.opening_balance_id) AS document_id
+          coalesce(${document}, s.${returns.return}, s.payment_id, s.opening_balance_id) AS document_id
         FROM (
           SELECT *, sum(${balance}) OVER (ORDER BY entry_date, posting_seq) AS balance FROM ${entries} WHERE ${mine}
         ) e
@@ -254,7 +258,7 @@ export class PartyLedgerService {
         FROM ${ledger.entries} e
         JOIN ${ledger.entries} s ON s.tenant_id = e.tenant_id AND s.${ledger.party} = e.${ledger.party}
           AND s.id = coalesce(e.reverses_entry_id, e.id)
-        LEFT JOIN ${ledger.documents} d ON d.tenant_id = s.tenant_id AND d.id = s.${ledger.document}
+        LEFT JOIN ${ledger.documents} d ON d.tenant_id = s.tenant_id AND d.id = ${ledger.document}
         LEFT JOIN ${ledger.returns} r ON r.tenant_id = s.tenant_id AND r.id = s.${ledger.return}
         LEFT JOIN payments p ON p.tenant_id = s.tenant_id AND p.id = s.payment_id
         WHERE ${Prisma.join(filters, " AND ")}`;
@@ -268,10 +272,10 @@ export class PartyLedgerService {
         FROM (
           SELECT e.id, e.entry_date AS date, e.posting_seq, e.entry_type::text AS type, e.debit, e.credit, e.description,
             e.created_at, e.${ledger.party} AS party_id, ${NUMBER(ledger)} AS document_number,
-            CASE WHEN s.${ledger.document} IS NOT NULL THEN ${ledger.documentType}
+            CASE WHEN ${ledger.document} IS NOT NULL THEN ${ledger.documentType}
               WHEN s.${ledger.return} IS NOT NULL THEN ${ledger.returnType}
               WHEN s.payment_id IS NOT NULL THEN 'PAYMENT' ELSE 'OPENING_BALANCE' END AS document_type,
-            coalesce(s.${ledger.document}, s.${ledger.return}, s.payment_id, s.opening_balance_id) AS document_id
+            coalesce(${ledger.document}, s.${ledger.return}, s.payment_id, s.opening_balance_id) AS document_id
           ${from}
           ORDER BY e.entry_date ${order}, e.posting_seq ${order} LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
         ) l

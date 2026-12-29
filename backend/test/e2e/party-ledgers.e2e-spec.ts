@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "@jest/globals";
 import type { Row } from "../support/database.ts";
 import { Money, OPENINGS } from "../support/money.ts";
-import { INVENTORY, type Purchasing, data, daysAgo, inDays, refusal } from "../support/purchasing.ts";
+import { INVENTORY, type Purchasing, TODAY, data, daysAgo, inDays, refusal } from "../support/purchasing.ts";
 
 const DEBTORS = "/api/v1/customer-ledgers";
 const CREDITORS = "/api/v1/supplier-ledgers";
@@ -116,27 +116,29 @@ describe("ledger lists, stock details and party names", () => {
     }
   });
 
-  it("name the original document of a reversal, also of a corrected bill", async () => {
+  it("name the bill of a correction, and the original document of a reversal", async () => {
     const id = await p.supplier({ gstin: "24BBBBB0000B1Z5" });
     const wrong = await p.confirmedBill({ supplierId: id });
-    const { supplierInvoiceNumber, invoiceDate, purchaseDate, items } = wrong;
+    const { supplierInvoiceNumber, revision, items } = wrong;
     const item = { productId: items[0].productId, quantity: "5", unitPrice: "80", gstRate: "5" };
-    const request = {
-      supplierId: id,
-      supplierInvoiceNumber,
-      invoiceDate,
-      purchaseDate,
-      reason: "Count",
-      items: [item],
-    };
-    data(await p.admin.post(`/api/v1/purchase-bills/${wrong.id}/amend`, request), 201);
+    const request = { supplierInvoiceNumber, revision, reason: "Count", items: [item] };
+    data(await p.admin.post(`/api/v1/purchase-bills/${wrong.id}/amend`, request), 200);
     const { rows } = await list(CREDITORS, `partyId=${id}&sortOrder=asc`);
     expect(rows.map(brief)).toEqual([
       ["PURCHASE", "0", "840", "840"],
-      ["REVERSAL", "840", "0", "0"],
-      ["PURCHASE", "0", "420", "420"],
+      ["PURCHASE_CORRECTION", "420", "0", "420"],
     ]);
-    expect(rows[1]!.document).toEqual({ type: "PURCHASE", id: wrong.id, number: wrong.purchaseNumber });
+    const bill = { type: "PURCHASE", id: wrong.id, number: wrong.purchaseNumber };
+    expect(rows.map(({ document }) => document)).toEqual([bill, bill]);
+
+    const buyer = data(await p.admin.post("/api/v1/customers", { name: "Cancelled Buyer" }), 201).id as string;
+    const sale = { customerId: buyer, invoiceDate: TODAY, items: [{ productId: items[0].productId, quantity: "1" }] };
+    const draft = data(await p.admin.post("/api/v1/sales", sale), 201);
+    const sold = data(await p.admin.post(`/api/v1/sales/${draft.id}/confirm`, { updatedAt: draft.updatedAt }), 200);
+    data(await p.admin.post(`/api/v1/sales/${draft.id}/cancel`, { reason: "Wrong buyer" }), 200);
+    const reversed = (await list(DEBTORS, `partyId=${buyer}&sortOrder=asc`)).rows;
+    expect(reversed.map(({ type }) => type)).toEqual(["SALE", "REVERSAL"]);
+    expect(reversed[1]!.document).toEqual({ type: "SALE", id: draft.id, number: sold.invoiceNumber });
   });
 
   it("need their permission, hide amounts of creditors, and end at the business", async () => {
@@ -263,12 +265,10 @@ describe("ledger lists, stock details and party names", () => {
       const bought = await p.confirmedBill({ items: [{ productId, quantity: "1", unitPrice: "70", gstRate: "5" }] });
       expect((await details(productId)).lots[0]!.purchaseRate).toBe("70");
       // A corrected price replaces the wrong one.
-      const { supplierInvoiceNumber } = bought;
-      const request = {
-        ...p.bill({ supplierInvoiceNumber, items: [{ productId, quantity: "1", unitPrice: "7", gstRate: "5" }] }),
-        reason: "Typing error",
-      };
-      data(await p.admin.post(`/api/v1/purchase-bills/${bought.id}/amend`, request), 201);
+      const { supplierInvoiceNumber, revision } = bought;
+      const items = [{ productId, quantity: "1", unitPrice: "7", gstRate: "5" }];
+      const request = { supplierInvoiceNumber, revision, items, reason: "Typing error" };
+      data(await p.admin.post(`/api/v1/purchase-bills/${bought.id}/amend`, request), 200);
       expect((await details(productId)).lots[0]!.purchaseRate).toBe("7");
     });
 
@@ -282,13 +282,13 @@ describe("ledger lists, stock details and party names", () => {
       const rate = async () => (await details(productId)).lots[0]!.purchaseRate;
       expect(await rate()).toBe("100");
 
-      // Their goods are posted again, but they did not arrive again.
-      const correct = async (id: string, values: Row) => {
-        const request = { ...p.bill(values), reason: "Wrong invoice number" };
-        data(await p.admin.post(`/api/v1/purchase-bills/${id}/amend`, request), 201);
+      // Their cost is posted later, but the goods did not arrive later.
+      const correct = async ({ id, supplierInvoiceNumber, revision }: Row, unitPrice: string) => {
+        const request = { supplierInvoiceNumber, revision, items: item(unitPrice), reason: "Wrong price" };
+        data(await p.admin.post(`/api/v1/purchase-bills/${id as string}/amend`, request), 200);
       };
-      await correct(older.id, { ...old, items: item("80") });
-      await correct(sameDay.id, { items: item("90") });
+      await correct(older, "85");
+      await correct(sameDay, "95");
       expect(await rate()).toBe("100");
     });
 

@@ -6,7 +6,7 @@ import type { TenantClient, TenantScope } from "../../database/tenant-database.t
 import type { Prisma } from "../../generated/prisma/client.ts";
 import { AuditService } from "../audit/index.ts";
 import { type LockedProduct, ProductLookupService } from "../catalog/index.ts";
-import { averageAfterReceipt, averageAfterReversedReceipt } from "./average-cost.ts";
+import { averageAfterCorrection, averageAfterReceipt } from "./average-cost.ts";
 
 /** The document line behind a movement. The database refuses a second movement for the same one. */
 export type StockSource =
@@ -15,6 +15,7 @@ export type StockSource =
   | { movementType: "SALE"; saleItemId: string }
   | { movementType: "SALES_RETURN"; salesReturnItemId: string }
   | { movementType: "REVERSAL"; reversesMovementId: string }
+  | { movementType: "PURCHASE_CORRECTION"; purchaseCorrectionLineId: string }
   | { movementType: "OPENING_STOCK" | "ADJUSTMENT"; stockAdjustmentId: string };
 
 export interface StockEntry {
@@ -22,12 +23,12 @@ export interface StockEntry {
   productId: string;
   /** Required for a product with batch tracking, and null for any other. */
   batchId: string | null;
-  /** Positive for stock in, negative for stock out. */
+  /** Positive for stock in, negative for stock out. 0 only with `correctedValue`. */
   quantity: Decimal;
   /** Of stock in only. Without it, the goods come in at the average cost. */
   unitCost?: Decimal | null;
-  /** Takes back a receipt: the goods leave at `unitCost`, which is what they came in at. */
-  isReversedReceipt?: boolean;
+  /** Of a corrected purchase: how much more all stock of the product is worth. `unitCost` is the corrected one. */
+  correctedValue?: Decimal;
   reason?: string | null;
   /** The part of the document that an error points to, for example `items.0`. */
   field?: string;
@@ -100,8 +101,9 @@ export class StockLedgerService {
         throw invalid("STOCK_TOO_HIGH", at(field, "quantity"), "The stock would become too high to record");
 
       const current = averages.get(productId);
+      const { correctedValue } = entry;
       const received = quantity.isPositive();
-      const unitCost = (received || entry.isReversedReceipt ? entry.unitCost : null) ?? current;
+      const unitCost = (received || correctedValue ? entry.unitCost : null) ?? current;
       if (!unitCost) {
         throw invalid("UNIT_COST_REQUIRED", "unitCost", "The product has no cost yet, so a unit cost is required");
       }
@@ -109,10 +111,10 @@ export class StockLedgerService {
       if (!fits(unitCost, 4))
         throw invalid("AMOUNT_TOO_HIGH", at(field, "unitPrice"), "The cost is too high to record");
       const stock = { quantity: total, averageCost: current ?? ZERO };
-      const averageCost = received
-        ? averageAfterReceipt(stock, { quantity, unitCost })
-        : entry.isReversedReceipt
-          ? averageAfterReversedReceipt(stock, { quantity: quantity.negated(), unitCost })
+      const averageCost = correctedValue
+        ? averageAfterCorrection(stock, { quantity, value: correctedValue })
+        : received
+          ? averageAfterReceipt(stock, { quantity, unitCost })
           : unitCost;
       if (!averageCost) throw costNotCorrectable();
 
@@ -185,32 +187,41 @@ export class StockLedgerService {
   }
 
   /**
-   * Takes back what the lines of a purchase brought in, at the cost it came in at, as new movements that each name
-   * the one they reverse. Goods that have left stay sold at the cost they left with.
+   * How many goods of these purchase lines are still in stock.
+   *
+   * Goods are not marked with the purchase they came with. Within the batch, or the product without batches, the
+   * earliest are taken to leave first, so that no goods of another purchase count. Whatever came later is still there
+   * before anything of these lines is.
    */
-  async reversePurchase(
+  async remainingOfPurchase(
     tx: TenantClient,
-    scope: TenantScope,
-    { purchaseId, date, reason }: { purchaseId: string; date: BusinessDate; reason: string },
-  ): Promise<void> {
-    const movements = await tx.stockMovement.findMany({
-      where: { tenantId: scope.tenantId, purchaseItem: { purchaseId } },
-      select: { id: true, productId: true, batchId: true, quantity: true, unitCost: true },
-      orderBy: { postingSeq: "asc" },
-    });
-    await this.post(tx, scope, {
-      date,
-      document: { type: "purchase", id: purchaseId },
-      entries: movements.map(({ id, productId, batchId, quantity, unitCost }) => ({
-        source: { movementType: "REVERSAL", reversesMovementId: id },
-        productId,
-        batchId,
-        quantity: quantity.negated(),
-        unitCost,
-        isReversedReceipt: true,
-        reason,
-      })),
-    });
+    tenantId: string,
+    purchaseItemIds: readonly string[],
+  ): Promise<Map<string, Decimal>> {
+    const rows = await tx.$queryRaw<{ id: string; remaining: Decimal }[]>`
+      WITH lines AS (
+        SELECT * FROM purchase_items WHERE tenant_id = ${tenantId}::uuid AND id = ANY(${purchaseItemIds}::uuid[])
+      ), received AS (
+        SELECT i.id, i.product_id, i.batch_id, i.quantity - i.returned_quantity AS quantity, min(m.posting_seq) AS seq
+        FROM purchase_items i
+        LEFT JOIN purchase_correction_lines l ON l.tenant_id = i.tenant_id AND l.purchase_item_id = i.id
+        JOIN stock_movements m ON m.tenant_id = i.tenant_id
+          AND (m.purchase_item_id = i.id OR m.purchase_correction_line_id = l.id)
+        WHERE i.tenant_id = ${tenantId}::uuid AND i.product_id IN (SELECT product_id FROM lines)
+        GROUP BY i.id
+      )
+      SELECT i.id, greatest(0, least(i.quantity, coalesce(s.quantity, 0)
+        - (SELECT coalesce(sum(r.quantity), 0) FROM received r
+           WHERE r.product_id = i.product_id AND r.batch_id IS NOT DISTINCT FROM i.batch_id AND r.seq > own.seq)
+        - (SELECT coalesce(sum(m.quantity), 0) FROM stock_movements m
+           WHERE m.tenant_id = i.tenant_id AND m.product_id = i.product_id AND m.batch_id IS NOT DISTINCT FROM i.batch_id
+             AND m.movement_type IN ('OPENING_STOCK', 'ADJUSTMENT') AND m.quantity > 0 AND m.posting_seq > own.seq)
+      )) AS remaining
+      FROM lines i
+      JOIN received own ON own.id = i.id
+      LEFT JOIN inventory s ON s.tenant_id = i.tenant_id AND s.product_id = i.product_id
+        AND s.batch_id IS NOT DISTINCT FROM i.batch_id`;
+    return new Map(rows.map(({ id, remaining }) => [id, exact(remaining)]));
   }
 
   /** Whether stock of the product, in this batch or without one, has ever moved. The product must be locked. */
@@ -271,9 +282,9 @@ export class StockLedgerService {
 const balanceKey = (productId: string, batchId: string | null) => `${productId}/${batchId ?? ""}`;
 
 /** Callers check what users enter. This keeps the ledger right if one forgets. */
-function assertValid({ quantity, batchId }: StockEntry, product: LockedProduct | undefined): void {
+function assertValid({ quantity, batchId, correctedValue }: StockEntry, product: LockedProduct | undefined): void {
   if (!product) throw new Error("Stock of an unknown product cannot move");
-  if (quantity.isZero() || quantity.decimalPlaces() > product.decimalPlaces) {
+  if ((quantity.isZero() && !correctedValue) || quantity.decimalPlaces() > product.decimalPlaces) {
     throw new Error("The quantity of a stock movement does not fit the unit of its product");
   }
   if (product.trackBatches !== (batchId !== null)) {
@@ -287,7 +298,7 @@ const costNotCorrectable = () =>
   new ConflictException({
     code: "COST_NOT_CORRECTABLE",
     message:
-      "Most of these goods have left the stock at their previous cost, so the cost cannot be corrected any more. " +
+      "Goods have left the stock at their previous cost, so the rest would be worth less than nothing. " +
       "Use a purchase return or ask the accountant",
   });
 

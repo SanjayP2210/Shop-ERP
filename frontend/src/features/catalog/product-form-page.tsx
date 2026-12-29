@@ -1,13 +1,15 @@
 import { type ComponentType, useState } from "react";
-import { Controller } from "react-hook-form";
+import { Controller, useWatch } from "react-hook-form";
 import { useParams } from "react-router";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DecimalField, FormField, FormSection, TextAreaField, TextField } from "@/components/shared/form-fields";
 import { FormPage } from "@/components/shared/form-page";
+import { NoGstReasonField } from "@/components/shared/no-gst-reason-field";
 import { PageHeader } from "@/components/shared/page-header";
 import { RecordSelect } from "@/components/shared/record-select";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { useUnsavedChanges } from "@/components/shared/use-unsaved-changes";
+import { isZeroRate, reasonOf } from "@/lib/gst-treatment";
 import { useCan } from "@/lib/permissions";
 import { useRecordForm } from "@/lib/use-record-form";
 import { type Product, brands, categories, products, units } from "./api";
@@ -24,6 +26,7 @@ const initialValues = (product?: Product): ProductValues => ({
   unitId: product?.unit.id ?? "",
   hsnCode: product?.hsnCode ?? "",
   gstRate: product?.gstRate ?? "",
+  gstTreatment: reasonOf(product?.gstTreatment),
   purchasePrice: product?.purchasePrice ?? "",
   sellingPrice: product?.sellingPrice ?? "",
   mrp: product?.mrp ?? "",
@@ -55,6 +58,7 @@ function ProductForm({ product }: { product?: Product }) {
   const { register, control, formState } = form;
   const { errors } = formState;
   const { leave, dialog } = useUnsavedChanges(formState.isDirty);
+  const hasNoGst = isZeroRate(useWatch({ control, name: "gstRate" }));
 
   const [adding, setAdding] = useState<{ field: Reference; name: string }>();
   const mayAdd = can("categories:create") && !lockDetails;
@@ -197,8 +201,28 @@ function ProductForm({ product }: { product?: Product }) {
             required
             readOnly={lockPrices}
             error={errors.gstRate?.message}
-            {...register("gstRate")}
+            {...register("gstRate", {
+              // The reason ends with a rate, and is asked for again without one.
+              onChange: ({ target }: { target: HTMLInputElement }) => {
+                if (target.value.trim() !== "" && !isZeroRate(target.value)) form.setValue("gstTreatment", "");
+              },
+            })}
           />
+          {hasNoGst && (
+            <Controller
+              control={control}
+              name="gstTreatment"
+              render={({ field }) => (
+                <NoGstReasonField
+                  value={field.value}
+                  onChange={field.onChange}
+                  disabled={lockPrices}
+                  hint="Decides between a tax invoice and a bill of supply. If you are not sure, ask your accountant"
+                  error={errors.gstTreatment?.message}
+                />
+              )}
+            />
+          )}
           <TextField
             label="HSN code"
             inputMode="numeric"

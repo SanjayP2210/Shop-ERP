@@ -7,6 +7,7 @@ import type { FieldError } from "../../common/types/api-response.ts";
 import { type TenantClient, TenantDatabase, type TenantScope } from "../../database/tenant-database.ts";
 import { containsText } from "../../database/text-filter.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
+import type { GstTreatment } from "../../generated/prisma/enums.ts";
 import type { PermissionCode } from "../access/index.ts";
 import { CustomerLedgerService } from "../accounting/index.ts";
 import { AuditService } from "../audit/index.ts";
@@ -23,7 +24,13 @@ import {
 import { type DispatchState, dispatchStatus } from "./dispatch-status.ts";
 import { assertQuantityFits, given, json, lockSaleRow, notDraft } from "./documents.ts";
 import type { CreateCounterSaleDto, CreateSaleDto, ListSalesDto, UpdateSaleDto } from "./dto/sale.dto.ts";
-import { type InvoiceFacts, documentTypeOf, gstRefusal, missingDetails } from "./invoice-document.ts";
+import {
+  type InvoiceFacts,
+  classificationRefusal,
+  documentTypeOf,
+  gstRefusal,
+  missingDetails,
+} from "./invoice-document.ts";
 import { calculateSale, exceedsMrp, isExceptionalDiscount, onPriceBasis } from "./sales-calculation.ts";
 
 const AUTHORIZE_DISCOUNT: PermissionCode = "sales:authorize-discount";
@@ -41,6 +48,7 @@ const SALE = {
   placeOfSupply: true,
   supplyType: true,
   pricesIncludeTax: true,
+  isCounterSale: true,
   subtotal: true,
   invoiceDiscountAmount: true,
   discountAmount: true,
@@ -90,6 +98,7 @@ const ITEM = {
   lineDiscountAmount: true,
   invoiceDiscountShare: true,
   gstRate: true,
+  gstTreatment: true,
   listGstRate: true,
   taxableAmount: true,
   cgstAmount: true,
@@ -147,6 +156,7 @@ const VALUES = {
   totalTax: true,
   grandTotal: true,
   effectiveDiscountPercent: true,
+  isCounterSale: true,
   updatedAt: true,
   items: {
     select: {
@@ -156,6 +166,7 @@ const VALUES = {
       unitPrice: true,
       lineDiscountAmount: true,
       gstRate: true,
+      gstTreatment: true,
       listGstRate: true,
     },
     orderBy: { lineNumber: "asc" },
@@ -250,21 +261,26 @@ export class SalesService {
   }
 
   /** Like {@link create}, for a customer who is not known yet. Nobody is added if the sale cannot be saved. */
-  async createCounterSale({ customer, ...request }: CreateCounterSaleDto, key: string | undefined): Promise<SavedSale> {
+  async createCounterSale(
+    { customer, customerId: chosenId, ...request }: CreateCounterSaleDto,
+    key: string | undefined,
+  ): Promise<SavedSale> {
+    if ((customer === undefined) === (chosenId === undefined)) {
+      throw invalid("CUSTOMER_REQUIRED", "customer", "Enter the customer, or choose a debtor");
+    }
     return this.database.post(async (tx, scope) => {
       let found: FieldError[] = [];
-      const body = { customer, ...request };
+      const body = { customer, customerId: chosenId, ...request };
       const id = await this.idempotency.once(tx, scope, key, "sale.create-counter", body, async () => {
         const settings = await this.tenants.documentSettings(tx, { lock: true });
         if (settings.stateCode === null) throw stateRequired();
-        const { id: customerId, warnings } = await this.customers.forCounterSale(
-          tx,
-          scope,
-          customer,
-          settings.stateCode,
-        );
-        found = warnings;
-        return this.insertDraft(tx, scope, settings, { ...request, customerId });
+        let customerId = chosenId;
+        if (customer) {
+          const { id, warnings } = await this.customers.forCounterSale(tx, scope, customer, settings.stateCode);
+          customerId = id;
+          found = warnings;
+        }
+        return this.insertDraft(tx, scope, settings, { ...request, customerId: customerId! }, true);
       });
       const { sale, warnings } = await this.saved(tx, scope.tenantId, id);
       return { sale, warnings: [...found, ...warnings] };
@@ -276,10 +292,12 @@ export class SalesService {
     { tenantId, userId }: TenantScope,
     settings: DocumentSettings,
     request: CreateSaleDto,
+    isCounterSale = false,
   ): Promise<string> {
     const sale = await this.prepare(tx, tenantId, settings, request, settings.salesPricesIncludeTax, "document");
+    if (isCounterSale) assertCounterDetails(sale.header);
     const { id } = await tx.sale.create({
-      data: { ...sale.header, tenantId, createdById: userId, updatedById: userId },
+      data: { ...sale.header, isCounterSale, tenantId, createdById: userId, updatedById: userId },
       select: { id: true },
     });
     await this.saveItems(tx, tenantId, id, sale.items, []);
@@ -372,7 +390,10 @@ export class SalesService {
       throw outdated("The tax of this invoice has changed since it was saved. Save it again and check the total");
     }
 
-    const refusal = gstRefusal(settings, sale.header.totalTax);
+    // The customer may have lost a detail since the draft was saved.
+    if (draft.isCounterSale) assertCounterDetails(sale.header);
+    const facts = invoiceFacts(settings, sale.header, sale.items);
+    const refusal = gstRefusal(settings, sale.header.totalTax) ?? classificationRefusal(facts);
     if (refusal) throw new ConflictException(refusal);
 
     const { effectiveDiscountPercent, grandTotal, customerId } = sale.header;
@@ -427,7 +448,7 @@ export class SalesService {
       data: {
         ...sale.header,
         // The business is locked, so these are the details of this moment.
-        documentType: documentTypeOf(invoiceFacts(settings, sale.header, sale.items)),
+        documentType: documentTypeOf(facts),
         bankDetailsId: await this.bankDetails.currentId(tx, tenantId),
         status: "CONFIRMED",
         invoiceNumber,
@@ -536,8 +557,13 @@ export class SalesService {
     const { stateCode, timezone } = settings;
     this.dates.assertNotInFuture(timezone, { invoiceDate });
     if (stateCode === null) throw stateRequired();
-    const rateKey = (productId: string, rate: Decimal) => `${productId}/${rate.toFixed()}`;
-    const enteredRates = new Set(draft?.items.filter(hasOwnRate).map((item) => rateKey(item.productId, item.gstRate)));
+    const rateKey = (productId: string, rate: Decimal, treatment: GstTreatment | null) =>
+      `${productId}/${rate.toFixed()}/${treatment ?? ""}`;
+    const enteredRates = new Set(
+      draft?.items
+        .filter((item) => hasOwnRate(item) || item.gstRate.isZero())
+        .map((item) => rateKey(item.productId, item.gstRate, item.gstTreatment)),
+    );
     const customer = await this.customers.findActive(tx, tenantId, customerId);
     if (!customer) {
       throw invalid("CUSTOMER_NOT_AVAILABLE", "customerId", "The business has no such active debtor");
@@ -575,12 +601,23 @@ export class SalesService {
       }
 
       const gstRate = exact(item.gstRate ?? product.gstRate);
+      const isUsualRate = gstRate.equals(product.gstRate);
+      // What is recorded for the product counts. Only without that, or with another rate, does the line say it.
+      const usualTreatment = isUsualRate && gstRate.isZero() ? product.gstTreatment : null;
+      const entered = usualTreatment ?? item.gstTreatment;
+      if (entered && (entered === "TAXABLE") === gstRate.isZero()) {
+        const message = "Goods are taxable if they have a GST rate, and only then";
+        throw invalid("GST_TREATMENT_MISMATCH", `${field}.gstTreatment`, message);
+      }
+      const gstTreatment = gstRate.isZero() ? (entered ?? null) : "TAXABLE";
       if (
-        !gstRate.equals(product.gstRate) &&
-        !enteredRates.has(rateKey(product.id, gstRate)) &&
+        !(isUsualRate && (!gstRate.isZero() || gstTreatment === product.gstTreatment)) &&
+        !enteredRates.has(rateKey(product.id, gstRate, gstTreatment)) &&
         !requireTenant().permissions.has(ENTER_GST_RATE)
       ) {
-        const message = `Your role may not change the GST rate of ${product.gstRate.toFixed()}%`;
+        const message = isUsualRate
+          ? "Your role may not say why these goods have no GST. Ask an owner or admin to record it in the product"
+          : `Your role may not change the GST rate of ${product.gstRate.toFixed()}%`;
         const errors = [{ field: `${field}.gstRate`, message }];
         throw new ForbiddenException({ code: "GST_RATE_NOT_ALLOWED", message, errors });
       }
@@ -608,6 +645,7 @@ export class SalesService {
         unitPrice,
         lineDiscountAmount: exact(item.discountAmount ?? 0),
         gstRate,
+        gstTreatment,
         listGstRate: exact(product.gstRate),
       };
     });
@@ -753,9 +791,15 @@ export class SalesService {
       tenantId,
       sale.items.map(({ productId }) => productId),
     );
-    const lines = sale.items.map(({ productId, productName, hsnCode, gstRate }) => {
-      const product = products.get(productId) ?? { name: productName, hsnCode };
-      return { gstRate, hsnCode: product.hsnCode, productName: product.name };
+    const lines = sale.items.map(({ productId, productName, hsnCode, gstRate, gstTreatment }) => {
+      const product = products.get(productId);
+      const usual = product?.gstRate.isZero() ? product.gstTreatment : null;
+      return {
+        gstRate,
+        gstTreatment: gstRate.isZero() ? (usual ?? gstTreatment) : "TAXABLE",
+        hsnCode: product ? product.hsnCode : hsnCode,
+        productName: product?.name ?? productName,
+      };
     });
     const facts = {
       customerGstin: customer?.gstin ?? null,
@@ -764,9 +808,10 @@ export class SalesService {
     };
 
     const warnings: string[] = [];
-    const refusal = gstRefusal(settings, sale.totalTax);
+    const invoice = invoiceFacts(settings, facts, lines);
+    const refusal = gstRefusal(settings, sale.totalTax) ?? classificationRefusal(invoice);
     if (refusal) warnings.push(refusal.message);
-    const missing = missingDetails(invoiceFacts(settings, facts, lines));
+    const missing = missingDetails(invoice);
     if (missing.length > 0) {
       const [last, ...others] = missing.toReversed();
       const list = others.length > 0 ? `${others.toReversed().join(", ")} and ${last}` : last;
@@ -802,7 +847,7 @@ const asRequest = ({
   notes,
   invoiceDiscountAmount,
   items,
-}: Omit<Values, "updatedAt">): CreateSaleDto => ({
+}: Omit<Values, "updatedAt" | "isCounterSale">): CreateSaleDto => ({
   customerId,
   invoiceDate: fromDate(invoiceDate),
   notes,
@@ -815,6 +860,7 @@ const asRequest = ({
     discountAmount: item.lineDiscountAmount.toFixed(),
     // Otherwise the rate of the product counts, also after it changed.
     ...(hasOwnRate(item) && { gstRate: item.gstRate.toFixed() }),
+    ...(item.gstRate.isZero() && item.gstTreatment && { gstTreatment: item.gstTreatment }),
   })),
 });
 
@@ -862,6 +908,17 @@ function whereDispatched(tx: TenantClient, status: DispatchState): Prisma.SaleWh
     FULLY_DISPATCHED: { AND: [some, { items: { none: open } }] },
   };
   return { status: "CONFIRMED", ...where[status] };
+}
+
+/** What the business asks every customer at the counter for. It applies whatever the amount, unlike the GST rules. */
+function assertCounterDetails(sale: { customerPhone: string | null; billingAddress: string | null }): void {
+  const errors = [
+    ...(sale.customerPhone ? [] : [{ field: "customerId", message: "The debtor has no mobile number" }]),
+    ...(sale.billingAddress ? [] : [{ field: "customerId", message: "The debtor has no address" }]),
+  ];
+  if (errors.length === 0) return;
+  const message = "A counter sale needs the name, mobile number and address of the customer. Add them to the debtor";
+  throw new ConflictException({ code: "COUNTER_DETAILS_REQUIRED", message, errors });
 }
 
 function stateRequired(): ConflictException {

@@ -50,11 +50,10 @@ model Purchase {
   cancelledById         String?             @map("cancelled_by_id") @db.Uuid
   cancelledBy           BusinessMembership? @relation("PurchaseCancelledBy", fields: [tenantId, cancelledById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
   cancellationReason    String?             @map("cancellation_reason") @db.Text
-  /// The confirmed bill that this one corrects. That one is CANCELLED, with its stock and ledger entries reversed.
-  amendsPurchaseId      String?             @map("amends_purchase_id") @db.Uuid
-  amendsPurchase        Purchase?           @relation("PurchaseAmendment", fields: [tenantId, amendsPurchaseId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
-  /// When the first bill of a chain of corrections was entered. A correction does not extend the time for the next.
-  firstEnteredAt        DateTime?           @map("first_entered_at") @db.Timestamptz(3)
+  /// How often the confirmed bill was corrected. The versions before are in PurchaseCorrection.
+  revision              Int                 @default(0) @db.SmallInt
+  /// The day of the last correction. The dates of the bill itself never change.
+  modifiedBillDate      DateTime?           @map("modified_bill_date") @db.Date
   createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   createdById           String              @map("created_by_id") @db.Uuid
   createdBy             BusinessMembership  @relation("PurchaseCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
@@ -63,7 +62,7 @@ model Purchase {
   updatedBy             BusinessMembership? @relation("PurchaseUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
 
   // Relations from other models
-  amendedBy   Purchase?            @relation("PurchaseAmendment")
+  corrections PurchaseCorrection[]
   items       PurchaseItem[]
   returns     PurchaseReturn[]
   allocations PaymentAllocation[]
@@ -72,12 +71,81 @@ model Purchase {
   @@unique([tenantId, id])
   @@unique([tenantId, supplierId, id])
   @@unique([tenantId, purchaseNumber])
-  @@unique([tenantId, amendsPurchaseId])
   @@index([tenantId, financialYearId])
   @@index([tenantId, purchaseDate])
   @@index([tenantId, supplierId, purchaseDate])
   @@index([tenantId, paymentStatus, purchaseDate])
   @@map("purchases")
+}
+
+/// One correction of a confirmed purchase, which changes the bill in place. Rows are only added.
+model PurchaseCorrection {
+  id               String             @id @default(uuid(7)) @db.Uuid
+  tenantId         String             @map("tenant_id") @db.Uuid
+  tenant           Business           @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  purchaseId       String             @map("purchase_id") @db.Uuid
+  purchase         Purchase           @relation(fields: [tenantId, purchaseId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  /// That of the purchase after this correction.
+  revision         Int                @db.SmallInt
+  purchaseNumber   String             @map("purchase_number") @db.VarChar(50)
+  billDate         DateTime           @map("bill_date") @db.Date
+  modifiedBillDate DateTime           @map("modified_bill_date") @db.Date
+  reason           String             @db.Text
+  /// The whole bill with its lines and amounts.
+  before           Json
+  after            Json
+  /// What the supplier is owed more, or less if negative.
+  totalDifference  Decimal            @map("total_difference") @db.Decimal(18, 2)
+  /// What the goods cost more, without GST.
+  costDifference   Decimal            @map("cost_difference") @db.Decimal(18, 2)
+  /// The part of it that went to goods still in stock. The rest is recorded here only.
+  stockAdjustment  Decimal            @map("stock_adjustment") @db.Decimal(18, 2)
+  /// Set by a trigger. The bill can only be changed in this transaction.
+  transactionId    BigInt             @default(0) @map("transaction_id")
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById      String             @map("created_by_id") @db.Uuid
+  createdBy        BusinessMembership @relation("PurchaseCorrectionCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Relations from other models
+  lines       PurchaseCorrectionLine[]
+  ledgerEntry SupplierLedgerEntry?
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, purchaseId, revision])
+  @@map("purchase_corrections")
+}
+
+/// What a correction did to the goods of one line of the purchase.
+model PurchaseCorrectionLine {
+  id                String             @id @default(uuid(7)) @db.Uuid
+  tenantId          String             @map("tenant_id") @db.Uuid
+  tenant            Business           @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  correctionId      String             @map("correction_id") @db.Uuid
+  correction        PurchaseCorrection @relation(fields: [tenantId, correctionId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  purchaseItemId    String             @map("purchase_item_id") @db.Uuid
+  purchaseItem      PurchaseItem       @relation(fields: [tenantId, purchaseItemId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  productId         String             @map("product_id") @db.Uuid
+  product           Product            @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  batchId           String?            @map("batch_id") @db.Uuid
+  batch             ProductBatch?      @relation(fields: [tenantId, productId, batchId], references: [tenantId, productId, id], onDelete: Restrict, onUpdate: Restrict)
+  /// 0 for a line that the correction added.
+  previousQuantity  Decimal            @map("previous_quantity") @db.Decimal(18, 3)
+  /// 0 for a line that the correction took off.
+  newQuantity       Decimal            @map("new_quantity") @db.Decimal(18, 3)
+  previousUnitCost  Decimal            @map("previous_unit_cost") @db.Decimal(18, 4)
+  newUnitCost       Decimal            @map("new_unit_cost") @db.Decimal(18, 4)
+  /// Goods of the line that were still in stock before the correction.
+  remainingQuantity Decimal            @map("remaining_quantity") @db.Decimal(18, 3)
+  costDifference    Decimal            @map("cost_difference") @db.Decimal(18, 2)
+  stockAdjustment   Decimal            @map("stock_adjustment") @db.Decimal(18, 2)
+
+  // Relations from other models
+  stockMovement StockMovement?
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, correctionId, purchaseItemId])
+  @@index([tenantId, purchaseItemId])
+  @@map("purchase_correction_lines")
 }
 
 /// One line receives one batch.
@@ -101,6 +169,7 @@ model PurchaseItem {
   batchNumber          String?       @map("batch_number") @db.VarChar(100)
   expiryDate           DateTime?     @map("expiry_date") @db.Date
   mrp                  Decimal?      @db.Decimal(18, 4)
+  /// 0 only for a line that a correction took off the bill.
   quantity             Decimal       @db.Decimal(18, 3)
   unitPrice            Decimal       @map("unit_price") @db.Decimal(18, 4)
   grossAmount          Decimal       @map("gross_amount") @db.Decimal(18, 2)
@@ -119,8 +188,9 @@ model PurchaseItem {
   updatedAt            DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   // Relations from other models
-  stockMovement StockMovement?
-  returnItems   PurchaseReturnItem[]
+  stockMovement   StockMovement?
+  returnItems     PurchaseReturnItem[]
+  correctionLines PurchaseCorrectionLine[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, purchaseId, id])

@@ -37,6 +37,9 @@ import { BILLS_CRUMB } from "./crumbs";
 import { AMEND_BILLS } from "./permissions";
 import { type BillForm, type BillInput, billSchema } from "./schemas";
 
+/** Of a confirmed bill. */
+const IDENTITY = "Stays as it is in a correction";
+
 /** A saved 0 is shown as an empty field. */
 const unlessZero = (value: string | undefined) => (value && /[1-9]/.test(value) ? value : "");
 
@@ -129,7 +132,7 @@ function printedForm(
     recipient: { role: "Purchased by", ...business },
     facts: [
       { label: "Creditor invoice number", value: values.supplierInvoiceNumber },
-      { label: "Invoice date", value: formatDate(values.invoiceDate) },
+      { label: "Bill date", value: formatDate(values.invoiceDate) },
       { label: "Purchase date", value: formatDate(values.purchaseDate) },
     ],
     priceNote: "Prices are without GST.",
@@ -188,7 +191,7 @@ function PurchaseBillForm({ bill, today }: { bill?: BillDetails; today: string }
   const correct = async (values: BillInput, reason: string) => {
     if (!bill) return;
     try {
-      const saved = await amend.mutateAsync({ id: bill.id, bill: values, reason });
+      const saved = await amend.mutateAsync({ id: bill.id, bill: values, reason, revision: bill.revision });
       notifySaved(saved);
       leave(`/purchase-bills/${saved.data.id}`);
     } catch (problem) {
@@ -221,42 +224,52 @@ function PurchaseBillForm({ bill, today }: { bill?: BillDetails; today: string }
           <Alert role="note">
             <AlertDescription>
               <p>
-                This bill is confirmed. Saving cancels it and puts a corrected bill with a new number in its place. Its
-                stock and the creditor's ledger are corrected with new entries, and nothing is deleted. Possible until{" "}
-                {formatDate(bill.editableUntil)}.
+                This bill is confirmed. It keeps its number, creditor and dates, and what it says now stays in its
+                history. Goods that are still in stock get the corrected cost. Those that were sold keep theirs, and
+                earlier sales do not change. Possible until {formatDate(bill.editableUntil)}.
               </p>
             </AlertDescription>
           </Alert>
         )}
         <FormSection title="Creditor and invoice">
-          <FormField
-            label="Creditor"
-            required
-            error={errors.supplierId?.message}
-            className="sm:col-span-2 lg:col-span-1"
-          >
-            {(props) => (
-              <Controller
-                control={control}
-                name="supplierId"
-                render={({ field }) => (
-                  <RecordSelect
-                    {...props}
-                    resource={suppliers}
-                    status="ACTIVE"
-                    label="Creditor"
-                    placeholder="Search creditors…"
-                    describe={({ phone, city, gstin }) => [phone, city, gstin].filter(Boolean).join(" · ")}
-                    value={field.value}
-                    selectedLabel={bill?.supplierId === field.value ? bill.supplierName : undefined}
-                    onChange={field.onChange}
-                    triggerRef={field.ref}
-                  />
-                )}
-              />
-            )}
-          </FormField>
-          {can("suppliers:create") && (
+          {isAmendment ? (
+            <TextField
+              label="Creditor"
+              readOnly
+              value={bill.supplierName}
+              hint={errors.supplierId?.message ?? IDENTITY}
+              className="sm:col-span-2 lg:col-span-1"
+            />
+          ) : (
+            <FormField
+              label="Creditor"
+              required
+              error={errors.supplierId?.message}
+              className="sm:col-span-2 lg:col-span-1"
+            >
+              {(props) => (
+                <Controller
+                  control={control}
+                  name="supplierId"
+                  render={({ field }) => (
+                    <RecordSelect
+                      {...props}
+                      resource={suppliers}
+                      status="ACTIVE"
+                      label="Creditor"
+                      placeholder="Search creditors…"
+                      describe={({ phone, city, gstin }) => [phone, city, gstin].filter(Boolean).join(" · ")}
+                      value={field.value}
+                      selectedLabel={bill?.supplierId === field.value ? bill.supplierName : undefined}
+                      onChange={field.onChange}
+                      triggerRef={field.ref}
+                    />
+                  )}
+                />
+              )}
+            </FormField>
+          )}
+          {can("suppliers:create") && !isAmendment && (
             <Button
               type="button"
               variant="outline"
@@ -273,10 +286,11 @@ function PurchaseBillForm({ bill, today }: { bill?: BillDetails; today: string }
             {...register("supplierInvoiceNumber")}
           />
           <DateField
-            label="Invoice date"
+            label="Bill date"
             required
             max={today}
-            hint="Printed on the invoice"
+            readOnly={isAmendment}
+            hint={isAmendment ? IDENTITY : "Printed on the creditor's invoice"}
             error={errors.invoiceDate?.message}
             {...register("invoiceDate")}
           />
@@ -284,7 +298,8 @@ function PurchaseBillForm({ bill, today }: { bill?: BillDetails; today: string }
             label="Purchase date"
             required
             max={today}
-            hint="When the goods arrived"
+            readOnly={isAmendment}
+            hint={isAmendment ? IDENTITY : "When the goods arrived"}
             error={errors.purchaseDate?.message}
             {...register("purchaseDate")}
           />
@@ -337,7 +352,7 @@ function PurchaseBillForm({ bill, today }: { bill?: BillDetails; today: string }
       {correction && (
         <ReasonDialog
           title="Correct this confirmed bill?"
-          description={`${bill?.purchaseNumber ?? "The bill"} is cancelled and replaced. Stock and the creditor's ledger change accordingly. The reason is recorded.`}
+          description={`${bill?.purchaseNumber ?? "The bill"} keeps its number and dates, and today becomes its modified bill date. The creditor's ledger and the goods still in stock change by the difference. The reason is kept in its history.`}
           submitLabel="Correct bill"
           onClose={() => setCorrection(undefined)}
           onSubmit={(reason) => correct(correction, reason)}

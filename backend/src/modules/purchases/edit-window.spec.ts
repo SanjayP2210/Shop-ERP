@@ -2,10 +2,7 @@ import { describe, expect, it } from "@jest/globals";
 import { editableUntil, isEditWindowOpen } from "./edit-window.ts";
 
 const INDIA = "Asia/Kolkata";
-const entered = (createdAt: string, firstEnteredAt: string | null = null) => ({
-  createdAt: new Date(createdAt),
-  firstEnteredAt: firstEnteredAt === null ? null : new Date(firstEnteredAt),
-});
+const entered = (createdAt: string) => ({ createdAt: new Date(createdAt) });
 
 describe("the time in which a purchase bill can be edited", () => {
   it("ends 30 days after the day of entry in the business, not in UTC", () => {
@@ -19,10 +16,5 @@ describe("the time in which a purchase bill can be edited", () => {
     const bill = entered("2026-03-02T06:00:00Z");
     expect(isEditWindowOpen(bill, INDIA, new Date("2026-04-01T18:29:59.999Z"))).toBe(true);
     expect(isEditWindowOpen(bill, INDIA, new Date("2026-04-01T18:30:00.000Z"))).toBe(false);
-  });
-
-  it("counts a correction from the first bill", () => {
-    const bill = entered("2026-03-25T06:00:00Z", "2026-03-02T06:00:00Z");
-    expect(editableUntil(bill, INDIA)).toBe("2026-04-01");
   });
 });

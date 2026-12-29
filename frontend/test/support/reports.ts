@@ -78,6 +78,7 @@ export const purchase = (
   purchaseNumber,
   purchaseDate,
   supplierInvoiceNumber: `AB/${purchaseNumber}`,
+  modifiedBillDate: null as string | null,
   supplierId,
   supplierName: PARTIES[supplierId].name,
   supplierGstin: PARTIES[supplierId].gstin,

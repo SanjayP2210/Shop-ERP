@@ -31,6 +31,8 @@ const productFields = z.object({
   unitId: z.string().min(1, "Choose a unit"),
   hsnCode,
   gstRate: percentage,
+  /** Why there is no GST. Not asked for with a rate. */
+  gstTreatment: z.string().transform((value) => value || null),
   purchasePrice: requiredDecimal(18, 4),
   sellingPrice: requiredDecimal(18, 4),
   mrp: optionalDecimal(18, 4),

@@ -122,6 +122,7 @@ describe("products", () => {
         unit: { id: a.unitId, name: "Piece", symbol: "pc", decimalPlaces: 0, status: "ACTIVE" },
         hsnCode: "40151900",
         gstRate: "12.5",
+        gstTreatment: "TAXABLE",
         purchasePrice: COST,
         sellingPrice: "99999999999999.9999",
         mrp: "99999999999999.9999",
@@ -159,6 +160,7 @@ describe("products", () => {
             unitId: a.unitId,
             hsnCode: "40151900",
             gstRate: "12.5",
+            gstTreatment: "TAXABLE",
             purchasePrice: COST,
             sellingPrice: "99999999999999.9999",
             mrp: "99999999999999.9999",
@@ -185,6 +187,26 @@ describe("products", () => {
         mrp: "0",
       });
       expect((await create({ gstRate: "100", brandId: null, mrp: null })).gstRate).toBe("100");
+    });
+
+    it("says why there is no GST, which the rate alone does not", async () => {
+      expect((await create({ gstRate: "12" })).gstTreatment).toBe("TAXABLE");
+      expect((await create({ gstRate: "0" })).gstTreatment).toBeNull();
+      const { id } = await create({ gstRate: "0", gstTreatment: "NIL_RATED" });
+      const change = async (values: Row) => {
+        const { status, body: answer } = await admin.patch(`${PRODUCTS}/${id}`, values);
+        return status === 200 ? answer.data.gstTreatment : answer.code;
+      };
+      expect(await change({ name: "Renamed" })).toBe("NIL_RATED");
+      expect(await change({ gstTreatment: "EXEMPT" })).toBe("EXEMPT");
+      expect(await change({ gstTreatment: "TAXABLE" })).toBe("GST_TREATMENT_MISMATCH");
+      expect(await change({ gstTreatment: "ZERO_RATED" })).toBe("VALIDATION_FAILED");
+      expect(await change({ gstRate: "5", gstTreatment: "EXEMPT" })).toBe("GST_TREATMENT_MISMATCH");
+      expect(await change({ gstRate: "5" })).toBe("TAXABLE");
+      // The earlier reason may not hold any more.
+      expect(await change({ gstRate: "0" })).toBeNull();
+      const mismatch = await admin.post(PRODUCTS, body({ gstRate: "5", gstTreatment: "NON_GST" }));
+      expect(mismatch.body).toMatchObject({ code: "GST_TREATMENT_MISMATCH", errors: [{ field: "gstTreatment" }] });
     });
 
     it.each<[string, Row, string]>([

@@ -11,24 +11,16 @@ import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { useDraftActions } from "@/components/shared/use-draft-actions";
 import { usePrintout } from "@/components/shared/use-printout";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AllocationsCard } from "@/features/accounting";
 import { Button } from "@/components/ui/button";
 import { NO_NUMBER } from "@/lib/documents";
-import { useBusinessIdentity, useUserName } from "@/lib/business";
-import {
-  NO_VALUE,
-  formatAmount,
-  formatDate,
-  formatPercent,
-  formatQuantity,
-  formatTimestamp,
-  formatUnitPrice,
-} from "@/lib/format";
+import { useBusinessIdentity } from "@/lib/business";
+import { NO_VALUE, formatAmount, formatDate, formatPercent, formatQuantity, formatUnitPrice } from "@/lib/format";
 import { stateLabel } from "@/lib/gst-states";
 import { useAllowed, useCan } from "@/lib/permissions";
 import { type BillDetails, type BillItem, bills, returns } from "./api";
 import { returnable } from "./calculation";
+import { CorrectionHistory } from "./correction-history";
 import { BILLS_CRUMB } from "./crumbs";
 import { AMEND_BILLS, ENTER_RETURNS } from "./permissions";
 import { printedBill } from "./print-bill";
@@ -186,30 +178,6 @@ const NOT_AMENDABLE: Record<NonNullable<BillDetails["editBlockedBy"]>, string | 
   PAYMENTS: "It cannot be edited while payments or credits are allocated to it. Release them first.",
 };
 
-/** The other bills of a correction. */
-function Corrections({ bill }: { bill: BillDetails }) {
-  const { amends, amendedBy, status } = bill;
-  if (!amends && status !== "CANCELLED") return null;
-  const link = ({ id, purchaseNumber }: NonNullable<BillDetails["amends"]>) => (
-    <Link to={`/purchase-bills/${id}`} className="font-medium text-foreground underline">
-      {purchaseNumber ?? NO_NUMBER}
-    </Link>
-  );
-  return (
-    <Alert role="note" className="mb-4">
-      <AlertDescription>
-        {amends && <p>This bill corrects {link(amends)}.</p>}
-        {status === "CANCELLED" && (
-          <p>
-            This bill was corrected{amendedBy && <> and replaced by {link(amendedBy)}</>}. Its stock and ledger entries
-            were taken back, and its number stays used.
-          </p>
-        )}
-      </AlertDescription>
-    </Alert>
-  );
-}
-
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 export function PurchaseBillDetailsPage() {
@@ -218,7 +186,6 @@ export function PurchaseBillDetailsPage() {
   const canViewCost = useCan()("inventory:view-cost");
   const mayAmend = useAllowed(AMEND_BILLS);
   const business = useBusinessIdentity();
-  const nameOf = useUserName();
   const { print, printout } = usePrintout();
   const { buttons, notice, dialogs } = useDraftActions({
     noun: "purchase bill",
@@ -235,7 +202,8 @@ export function PurchaseBillDetailsPage() {
       (grandTotal === undefined ? "" : `, ${formatAmount(grandTotal)}`),
     consequence: "The goods come into stock, and the total is owed to the creditor.",
     editBlocked: bill?.editBlockedBy === "WINDOW_CLOSED" ? WINDOW_CLOSED : undefined,
-    finality: "It can be corrected for 30 days after it was entered, and is never deleted.",
+    finality:
+      "It can be corrected for 30 days after it was entered, with its number and history, and is never deleted.",
   });
 
   if (error && !bill) return <ErrorState error={error} onRetry={() => void refetch()} />;
@@ -276,7 +244,6 @@ export function PurchaseBillDetailsPage() {
         }
       />
       {notice}
-      <Corrections bill={bill} />
       {isConfirmed && mayAmend && (
         <p className="mb-4 text-sm text-muted-foreground">
           {bill.editBlockedBy === null
@@ -302,7 +269,8 @@ export function PurchaseBillDetailsPage() {
         <DetailsCard title="Bill">
           <DetailsList>
             <Detail label="Creditor invoice number">{bill.supplierInvoiceNumber}</Detail>
-            <Detail label="Invoice date">{formatDate(bill.invoiceDate)}</Detail>
+            <Detail label="Bill date">{formatDate(bill.invoiceDate)}</Detail>
+            {bill.modifiedBillDate && <Detail label="Modified bill date">{formatDate(bill.modifiedBillDate)}</Detail>}
             <Detail label="Purchase date">{formatDate(bill.purchaseDate)}</Detail>
             <Detail label="Financial year">{bill.financialYear?.name}</Detail>
           </DetailsList>
@@ -313,18 +281,7 @@ export function PurchaseBillDetailsPage() {
       </div>
       <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
         <div className="grid gap-4">
-          <DocumentRecord document={bill}>
-            {bill.cancelledAt && (
-              <>
-                <Detail label="Corrected">
-                  {[formatTimestamp(bill.cancelledAt), nameOf(bill.cancelledById)].filter(Boolean).join(", by ")}
-                </Detail>
-                <Detail label="Reason for the correction" wide>
-                  {bill.cancellationReason ?? undefined}
-                </Detail>
-              </>
-            )}
-          </DocumentRecord>
+          <DocumentRecord document={bill} />
           <PermissionGuard require={["purchase-returns:view"]}>
             {isConfirmed && <ReturnsOfBill bill={bill} />}
           </PermissionGuard>
@@ -345,6 +302,11 @@ export function PurchaseBillDetailsPage() {
           <p className="text-sm text-muted-foreground">Your role does not show purchase prices and amounts.</p>
         )}
       </div>
+      {bill.revision > 0 && (
+        <div className="mt-4">
+          <CorrectionHistory billId={bill.id} revision={bill.revision} />
+        </div>
+      )}
       {dialogs}
       {printout}
     </>

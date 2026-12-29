@@ -8,7 +8,12 @@ import {
   ListPurchaseBillsDto,
   UpdatePurchaseBillDto,
 } from "./dto/purchase-bill.dto.ts";
-import { type PurchaseBill, type PurchaseBillDetails, PurchaseBillsService } from "./purchase-bills.service.ts";
+import {
+  type PurchaseBill,
+  type PurchaseBillDetails,
+  PurchaseBillsService,
+  type PurchaseCorrectionView,
+} from "./purchase-bills.service.ts";
 
 /** Bills of suppliers. The service leaves out every amount for users who may not see costs. */
 @Controller("purchase-bills")
@@ -26,6 +31,13 @@ export class PurchaseBillsController {
   @Get(":id")
   async get(@Param("id", ParseUUIDPipe) id: string): Promise<PurchaseBillDetails> {
     return this.bills.get(id);
+  }
+
+  /** The history of a corrected bill. */
+  @Permissions(["purchases:view"])
+  @Get(":id/corrections")
+  async corrections(@Param("id", ParseUUIDPipe) id: string): Promise<PurchaseCorrectionView[]> {
+    return this.bills.corrections(id);
   }
 
   @Permissions(["purchases:create"])
@@ -65,9 +77,10 @@ export class PurchaseBillsController {
     return new ApiSuccess(await this.bills.confirm(id, key), { message: "Purchase bill confirmed" });
   }
 
-  /** Corrects a confirmed bill. The answer is the bill that takes its place. */
+  /** Corrects a confirmed bill, which keeps its number and dates. */
   @Permissions(["purchases:update", "purchases:cancel", "purchases:confirm"])
   @Post(":id/amend")
+  @HttpCode(200)
   async amend(
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: AmendPurchaseBillDto,

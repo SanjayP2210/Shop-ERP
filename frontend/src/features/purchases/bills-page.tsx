@@ -74,10 +74,17 @@ export function PurchaseBillsPage() {
     },
     {
       id: "invoiceDate",
-      header: "Invoice date",
+      header: "Bill date",
       sort: "invoiceDate",
       hideBelow: "5xl",
-      cell: ({ invoiceDate }) => formatDate(invoiceDate),
+      cell: ({ invoiceDate, modifiedBillDate }) => (
+        <>
+          {formatDate(invoiceDate)}
+          {modifiedBillDate && (
+            <span className="block text-xs text-muted-foreground">Modified {formatDate(modifiedBillDate)}</span>
+          )}
+        </>
+      ),
     },
     {
       id: "purchaseDate",

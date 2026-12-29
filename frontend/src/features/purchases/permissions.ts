@@ -9,7 +9,7 @@ export const EDIT_BILLS = [
   "products:view",
 ] as const satisfies Requirement;
 
-/** Correcting a confirmed bill cancels it and confirms another. Its prices are needed to enter it again. */
+/** A correction takes back what a confirmed bill said and confirms the rest again. Its prices are needed for that. */
 export const AMEND_BILLS = [
   ...EDIT_BILLS,
   "purchases:cancel",

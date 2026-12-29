@@ -12,6 +12,15 @@ export interface SupplierLedgerPosting {
   description: string;
 }
 
+export interface SupplierLedgerCorrection {
+  supplierId: string;
+  purchaseCorrectionId: string;
+  date: BusinessDate;
+  /** Of the total of the bill. */
+  difference: Decimal;
+  description: string;
+}
+
 @Injectable()
 export class SupplierLedgerService {
   /** A purchase raises what the business owes the supplier (credit), a return lowers it (debit). */
@@ -37,28 +46,21 @@ export class SupplierLedgerService {
     });
   }
 
-  /**
-   * Takes back the entry of a cancelled purchase with an opposite one that names it. A purchase of nothing has no
-   * entry. The database refuses to reverse an entry twice.
-   */
-  async reversePurchase(
+  /** What a corrected purchase bill makes the business owe more, or less. The entries before stay as they are. */
+  async postCorrection(
     tx: TenantClient,
     { tenantId, userId }: TenantScope,
-    { purchaseId, date, description }: { purchaseId: string; date: BusinessDate; description: string },
+    { supplierId, purchaseCorrectionId, date, difference, description }: SupplierLedgerCorrection,
   ): Promise<void> {
-    const entry = await tx.supplierLedgerEntry.findFirst({
-      where: { tenantId, purchaseId },
-      select: { id: true, supplierId: true, credit: true },
-    });
-    if (!entry) return;
+    if (difference.isZero()) return;
     await tx.supplierLedgerEntry.create({
       data: {
         tenantId,
-        supplierId: entry.supplierId,
+        supplierId,
         entryDate: toDate(date),
-        entryType: "REVERSAL",
-        debit: entry.credit,
-        reversesEntryId: entry.id,
+        entryType: "PURCHASE_CORRECTION",
+        ...(difference.isPositive() ? { credit: difference } : { debit: difference.negated() }),
+        purchaseCorrectionId,
         description,
         createdById: userId,
       },

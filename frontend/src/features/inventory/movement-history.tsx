@@ -100,7 +100,8 @@ export function MovementHistory({
       id: "in",
       header: "In",
       align: "right",
-      cell: ({ quantity }) => (isNegative(quantity) ? "" : formatQuantity(quantity)),
+      // A corrected price changes the cost of the goods, and brings none.
+      cell: ({ quantity }) => (isNegative(quantity) || !/[1-9]/.test(quantity) ? "" : formatQuantity(quantity)),
     },
     {
       id: "out",

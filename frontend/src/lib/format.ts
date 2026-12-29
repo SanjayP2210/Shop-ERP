@@ -29,6 +29,8 @@ export const formatTimestamp = (value: string) => moment.format(new Date(value))
 export const addDecimals = (values: readonly string[]) =>
   values.reduce((sum, value) => sum.plus(value), new Decimal(0)).toFixed();
 
+export const subtractDecimals = (value: string, other: string) => new Decimal(value).minus(other).toFixed();
+
 /** Today as `YYYY-MM-DD` in a time zone, or in that of the device. */
 export function today(timeZone?: string, now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
