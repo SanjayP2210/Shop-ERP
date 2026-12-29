@@ -2,7 +2,7 @@ import { cn } from "cn";
 import type { Decimal } from "decimal.js";
 import { useMemo } from "react";
 import type { Column } from "@/components/shared/data-table";
-import { useCan } from "@/lib/permissions";
+import { useCan, useMembership } from "@/lib/permissions";
 import { useListParams } from "@/lib/use-list-params";
 import {
   type Entry,
@@ -125,6 +125,7 @@ function Summary({
   purchaseReturns: Entry[] | undefined;
   expenses: ExpenseRow[] | undefined;
 }) {
+  const businessName = useMembership()?.businessName ?? "";
   const parts = useMemo(() => {
     const taxed = expenses?.filter(({ taxableAmount }) => taxableAmount !== null);
     return {
@@ -138,12 +139,11 @@ function Summary({
     ...(goodsReturned ? [] : ["purchase returns"]),
     ...(expenses ? [] : ["expenses"]),
   ];
+  const missingText = new Intl.ListFormat("en-IN").format(missing);
   return (
     <>
       {missing.length > 0 && (
-        <Notice>
-          Your role does not show {new Intl.ListFormat("en-IN").format(missing)}, so they are missing in this summary.
-        </Notice>
+        <Notice>Your role does not show {missingText}, so they are missing in this summary.</Notice>
       )}
       <Figures>
         {[parts.sales, parts.purchases, parts.expenses].map((lines) => {
@@ -166,6 +166,15 @@ function Summary({
         rows={[...parts.sales, ...parts.purchases, ...parts.expenses]}
         rowKey={({ name }) => name}
         empty=""
+        share={{
+          type: "GST summary",
+          message: [
+            `Please find the GST summary of ${businessName} for ${describePeriod(period)}.`,
+            // The file itself does not say that something is missing.
+            ...(missing.length > 0 ? [`It does not include ${missingText}.`] : []),
+            "Thank you.",
+          ].join("\n\n"),
+        }}
         file={{
           name: fileName(["gst-summary"], period),
           columns: [

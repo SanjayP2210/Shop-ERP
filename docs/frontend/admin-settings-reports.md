@@ -76,7 +76,7 @@ The list of reports also links to those that other modules already have: stock v
 
 ### Download
 
-Each of the six reports can be saved as a CSV file. It has all rows of the report, not only those of the page. The file name has the period, or the date for the stock value. A text that a spreadsheet would run as a formula is made harmless.
+Each of the six reports can be saved as a CSV file. It has all rows of the report, not only those of the page. The file name has the period, or the date for the stock value. A text that a spreadsheet would run as a formula is made harmless. The GST summary can also be [shared on WhatsApp](whatsapp-sharing.md).
 
 ### Not available
 

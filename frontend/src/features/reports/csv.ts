@@ -19,14 +19,7 @@ export function toCsv<Row>(columns: readonly CsvColumn<Row>[], rows: readonly Ro
   return lines.map((line) => `${line.map(field).join(",")}\r\n`).join("");
 }
 
-/** Lets the browser save a file. Nothing is sent. */
-export function downloadCsv(name: string, csv: string): void {
+/** The file of a report, the same whether it is downloaded or shared. */
+export const csvFile = (name: string, csv: string): File =>
   // Without the mark at the start, Excel does not read the text as UTF-8.
-  const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${name}.csv`;
-  link.click();
-  // Some browsers read the file only after the click.
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
+  new File(["\uFEFF", csv], `${name}.csv`, { type: "text/csv" });
