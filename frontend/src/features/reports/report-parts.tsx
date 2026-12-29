@@ -189,7 +189,7 @@ export function ReportTable<Row>({
               {share && (
                 <ShareExportButton
                   title={`Share the ${share.type} on WhatsApp`}
-                  prepare={() => ({ file: makeFile(), type: `${share.type} (CSV)`, message: share.message })}
+                  prepare={() => ({ file: makeFile(), message: share.message })}
                 />
               )}
             </div>

@@ -48,7 +48,6 @@ export function ShareSaleDialog({ sale, onClose }: { sale: Sale; onClose: () => 
     <ShareBillDialog
       number={sale.invoiceNumber ?? ""}
       type="Sales bill"
-      noun="customer"
       bill={sales.useDetails(sale.id, { fresh: "once" })}
       party={customers.useDetails(sale.customerId, { fresh: "once" })}
       editPath={mayUpdate ? `/customers/${sale.customerId}/edit` : undefined}

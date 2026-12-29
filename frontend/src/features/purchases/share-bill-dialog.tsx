@@ -48,7 +48,6 @@ export function SharePurchaseBillDialog({ bill, onClose }: { bill: Bill; onClose
     <ShareBillDialog
       number={bill.purchaseNumber ?? ""}
       type="Purchase bill"
-      noun="supplier"
       bill={bills.useDetails(bill.id, { fresh: "once" })}
       party={suppliers.useDetails(bill.supplierId, { fresh: "once" })}
       editPath={mayUpdate ? `/suppliers/${bill.supplierId}/edit` : undefined}

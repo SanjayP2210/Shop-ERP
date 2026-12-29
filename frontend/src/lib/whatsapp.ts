@@ -38,11 +38,11 @@ export function openWhatsApp(link: string): boolean {
   return true;
 }
 
+export const hasShareMenu = (): boolean =>
+  typeof navigator.share === "function" && typeof navigator.canShare === "function";
+
 /** Whether this browser says that it can hand such a file to other apps. Many on computers cannot. */
-export const canShareFile = (file: File): boolean =>
-  typeof navigator.share === "function" &&
-  typeof navigator.canShare === "function" &&
-  navigator.canShare({ files: [file] });
+export const canShareFile = (file: File): boolean => hasShareMenu() && navigator.canShare({ files: [file] });
 
 /** False if the browser does not allow it. */
 export async function copyText(text: string): Promise<boolean> {

@@ -22,13 +22,11 @@ interface Bill {
  * Shares a confirmed bill as a PDF with the customer or supplier on it. Both are read again first, so that neither an
  * old number nor a bill that was cancelled meanwhile is used.
  *
- * @param noun For example "customer".
  * @param editPath Where the number can be corrected. Undefined if the user may not do that.
  */
 export function ShareBillDialog<Details extends Bill>({
   number,
   type,
-  noun,
   bill,
   party,
   editPath,
@@ -38,7 +36,6 @@ export function ShareBillDialog<Details extends Bill>({
 }: {
   number: string;
   type: string;
-  noun: string;
   bill: Loaded<Details>;
   party: Loaded<Recipient & { alternatePhone: string | null }>;
   editPath: string | undefined;
@@ -78,23 +75,22 @@ export function ShareBillDialog<Details extends Bill>({
   return (
     <WhatsAppShareDialog
       title={`Share ${number} on WhatsApp`}
-      document={saved && pdf.data && { file: pdf.data, type: `${type} (PDF)`, message: toMessage(saved) }}
+      document={saved && pdf.data && { file: pdf.data, message: toMessage(saved) }}
       recipient={contact && { name: contact.name, phone: phone ?? null }}
       problem={problem}
       onRetry={error ? retry : undefined}
       recipientNote={
-        <p>
-          {phone
-            ? `The number of this ${noun} is not one that WhatsApp can use. It needs an Indian mobile number, or a number with + and its country code.`
-            : `This ${noun} has no mobile number.`}{" "}
-          {editPath ? (
-            <Link to={editPath} className="font-medium underline">
-              Update the {noun}
-            </Link>
-          ) : (
-            `Ask somebody who may change the ${noun} to correct it.`
+        <>
+          {phone ? `${phone} does not work with WhatsApp` : "No mobile number"}
+          {editPath && (
+            <>
+              {" · "}
+              <Link to={editPath} className="font-medium text-foreground underline">
+                {phone ? "Change number" : "Add number"}
+              </Link>
+            </>
           )}
-        </p>
+        </>
       }
       onClose={onClose}
     />

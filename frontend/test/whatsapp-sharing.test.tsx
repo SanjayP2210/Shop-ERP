@@ -24,7 +24,8 @@ const purchaseRoutes = {
 };
 const SHARE_SALE = "Share INV/26-27/00001 on WhatsApp";
 const SHARE_BILL = "Share PUR/26-27/00001 on WhatsApp";
-const SHARE = "Share file and message";
+const SHARE = "Share on WhatsApp";
+const OTHER_WAY = "WhatsApp not in the list?";
 const DOWNLOAD = "Download and open WhatsApp";
 
 async function openSale(routes: Parameters<typeof openAs>[2] = {}, permissions?: readonly string[]) {
@@ -37,6 +38,8 @@ async function openPurchase(routes: Parameters<typeof openAs>[2] = {}) {
   await opened.user.click(await screen.findByRole("button", { name: SHARE_BILL }));
   return { ...opened, dialog: within(await screen.findByRole("dialog", { name: SHARE_BILL })) };
 }
+const messageOf = (dialog: Pick<typeof screen, "getByRole">) =>
+  dialog.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" }).value;
 const saysNothingIsSent = () => expect(screen.queryByText(/message (was )?sent\b(?!\.)|successfully/i)).toBeNull();
 
 describe("sharing a sales bill", () => {
@@ -47,10 +50,9 @@ describe("sharing a sales bill", () => {
     expect(await dialog.findByText("Sales-bill-INV-26-27-00001.pdf")).toBeVisible();
     expect(dialog.getByText("Example Hospital")).toBeVisible();
     expect(dialog.getByText("+91 98000 00001")).toBeVisible();
-    expect(dialog.getByText("Sales bill (PDF)")).toBeVisible();
     const message =
       "Dear Example Hospital,\n\nPlease find your sales invoice INV/26-27/00001 from First Shop.\n\nThank you for your business.";
-    expect(dialog.getByText(/^Dear/).textContent).toBe(message);
+    expect(messageOf(dialog)).toBe(message);
     expect(api.to("GET /customers/customer-1")).toHaveLength(1);
     expect(api.to("GET /sales/sale-1")).toHaveLength(1);
     expect([links, files]).toEqual([[], []]);
@@ -60,7 +62,7 @@ describe("sharing a sales bill", () => {
     expect(links).toHaveLength(1);
     expect(links[0]?.pathname).toBe("/919800000001");
     expect(links[0]?.searchParams.get("text")).toBe(message);
-    expect(dialog.getByRole("status")).toHaveTextContent(/WhatsApp opened.*cannot see whether the message was sent/);
+    expect(dialog.getByRole("status")).toHaveTextContent(/WhatsApp opened. Attach Sales-bill-INV-26-27-00001.pdf/);
     saysNothingIsSent();
     // Nothing is changed by sharing, and the list stays as it was.
     expect(api.calls.filter(({ method }) => method !== "GET").map(({ path }) => path)).toEqual(["/auth/refresh"]);
@@ -71,7 +73,7 @@ describe("sharing a sales bill", () => {
     const shares = catchShares();
     const { dialog, user } = await openSale();
     await user.click(await dialog.findByRole("button", { name: SHARE }));
-    expect(await dialog.findByText(/handed to the app.*cannot see whether/)).toBeVisible();
+    expect(await dialog.findByText(/Handed to the app/)).toBeVisible();
     expect(shares).toHaveLength(1);
     const texts = await pdfTexts(shares[0]!.files![0]!);
     expect(texts).toEqual(expect.arrayContaining(["INV/26-27/00001", "Example Hospital", "2,580.36", "2,890.00"]));
@@ -83,8 +85,8 @@ describe("sharing a sales bill", () => {
     const shares = catchShares();
     const { dialog, user } = await openSale();
     await user.click(await dialog.findByRole("button", { name: SHARE }));
-    expect(await dialog.findByText(/^Message copied\..*paste the message after choosing the contact/)).toBeVisible();
-    const message = dialog.getByText(/^Dear/).textContent;
+    expect(await dialog.findByText(/^Message copied\. Paste it/)).toBeVisible();
+    const message = messageOf(dialog);
     expect(shares[0]?.files).toHaveLength(1);
     expect(shares[0]?.text).toBe(message);
     expect(await navigator.clipboard.readText()).toBe(message);
@@ -96,9 +98,49 @@ describe("sharing a sales bill", () => {
     vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new DOMException("", "NotAllowedError"));
     await user.click(await dialog.findByRole("button", { name: SHARE }));
     expect(await dialog.findByText(/The message could not be copied/)).toBeVisible();
-    expect(await dialog.findByText(/handed to the app/)).toBeVisible();
+    expect(await dialog.findByText(/Handed to the app/)).toBeVisible();
     expect(dialog.queryByText(/^Message copied/)).toBeNull();
     expect(shares).toHaveLength(1);
+  });
+
+  it("shares the message as the user changed it, once", async () => {
+    const shares = catchShares();
+    const { dialog, user } = await openSale();
+    const field = await dialog.findByRole("textbox", { name: "Message" });
+    await user.clear(field);
+    expect(dialog.queryByRole("note")).toBeNull();
+    expect(dialog.getByRole("button", { name: "Copy" })).toBeDisabled();
+    await user.type(field, "Bill attached");
+    await user.click(dialog.getByRole("button", { name: SHARE }));
+    await waitFor(() => expect(shares[0]?.text).toBe("Bill attached"));
+    await user.click(await dialog.findByRole("button", { name: "Done" }));
+    await user.click(screen.getByRole("button", { name: SHARE_SALE }));
+    expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue(
+      "Dear Example Hospital,\n\nPlease find your sales invoice INV/26-27/00001 from First Shop.\n\nThank you for your business.",
+    );
+  });
+
+  it("copies the message on demand", async () => {
+    const { dialog, user } = await openSale();
+    await user.click(await dialog.findByRole("button", { name: "Copy" }));
+    expect(await dialog.findByRole("button", { name: "Copied" })).toBeVisible();
+    expect(await navigator.clipboard.readText()).toBe(messageOf(dialog));
+  });
+
+  it("previews exactly the PDF that is shared", async () => {
+    const shares = catchShares();
+    const shown: Blob[] = [];
+    Object.assign(URL, {
+      createObjectURL: (file: Blob) => (shown.push(file), "blob:preview"),
+      revokeObjectURL: () => undefined,
+    });
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const { dialog, user } = await openSale();
+    await user.click(await dialog.findByRole("button", { name: "Preview" }));
+    expect(open).toHaveBeenCalledWith("blob:preview", "_blank");
+    expect(shares).toHaveLength(0);
+    await user.click(dialog.getByRole("button", { name: SHARE }));
+    await waitFor(() => expect(shares[0]?.files?.[0]).toBe(shown[0]));
   });
 
   it("is offered for confirmed bills only", async () => {
@@ -120,9 +162,9 @@ describe("sharing a sales bill", () => {
     const { dialog, user, location } = await openSale({
       "GET /customers/:id": () => ok({ ...customer, phone: null }),
     });
-    expect(await dialog.findByText(/has no mobile number/)).toBeVisible();
+    expect(await dialog.findByText(/No mobile number/)).toBeVisible();
     expect(dialog.getByRole("button", { name: DOWNLOAD })).toBeDisabled();
-    await user.click(dialog.getByRole("link", { name: "Update the customer" }));
+    await user.click(dialog.getByRole("link", { name: "Add number" }));
     await waitFor(() => expect(location()).toBe("/customers/customer-1/edit"));
   });
 
@@ -130,20 +172,23 @@ describe("sharing a sales bill", () => {
     const shares = catchShares();
     const { dialog, user } = await openSale({ "GET /customers/:id": () => ok({ ...customer, phone: null }) });
     await user.click(await dialog.findByRole("button", { name: SHARE }));
-    expect(await dialog.findByText(/handed to the app/)).toBeVisible();
+    expect(await dialog.findByText(/Handed to the app/)).toBeVisible();
     expect(shares).toHaveLength(1);
-    expect(dialog.getByText(/has no mobile number/)).toBeVisible();
+    expect(dialog.getByText(/No mobile number/)).toBeVisible();
+    await user.click(dialog.getByRole("button", { name: OTHER_WAY }));
     expect(dialog.getByRole("button", { name: DOWNLOAD })).toBeDisabled();
+    expect(dialog.getByText(/needs a mobile number/)).toBeVisible();
   });
 
   it("explains a number that WhatsApp cannot use, without a link for users who may not correct it", async () => {
     catchShares();
-    const { dialog } = await openSale({ "GET /customers/:id": () => ok({ ...customer, phone: "07926580000" }) }, [
+    const { dialog, user } = await openSale({ "GET /customers/:id": () => ok({ ...customer, phone: "07926580000" }) }, [
       "sales:view",
       "customers:view",
     ]);
-    expect(await dialog.findByText(/not one that WhatsApp can use/)).toBeVisible();
+    expect(await dialog.findByText(/07926580000 does not work with WhatsApp/)).toBeVisible();
     expect(dialog.queryByRole("link")).toBeNull();
+    await user.click(dialog.getByRole("button", { name: OTHER_WAY }));
     expect(dialog.getByRole("button", { name: DOWNLOAD })).toBeDisabled();
     expect(dialog.getByRole("button", { name: SHARE })).toBeEnabled();
   });
@@ -180,7 +225,7 @@ describe("sharing a sales bill", () => {
     const { dialog, user } = await openSale();
     await user.click(await dialog.findByRole("button", { name: SHARE }));
     expect(await dialog.findByText(/Sharing was cancelled/)).toBeVisible();
-    await user.click(dialog.getByRole("button", { name: "Cancel" }));
+    await user.click(dialog.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -201,7 +246,7 @@ describe("sharing a sales bill", () => {
     expect(shares).toHaveLength(1);
     expect(button).toBeDisabled();
     finish();
-    await waitFor(() => expect(button).toBeEnabled());
+    expect(await dialog.findByRole("button", { name: "Share again" })).toBeEnabled();
   });
 
   it("gives a link if the browser blocks WhatsApp", async () => {
@@ -227,7 +272,7 @@ describe("sharing a purchase bill", () => {
     expect(dialog.getByText("Sample Distributors")).toBeVisible();
     expect(dialog.getByText("+91 98000 00001")).toBeVisible();
     expect(api.to("GET /suppliers/supplier-1")).toHaveLength(1);
-    expect(dialog.getByText(/^Dear/).textContent).toBe(
+    expect(messageOf(dialog)).toBe(
       "Dear Sample Distributors,\n\nPlease find the purchase bill PUR/26-27/00001 (your invoice AB/1207) from First Shop.\n\nThank you.",
     );
     await user.click(dialog.getByRole("button", { name: SHARE }));
@@ -237,15 +282,12 @@ describe("sharing a purchase bill", () => {
   });
 
   it.each([
-    [null, /has no mobile number/],
-    ["07926580000", /not one that WhatsApp can use/],
-  ])("leads to the supplier if the number is %s", async (phone, message) => {
+    [null, /No mobile number/, "Add number"],
+    ["07926580000", /07926580000 does not work with WhatsApp/, "Change number"],
+  ])("leads to the supplier if the number is %s", async (phone, message, link) => {
     const { dialog } = await openPurchase({ "GET /suppliers/:id": () => ok({ ...supplier, phone }) });
     expect(await dialog.findByText(message)).toBeVisible();
-    expect(dialog.getByRole("link", { name: "Update the supplier" })).toHaveAttribute(
-      "href",
-      "/suppliers/supplier-1/edit",
-    );
+    expect(dialog.getByRole("link", { name: link })).toHaveAttribute("href", "/suppliers/supplier-1/edit");
     expect(dialog.getByRole("button", { name: DOWNLOAD })).toBeDisabled();
   });
 
@@ -288,6 +330,7 @@ describe("sharing the GST summary", () => {
     const { dialog, user } = await open();
     expect(dialog.getByText("gst-summary-2026-12-01-to-2026-12-31.csv")).toBeVisible();
     expect(dialog.getByRole("button", { name: SHARE })).toBeEnabled();
+    await user.click(dialog.getByRole("button", { name: OTHER_WAY }));
     expect(dialog.getByRole("button", { name: DOWNLOAD })).toBeDisabled();
     const phone = dialog.getByRole("textbox", { name: "Mobile number" });
     await user.type(phone, "12345");
@@ -325,8 +368,6 @@ describe("sharing the GST summary", () => {
 
   it("tells the recipient what the role of the user leaves out", async () => {
     const { dialog } = await open(["reports:view-financial", "sales:view", "purchases:view", "inventory:view-cost"]);
-    expect(dialog.getByText(/^Dear/)).toHaveTextContent(
-      "It does not include credit notes, purchase returns and expenses.",
-    );
+    expect(messageOf(dialog)).toContain("It does not include credit notes, purchase returns and expenses.");
   });
 });
