@@ -12,7 +12,7 @@ Table `audit_logs`, model `AuditLog` in [audit.prisma](../backend/prisma/schema/
 | --- | --- | --- | --- |
 | `id` | uuid | No | UUID version 7 |
 | `tenant_id` | uuid | No | The business |
-| `user_id` | uuid | Yes | Who acted. Empty only for `business.reactivate`, which an operator runs |
+| `user_id` | uuid | Yes | Who acted. Empty only for `business.reactivate`, `business.update-bank-details`, `business.update-qr-image`, `business.remove-qr-image`, which an operator runs |
 | `action` | varchar(100) | No | `<subject>.<verb>`, for example `sale.cancel` |
 | `entity_type` | varchar(100) | No | `snake_case`, for example `purchase_return` |
 | `entity_id` | uuid | No | No foreign key, because any record can be audited. A deleted draft no longer exists |
@@ -28,7 +28,7 @@ Table `audit_logs`, model `AuditLog` in [audit.prisma](../backend/prisma/schema/
 
 `AuditService.record(tx, entry)` in [audit.service.ts](../backend/src/modules/audit/audit.service.ts) writes in the transaction of the change. Business, user and request come from the verified request context, never from the caller. [Reactivation](architecture/business-management.md#reactivation) runs outside a request and writes its record itself.
 
-There are 89 actions on 24 entity types:
+There are 92 actions on 24 entity types:
 
 | Module | Entity type | Actions |
 | --- | --- | --- |
@@ -481,7 +481,7 @@ The result is the [classification](#classification).
 
 | File | Covers |
 | --- | --- |
-| [value-visibility.spec.ts](../backend/src/modules/audit-logs/value-visibility.spec.ts) | All 89 actions on their entity types, unknown events, nested costs, secrets |
+| [value-visibility.spec.ts](../backend/src/modules/audit-logs/value-visibility.spec.ts) | All 92 actions on their entity types, unknown events, nested costs, secrets |
 | [audit-logs.service.spec.ts](../backend/src/modules/audit-logs/audit-logs.service.spec.ts) | The answer for one record, with and without its values, and that no empty page is read |
 | [list-audit-logs.dto.spec.ts](../backend/src/modules/audit-logs/dto/list-audit-logs.dto.spec.ts) | Pages and filters |
 | [business-date.spec.ts](../backend/src/common/business-date.spec.ts) | The start of a day, also where the clocks change |
