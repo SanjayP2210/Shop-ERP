@@ -12,7 +12,7 @@ Table `audit_logs`, model `AuditLog` in [audit.prisma](../backend/prisma/schema/
 | --- | --- | --- | --- |
 | `id` | uuid | No | UUID version 7 |
 | `tenant_id` | uuid | No | The business |
-| `user_id` | uuid | Yes | Who acted. Empty only for `business.reactivate`, `business.update-bank-details`, `business.update-qr-image`, `business.remove-qr-image`, which an operator runs |
+| `user_id` | uuid | Yes | Who acted. Empty only for `business.reactivate`, which an operator runs |
 | `action` | varchar(100) | No | `<subject>.<verb>`, for example `sale.cancel` |
 | `entity_type` | varchar(100) | No | `snake_case`, for example `purchase_return` |
 | `entity_id` | uuid | No | No foreign key, because any record can be audited. A deleted draft no longer exists |
@@ -32,7 +32,7 @@ There are 92 actions on 24 entity types:
 
 | Module | Entity type | Actions |
 | --- | --- | --- |
-| `tenants` | `business` | `business.update`, `.update-settings`, `.deactivate`, `.reactivate` |
+| `tenants` | `business` | `business.update`, `.update-settings`, `.deactivate`, `.reactivate`, `.update-bank-details`, `.update-qr-image`, `.remove-qr-image` |
 | `access` | `business_membership` | `member.add`, `.change-role`, `.activate`, `.deactivate` |
 | `catalog` | `product_category`, `brand`, `unit` | `category.*`, `brand.*`, `unit.*`: `create`, `update`, `activate`, `deactivate` |
 | `catalog` | `product` | `product.create`, `.update`, `.update-prices`, `.activate`, `.deactivate` |
