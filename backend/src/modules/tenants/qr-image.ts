@@ -26,13 +26,15 @@ const JPEG_SIGNATURE = Buffer.from([0xff, 0xd8, 0xff]);
  * followed to its end.
  */
 export async function checkQrImage(body: unknown): Promise<QrImageType> {
-  if (!Buffer.isBuffer(body) || body.length > QR_IMAGE_MAX_BYTES) throw notAnImage();
-  if (startsWith(body, PNG_SIGNATURE)) {
-    await checkPng(body);
+  if (!Buffer.isBuffer(body) || body.byteLength > QR_IMAGE_MAX_BYTES) throw notAnImage();
+  // Certainly bytes from here on, also for CodeQL, which does not know the check above.
+  const image = Buffer.from(body);
+  if (startsWith(image, PNG_SIGNATURE)) {
+    await checkPng(image);
     return "image/png";
   }
-  if (startsWith(body, JPEG_SIGNATURE)) {
-    checkJpeg(body);
+  if (startsWith(image, JPEG_SIGNATURE)) {
+    checkJpeg(image);
     return "image/jpeg";
   }
   throw notAnImage();
