@@ -115,7 +115,7 @@ describe("navigation", () => {
     const { user } = await openAs(undefined, "/categories", { "GET /product-categories": () => page([category]) });
     await user.click(await screen.findByRole("button", { name: "Toggle navigation" }));
     expect(screen.queryByText("Sale Bill")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "11. Product Master" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Product Master" })).toBeInTheDocument();
     expect(localStorage.getItem("shop-erp.sidebar-collapsed")).toBe("true");
   });
 

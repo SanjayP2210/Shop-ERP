@@ -63,8 +63,6 @@ export interface NavigationItem {
   require?: Requirement;
   /** What the page calls itself, if the menu calls it something else. The search finds it by both. */
   pageName?: string;
-  /** The place in the main menu. It is the same for everybody, also for users who do not see every item. */
-  number?: number;
 }
 
 export interface NavigationSection {
@@ -120,7 +118,7 @@ const MAIN_MENU: readonly NavigationItem[] = [
 ];
 
 const NAVIGATION: readonly NavigationSection[] = [
-  { label: "Main Menu", items: MAIN_MENU.map((item, index) => ({ ...item, number: index + 1 })) },
+  { label: "Main Menu", items: MAIN_MENU },
   {
     label: "Masters",
     items: [

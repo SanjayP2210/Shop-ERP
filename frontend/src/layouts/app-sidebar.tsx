@@ -18,7 +18,7 @@ function Item({
   isCollapsed: boolean;
   onNavigate?: () => void;
 }) {
-  const { label, icon: Icon, to, number } = item;
+  const { label, icon: Icon, to } = item;
   if (!to) {
     return (
       <span aria-disabled="true" className={cn(ITEM, "text-muted-foreground/80")}>
@@ -34,25 +34,19 @@ function Item({
       </span>
     );
   }
-  const name = number === undefined ? label : `${number}. ${label}`;
   const link = (
     <Link
       to={to}
-      aria-label={isCollapsed || number !== undefined ? name : undefined}
+      aria-label={isCollapsed ? label : undefined}
       aria-current={isCurrent ? "page" : undefined}
       onClick={onNavigate}
       className={cn(
         ITEM,
         "outline-none focus-visible:ring-2 focus-visible:ring-ring",
         isCurrent ? "bg-primary/10 font-medium text-primary" : "text-foreground/80 hover:bg-accent",
-        isCollapsed && (number === undefined ? "justify-center px-0" : "justify-center gap-1 px-0"),
+        isCollapsed && "justify-center px-0",
       )}
     >
-      {number !== undefined && (
-        <span className={cn("shrink-0 text-right tabular-nums", isCollapsed ? "w-4 text-xs" : "w-5")}>
-          {isCollapsed ? number : `${number}.`}
-        </span>
-      )}
       <Icon className="size-4 shrink-0" aria-hidden />
       {!isCollapsed && <span className="truncate">{label}</span>}
     </Link>
@@ -61,7 +55,7 @@ function Item({
   return (
     <Tooltip>
       <TooltipTrigger asChild>{link}</TooltipTrigger>
-      <TooltipContent side="right">{name}</TooltipContent>
+      <TooltipContent side="right">{label}</TooltipContent>
     </Tooltip>
   );
 }

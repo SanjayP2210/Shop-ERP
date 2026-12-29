@@ -2,19 +2,19 @@ import { screen, within } from "@testing-library/react";
 import { ok, page } from "./api";
 import { category } from "./records";
 
-/** The approved main menu: the name of each item with its number, its path, and the heading of its page. */
+/** The approved main menu: the name of each item, its path, and the heading of its page. */
 export const MENU = [
-  ["1. Dashboard", "/", "Dashboard"],
-  ["2. Counter Sell", "/counter-sale", "Counter sale"],
-  ["3. Sale Bill", "/sales-bills", "Sales bills"],
-  ["4. Purchase Bill", "/purchase-bills", "Purchase bills"],
-  ["5. Debtor Outstanding", "/customer-outstanding", "Debtor outstanding"],
-  ["6. Creditor Outstanding", "/supplier-outstanding", "Creditor outstanding"],
-  ["7. Debtor Receipts", "/customer-receipts", "Debtor receipts"],
-  ["8. Creditor Payments", "/supplier-payments", "Creditor payments"],
-  ["9. Stock", "/stock", "Stock list"],
-  ["10. Reports Menu", "/reports", "Reports"],
-  ["11. Product Master", "/products", "Products"],
+  ["Dashboard", "/", "Dashboard"],
+  ["Counter Sell", "/counter-sale", "Counter sale"],
+  ["Sale Bill", "/sales-bills", "Sales bills"],
+  ["Purchase Bill", "/purchase-bills", "Purchase bills"],
+  ["Debtor Outstanding", "/customer-outstanding", "Debtor outstanding"],
+  ["Creditor Outstanding", "/supplier-outstanding", "Creditor outstanding"],
+  ["Debtor Receipts", "/customer-receipts", "Debtor receipts"],
+  ["Creditor Payments", "/supplier-payments", "Creditor payments"],
+  ["Stock", "/stock", "Stock list"],
+  ["Reports Menu", "/reports", "Reports"],
+  ["Product Master", "/products", "Products"],
 ] as const;
 
 export const routes = {
