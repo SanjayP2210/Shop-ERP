@@ -25,7 +25,6 @@ const purchaseRoutes = {
 const SHARE_SALE = "Share INV/26-27/00001 on WhatsApp";
 const SHARE_BILL = "Share PUR/26-27/00001 on WhatsApp";
 const SHARE = "Share on WhatsApp";
-const OTHER_WAY = "WhatsApp not in the list?";
 const DOWNLOAD = "Download and open WhatsApp";
 
 async function openSale(routes: Parameters<typeof openAs>[2] = {}, permissions?: readonly string[]) {
@@ -175,20 +174,18 @@ describe("sharing a sales bill", () => {
     expect(await dialog.findByText(/Handed to the app/)).toBeVisible();
     expect(shares).toHaveLength(1);
     expect(dialog.getByText(/No mobile number/)).toBeVisible();
-    await user.click(dialog.getByRole("button", { name: OTHER_WAY }));
     expect(dialog.getByRole("button", { name: DOWNLOAD })).toBeDisabled();
     expect(dialog.getByText(/needs a mobile number/)).toBeVisible();
   });
 
   it("explains a number that WhatsApp cannot use, without a link for users who may not correct it", async () => {
     catchShares();
-    const { dialog, user } = await openSale({ "GET /customers/:id": () => ok({ ...customer, phone: "07926580000" }) }, [
+    const { dialog } = await openSale({ "GET /customers/:id": () => ok({ ...customer, phone: "07926580000" }) }, [
       "sales:view",
       "customers:view",
     ]);
     expect(await dialog.findByText(/07926580000 does not work with WhatsApp/)).toBeVisible();
     expect(dialog.queryByRole("link")).toBeNull();
-    await user.click(dialog.getByRole("button", { name: OTHER_WAY }));
     expect(dialog.getByRole("button", { name: DOWNLOAD })).toBeDisabled();
     expect(dialog.getByRole("button", { name: SHARE })).toBeEnabled();
   });
@@ -330,7 +327,6 @@ describe("sharing the GST summary", () => {
     const { dialog, user } = await open();
     expect(dialog.getByText("gst-summary-2026-12-01-to-2026-12-31.csv")).toBeVisible();
     expect(dialog.getByRole("button", { name: SHARE })).toBeEnabled();
-    await user.click(dialog.getByRole("button", { name: OTHER_WAY }));
     expect(dialog.getByRole("button", { name: DOWNLOAD })).toBeDisabled();
     const phone = dialog.getByRole("textbox", { name: "Mobile number" });
     await user.type(phone, "12345");

@@ -64,7 +64,6 @@ export function WhatsAppShareDialog({
 }) {
   const [outcome, setOutcome] = useState<Outcome>();
   const [isSharing, setIsSharing] = useState(false);
-  const [showsOtherWay, setShowsOtherWay] = useState(false);
   /** What the user made of the message. It is used once, and not saved. */
   const [edited, setEdited] = useState<string>();
   /** The message that was last tried to copy. */
@@ -92,7 +91,6 @@ export function WhatsAppShareDialog({
     if (message.trim()) void copyMessage();
     const result = await shareFile(document.file, message);
     setOutcome(result);
-    if (result === "failed") setShowsOtherWay(true);
     setIsSharing(false);
   };
   const downloadAndOpen = () => {
@@ -100,14 +98,6 @@ export function WhatsAppShareDialog({
     saveFile(document.file);
     setOutcome(openWhatsApp(link) ? "opened" : "blocked");
   };
-
-  const otherWay = (
-    <p className="text-center text-xs text-muted-foreground">
-      {number || !isReady
-        ? "The file is downloaded and the chat opens. Attach the file there."
-        : "This needs a mobile number, to open the chat."}
-    </p>
-  );
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -219,34 +209,22 @@ export function WhatsAppShareDialog({
               </Button>
             )}
           </div>
-          {!mayShareFile
-            ? otherWay
-            : isReady && (
-                <>
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="w-full text-muted-foreground"
-                    aria-expanded={showsOtherWay}
-                    onClick={() => setShowsOtherWay(!showsOtherWay)}
-                  >
-                    WhatsApp not in the list?
-                  </Button>
-                  {showsOtherWay && (
-                    <>
-                      <Button
-                        variant="outline"
-                        className="w-full"
-                        disabled={!link || isSharing}
-                        onClick={downloadAndOpen}
-                      >
-                        <Download /> Download and open WhatsApp
-                      </Button>
-                      {otherWay}
-                    </>
-                  )}
-                </>
-              )}
+          {mayShareFile && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="mx-auto flex"
+              disabled={!link || isSharing}
+              onClick={downloadAndOpen}
+            >
+              <Download /> Download and open WhatsApp
+            </Button>
+          )}
+          <p className="text-center text-xs text-muted-foreground">
+            {number || !isReady
+              ? "The file is downloaded and the chat opens. Attach the file there."
+              : "This needs a mobile number, to open the chat."}
+          </p>
         </div>
       </DialogContent>
     </Dialog>

@@ -11,7 +11,7 @@ Bills and the GST summary can be shared on WhatsApp. The user checks the recipie
 ## Two ways
 
 - **Share on WhatsApp** is the main button. It hands the file and the message to the share menu of the device, where the user chooses WhatsApp and the chat. It is only offered if the browser says that it can share the file. No app can be told the recipient this way, so it needs no number, and the dialog shows the saved one only to help choose the chat. The app that receives the file may ignore the message: WhatsApp on a phone took only the PDF in a test on 29 December 2026. So the message is also copied, and the dialog says to paste it.
-- **Download and open WhatsApp** is behind "WhatsApp not in the list?", and the main button where files cannot be shared. It needs a mobile number. It saves the file and opens the chat with the message typed in. A WhatsApp link cannot carry a file, so the user attaches it. If the browser blocks the new tab, the dialog shows a link.
+- **Download and open WhatsApp** is a small button below it, and the main button where files cannot be shared. It needs a mobile number. It saves the file and opens the chat with the message typed in. A WhatsApp link cannot carry a file, so the user attaches it. If the browser blocks the new tab, the dialog shows a link.
 
 A browser can offer to share a file and still refuse its type. Then the dialog shows the download.
 
