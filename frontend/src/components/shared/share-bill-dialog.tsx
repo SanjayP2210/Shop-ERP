@@ -83,7 +83,7 @@ export function ShareBillDialog<Details extends Bill>({
       problem={problem}
       onRetry={error ? retry : undefined}
       recipientNote={
-        <p role="alert" className="text-sm text-destructive">
+        <p>
           {phone
             ? `The number of this ${noun} is not one that WhatsApp can use. It needs an Indian mobile number, or a number with + and its country code.`
             : `This ${noun} has no mobile number.`}{" "}

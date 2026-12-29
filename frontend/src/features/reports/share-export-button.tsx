@@ -53,11 +53,10 @@ export function ShareExportDialog({
           <TextField
             label="Mobile number"
             type="tel"
-            required
             value={phone}
             onChange={(event) => setPhone(event.target.value)}
             error={isWrong ? "Enter an Indian mobile number, or a number with + and its country code" : undefined}
-            hint="Used once, and not saved"
+            hint="Only needed for “Download and open WhatsApp”. Not saved"
           />
         </div>
       }

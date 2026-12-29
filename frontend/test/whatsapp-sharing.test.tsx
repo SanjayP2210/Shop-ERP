@@ -83,19 +83,21 @@ describe("sharing a sales bill", () => {
     const shares = catchShares();
     const { dialog, user } = await openSale();
     await user.click(await dialog.findByRole("button", { name: SHARE }));
-    expect(await dialog.findByText(/If the message is missing there, paste it/)).toBeVisible();
+    expect(await dialog.findByText(/^Message copied\..*paste the message after choosing the contact/)).toBeVisible();
     const message = dialog.getByText(/^Dear/).textContent;
     expect(shares[0]?.files).toHaveLength(1);
     expect(shares[0]?.text).toBe(message);
     expect(await navigator.clipboard.readText()).toBe(message);
   });
 
-  it("shares without a word about pasting if the browser refuses to copy", async () => {
+  it("says so if the browser refuses to copy the message, and still shares", async () => {
     const shares = catchShares();
     const { dialog, user } = await openSale();
     vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new DOMException("", "NotAllowedError"));
     await user.click(await dialog.findByRole("button", { name: SHARE }));
-    expect(await dialog.findByText(/handed to the app/)).not.toHaveTextContent(/paste it/);
+    expect(await dialog.findByText(/The message could not be copied/)).toBeVisible();
+    expect(await dialog.findByText(/handed to the app/)).toBeVisible();
+    expect(dialog.queryByText(/^Message copied/)).toBeNull();
     expect(shares).toHaveLength(1);
   });
 
@@ -124,6 +126,16 @@ describe("sharing a sales bill", () => {
     await waitFor(() => expect(location()).toBe("/customers/customer-1/edit"));
   });
 
+  it("shares without a number, because the contact is chosen in WhatsApp", async () => {
+    const shares = catchShares();
+    const { dialog, user } = await openSale({ "GET /customers/:id": () => ok({ ...customer, phone: null }) });
+    await user.click(await dialog.findByRole("button", { name: SHARE }));
+    expect(await dialog.findByText(/handed to the app/)).toBeVisible();
+    expect(shares).toHaveLength(1);
+    expect(dialog.getByText(/has no mobile number/)).toBeVisible();
+    expect(dialog.getByRole("button", { name: DOWNLOAD })).toBeDisabled();
+  });
+
   it("explains a number that WhatsApp cannot use, without a link for users who may not correct it", async () => {
     catchShares();
     const { dialog } = await openSale({ "GET /customers/:id": () => ok({ ...customer, phone: "07926580000" }) }, [
@@ -133,7 +145,7 @@ describe("sharing a sales bill", () => {
     expect(await dialog.findByText(/not one that WhatsApp can use/)).toBeVisible();
     expect(dialog.queryByRole("link")).toBeNull();
     expect(dialog.getByRole("button", { name: DOWNLOAD })).toBeDisabled();
-    expect(dialog.getByRole("button", { name: SHARE })).toBeDisabled();
+    expect(dialog.getByRole("button", { name: SHARE })).toBeEnabled();
   });
 
   it("uses the second number if the first is a landline", async () => {
@@ -270,18 +282,21 @@ describe("sharing the GST summary", () => {
     return { ...opened, dialog: within(await screen.findByRole("dialog")) };
   };
 
-  it("needs a recipient, and shares exactly the file that is downloaded", async () => {
+  it("needs a number only to open the chat, and shares exactly the file that is downloaded", async () => {
     const files = catchDownloads();
     const shares = catchShares();
     const { dialog, user } = await open();
     expect(dialog.getByText("gst-summary-2026-12-01-to-2026-12-31.csv")).toBeVisible();
-    expect(dialog.getByRole("button", { name: SHARE })).toBeDisabled();
+    expect(dialog.getByRole("button", { name: SHARE })).toBeEnabled();
+    expect(dialog.getByRole("button", { name: DOWNLOAD })).toBeDisabled();
     const phone = dialog.getByRole("textbox", { name: "Mobile number" });
     await user.type(phone, "12345");
     expect(dialog.getByText(/Enter an Indian mobile number/)).toBeVisible();
-    expect(dialog.getByRole("button", { name: SHARE })).toBeDisabled();
+    expect(dialog.getByRole("button", { name: DOWNLOAD })).toBeDisabled();
     await user.clear(phone);
     await user.type(phone, "98000 00005");
+    expect(dialog.getByRole("button", { name: DOWNLOAD })).toBeEnabled();
+    await user.clear(phone);
     await user.type(dialog.getByRole("textbox", { name: "Recipient name" }), "Example CA");
     await user.click(dialog.getByRole("button", { name: SHARE }));
     await waitFor(() => expect(shares).toHaveLength(1));

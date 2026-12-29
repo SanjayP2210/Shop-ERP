@@ -1,4 +1,4 @@
-import { Download, Loader2, Share2 } from "lucide-react";
+import { ClipboardPaste, Download, Loader2, Share2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Detail, DetailsList } from "@/components/shared/details";
 import { FormError } from "@/components/shared/form-fields";
@@ -47,7 +47,8 @@ export interface Recipient {
  *
  * @param document Undefined while it is made.
  * @param problem Why there is no document.
- * @param recipientNote What to do about a number that is missing or wrong.
+ * @param recipientNote What to do about a number that is missing or wrong. Only opening the chat needs one: in the share
+ *   menu the user chooses the contact.
  * @param recipientFields To enter the recipient, if none is saved.
  */
 export function WhatsAppShareDialog({
@@ -71,7 +72,8 @@ export function WhatsAppShareDialog({
 }) {
   const [outcome, setOutcome] = useState<Outcome>();
   const [isSharing, setIsSharing] = useState(false);
-  const [isCopied, setIsCopied] = useState(false);
+  /** The message that was last tried to copy. */
+  const [copy, setCopy] = useState<{ message: string; isDone: boolean }>();
   const number = whatsAppNumber(recipient?.phone);
   const isReady = document !== undefined && recipient !== undefined && problem === undefined;
   const mayShareFile = isReady && canShareFile(document.file);
@@ -81,13 +83,14 @@ export function WhatsAppShareDialog({
     if (!document || isSharing) return;
     setIsSharing(true);
     setOutcome(undefined);
-    // WhatsApp may drop the message that comes with a file. Not awaited first: the share menu must open in the click.
-    const copying = copyText(document.message);
-    const result = await shareFile(document.file, document.message);
-    setIsCopied(await copying);
+    // WhatsApp may drop the message that comes with a file. Not awaited: the share menu must open in the click.
+    const { file, message } = document;
+    void copyText(message).then((isDone) => setCopy({ message, isDone }));
+    const result = await shareFile(file, message);
     setOutcome(result);
     setIsSharing(false);
   };
+  const copied = copy?.message === document?.message ? copy?.isDone : undefined;
   const downloadAndOpen = () => {
     if (!document || !link) return;
     saveFile(document.file);
@@ -122,7 +125,14 @@ export function WhatsAppShareDialog({
                 </Detail>
               </DetailsList>
             )}
-            {!number && recipientNote}
+            {!number && recipientNote && (
+              <div
+                role={mayShareFile ? undefined : "alert"}
+                className={mayShareFile ? "text-sm text-muted-foreground" : "text-sm text-destructive"}
+              >
+                {recipientNote}
+              </div>
+            )}
             <DetailsList>
               <Detail label="Document">{document.file.name}</Detail>
               <Detail label="Type">{document.type}</Detail>
@@ -130,16 +140,37 @@ export function WhatsAppShareDialog({
                 <span className="block rounded-md border bg-muted/40 p-3">{document.message}</span>
               </Detail>
             </DetailsList>
-            {number && (
-              <p className="text-sm text-muted-foreground">
-                {mayShareFile
-                  ? `“Share file and message” opens the share menu of this device. Choose WhatsApp there, and then the chat with ${displayNumber(number)}. The message is also copied, so you can paste it if WhatsApp leaves it out. If WhatsApp is not in the menu, use “Download and open WhatsApp”, and attach the file yourself.`
-                  : "This browser cannot hand a file to WhatsApp. The file is downloaded and the chat opens with the message. Attach the file there, and press send."}
-              </p>
+            {mayShareFile ? (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  “Share file and message” opens the share menu of this device. Choose WhatsApp there, and then{" "}
+                  {number ? `the chat with ${displayNumber(number)}` : "the contact"}. If WhatsApp is not in the menu,
+                  use “Download and open WhatsApp”, which needs a mobile number, and attach the file yourself.
+                </p>
+                <p
+                  role="note"
+                  className="flex gap-2 rounded-md border border-primary/40 bg-primary/5 p-3 text-sm font-medium"
+                >
+                  <ClipboardPaste className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+                  <span aria-live="polite">
+                    {copied === undefined
+                      ? "Your message is copied when you share. If WhatsApp shows only the file, paste the message after choosing the contact."
+                      : copied
+                        ? "Message copied. If WhatsApp shows only the file, paste the message after choosing the contact."
+                        : "The message could not be copied. If WhatsApp shows only the file, copy the message from here."}
+                  </span>
+                </p>
+              </>
+            ) : (
+              number && (
+                <p className="text-sm text-muted-foreground">
+                  This browser cannot hand a file to WhatsApp. The file is downloaded and the chat opens with the
+                  message. Attach the file there, and press send.
+                </p>
+              )
             )}
             <div role="status" className="text-sm font-medium empty:hidden">
-              {outcome === "shared" &&
-                `The file was handed to the app that you chose. ${isCopied ? "If the message is missing there, paste it. " : ""}${NOT_KNOWN}`}
+              {outcome === "shared" && `The file was handed to the app that you chose. ${NOT_KNOWN}`}
               {outcome === "cancelled" && "Sharing was cancelled. You can try again."}
               {outcome === "failed" &&
                 "This device could not share the file. Use “Download and open WhatsApp” instead, and attach the file in the chat."}
@@ -165,7 +196,7 @@ export function WhatsAppShareDialog({
             <Download /> Download and open WhatsApp
           </Button>
           {mayShareFile && (
-            <Button disabled={!link || isSharing} onClick={() => void share()}>
+            <Button disabled={!isReady || isSharing} onClick={() => void share()}>
               {isSharing ? <Loader2 className="animate-spin" aria-hidden /> : <Share2 />} Share file and message
             </Button>
           )}
