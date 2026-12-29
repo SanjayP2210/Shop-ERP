@@ -14,7 +14,12 @@ import { ProductLookupService } from "../catalog/index.ts";
 import { CustomersService } from "../customers/index.ts";
 import { BatchesService, StockLedgerService, mayViewCost } from "../inventory/index.ts";
 import { DocumentDatesService, DocumentNumbersService, IdempotencyService } from "../settings/index.ts";
-import { type DocumentSettings, TenantsService } from "../tenants/index.ts";
+import {
+  BankDetailsService,
+  type DocumentBankDetails,
+  type DocumentSettings,
+  TenantsService,
+} from "../tenants/index.ts";
 import { type DispatchState, dispatchStatus } from "./dispatch-status.ts";
 import { assertQuantityFits, given, json, lockSaleRow, notDraft } from "./documents.ts";
 import type { CreateSaleDto, ListSalesDto, UpdateSaleDto } from "./dto/sale.dto.ts";
@@ -97,6 +102,10 @@ const SELLER = {
   sellerGstin: true,
   sellerStateCode: true,
   sellerAddress: true,
+  sellerPhone: true,
+  sellerEmail: true,
+  sellerPan: true,
+  sellerDrugLicenceNumbers: true,
   billingAddress: true,
   shippingAddress: true,
 } satisfies Prisma.SaleSelect;
@@ -152,6 +161,7 @@ export class SalesService {
   constructor(
     private readonly database: TenantDatabase,
     private readonly tenants: TenantsService,
+    private readonly bankDetails: BankDetailsService,
     private readonly customers: CustomersService,
     private readonly products: ProductLookupService,
     private readonly dates: DocumentDatesService,
@@ -196,6 +206,18 @@ export class SalesService {
 
   async get(id: string): Promise<SaleDetails> {
     return this.database.run((tx, { tenantId }) => this.find(tx, tenantId, id));
+  }
+
+  /**
+   * Where the customer pays an issued invoice, as it was when the invoice was confirmed. Null if the business had
+   * entered nothing then. Apart from the sale, so that the account number is only read to show the invoice.
+   */
+  async invoiceBankDetails(id: string): Promise<DocumentBankDetails | null> {
+    return this.database.run(async (tx, { tenantId }) => {
+      const sale = await tx.sale.findFirst({ where: { tenantId, id }, select: { bankDetailsId: true } });
+      if (!sale) throw notFound();
+      return sale.bankDetailsId ? this.bankDetails.version(tx, tenantId, sale.bankDetailsId) : null;
+    });
   }
 
   async create(request: CreateSaleDto, key: string | undefined): Promise<SavedSale> {
@@ -352,6 +374,8 @@ export class SalesService {
       where: { id, tenantId },
       data: {
         ...sale.header,
+        // The business is locked, so these are the details of this moment.
+        bankDetailsId: await this.bankDetails.currentId(tx, tenantId),
         status: "CONFIRMED",
         invoiceNumber,
         financialYearId: year.id,
@@ -534,6 +558,10 @@ export class SalesService {
         sellerGstin: settings.gstin,
         sellerStateCode: stateCode,
         sellerAddress: settings.address,
+        sellerPhone: settings.phone,
+        sellerEmail: settings.email,
+        sellerPan: settings.pan,
+        sellerDrugLicenceNumbers: settings.drugLicenceNumbers,
         customerName: customer.name,
         customerPhone: customer.phone,
         customerGstin: customer.gstin,

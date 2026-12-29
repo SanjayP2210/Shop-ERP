@@ -157,6 +157,12 @@ describe("schema rules", () => {
       assert.equal(granted.get(table), "INSERT,SELECT,UPDATE", table);
     }
     assert.equal(granted.get("dispatch_items"), "INSERT,SELECT");
+    // Versions of the bank details can go out of use, and nothing else of them can change.
+    assert.equal(granted.get("business_bank_details"), "INSERT,SELECT");
+    const { rows: columns } = await db.pool.query(`
+      SELECT column_name FROM information_schema.role_column_grants
+      WHERE grantee = 'shop_erp_app' AND table_name = 'business_bank_details' AND privilege_type = 'UPDATE'`);
+    assert.deepEqual(columns, [{ column_name: "replaced_at" }]);
     // These have drafts, which may be changed and deleted. A trigger protects every row that is no draft.
     const { rows: guards } = await db.pool.query(`
       SELECT tgrelid::regclass::text AS "table" FROM pg_trigger

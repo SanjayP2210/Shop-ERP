@@ -1,6 +1,9 @@
-import { Body, Controller, Get, HttpCode, Patch, Post } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Patch, Post, Put, Req } from "@nestjs/common";
+import type { Request } from "express";
 import { ApiSuccess } from "../../common/types/api-response.ts";
 import { Permissions } from "../access/index.ts";
+import { type BankDetails, BankDetailsService, type QrImage } from "./bank-details.service.ts";
+import { UpdateBankDetailsDto } from "./dto/bank-details.dto.ts";
 import { DeactivateBusinessDto } from "./dto/deactivate-business.dto.ts";
 import { UpdateBusinessDto } from "./dto/update-business.dto.ts";
 import { UpdateSettingsDto } from "./dto/update-settings.dto.ts";
@@ -9,7 +12,10 @@ import { type BusinessProfile, type BusinessSettings, TenantsService } from "./t
 /** The selected business. It is never named in the request; `auth/select-business` changes it. */
 @Controller("business")
 export class BusinessController {
-  constructor(private readonly tenants: TenantsService) {}
+  constructor(
+    private readonly tenants: TenantsService,
+    private readonly bankDetails: BankDetailsService,
+  ) {}
 
   @Permissions(["business:view"])
   @Get()
@@ -21,6 +27,38 @@ export class BusinessController {
   @Patch()
   async updateProfile(@Body() body: UpdateBusinessDto): Promise<ApiSuccess<BusinessProfile>> {
     return new ApiSuccess(await this.tenants.updateProfile(body), { message: "Business updated" });
+  }
+
+  /** The whole account number only for users who may change it. */
+  @Permissions(["business:view"])
+  @Get("bank-details")
+  async getBankDetails(): Promise<BankDetails> {
+    return this.bankDetails.get();
+  }
+
+  @Permissions(["business:update"])
+  @Patch("bank-details")
+  async updateBankDetails(@Body() body: UpdateBankDetailsDto): Promise<ApiSuccess<BankDetails>> {
+    return new ApiSuccess(await this.bankDetails.update(body), { message: "Bank details updated" });
+  }
+
+  @Permissions(["business:view"])
+  @Get("bank-details/qr-image")
+  async getQrImage(): Promise<QrImage> {
+    return this.bankDetails.qrImage();
+  }
+
+  /** The body is the image itself, as `image/png` or `image/jpeg`. */
+  @Permissions(["business:update"])
+  @Put("bank-details/qr-image")
+  async replaceQrImage(@Req() request: Request): Promise<ApiSuccess<BankDetails>> {
+    return new ApiSuccess(await this.bankDetails.replaceQrImage(request.body), { message: "Payment QR code saved" });
+  }
+
+  @Permissions(["business:update"])
+  @Delete("bank-details/qr-image")
+  async removeQrImage(): Promise<ApiSuccess<BankDetails>> {
+    return new ApiSuccess(await this.bankDetails.removeQrImage(), { message: "Payment QR code removed" });
   }
 
   @Permissions(["settings:view"])
