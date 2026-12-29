@@ -91,6 +91,21 @@ describe("business profile", () => {
     });
   });
 
+  it("changes the GST scheme, and says what that does to invoices", async () => {
+    const { user, api } = await openAs(undefined, EDIT_PROFILE, {
+      ...routes,
+      "PATCH /business": () => ok(profile({ isCompositionTaxpayer: true }), { message: "Business updated" }),
+    });
+    await user.click(await screen.findByLabelText("GST scheme"));
+    await user.click(await screen.findByRole("option", { name: "Composition scheme" }));
+    await user.click(screen.getByRole("button", { name: "Review changes" }));
+    const dialog = await review();
+    expect(dialog).toHaveTextContent("Was: RegularNew: Composition scheme");
+    expect(dialog).toHaveTextContent("New invoices become bills of supply");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(api.to("PATCH /business")[0]?.body).toEqual({ isCompositionTaxpayer: true }));
+  });
+
   it("warns in the review about a cleared state and a GSTIN of another state", async () => {
     const { user } = await openAs(undefined, EDIT_PROFILE, routes);
     await choose(user, /^State/, "No state");

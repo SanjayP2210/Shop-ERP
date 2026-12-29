@@ -69,7 +69,8 @@ describe("bank details in the database", () => {
     });
     for (const values of [
       { bank_details_id: second }, { bank_details_id: null }, { seller_phone: null }, { seller_email: "x@example.test" },
-      { seller_pan: "ABCDE1234F" }, { seller_drug_licence_numbers: "1" }, { seller_name: "x" },
+      { seller_pan: "ABCDE1234F" }, { seller_drug_licence_numbers: "1" }, { seller_name: "x" }, { document_type: "INVOICE" },
+      { seller_is_composition_taxpayer: true },
     ]) {
       await assertRejected(run((s) => s.update("sales", sale.id, values)), /sales/);
     }

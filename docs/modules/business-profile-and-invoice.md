@@ -1,16 +1,17 @@
 # Business Profile and Invoice
 
-What Stage 8 added: the owner, licences, bank details and payment QR code of a business, and the invoice that shows them. The rest of the profile is in [Business management](../architecture/business-management.md), and how a sale is calculated in [Sales and dispatch](sales-dispatch-management.md). The decisions are [AD-98 to AD-101](../ARCHITECTURE_DECISIONS.md#confirmed-technical-decisions).
+What Stage 8 added: the owner, licences, bank details and payment QR code of a business, and the invoice that shows them. The rest of the profile is in [Business management](../architecture/business-management.md), and how a sale is calculated in [Sales and dispatch](sales-dispatch-management.md). The decisions are [AD-98 to AD-103](../ARCHITECTURE_DECISIONS.md#confirmed-technical-decisions).
 
 ![Business profile with bank details and payment QR code](images/business-profile.png)
 
 ## Business profile
 
-All new fields are optional. A business without them works as before.
+All new fields are optional, and an existing business is taken for a regular taxpayer. A business without them works as before.
 
 | Field | Rule |
 | --- | --- |
 | `ownerName` | One line, at most 200 characters |
+| `isCompositionTaxpayer` | Whether the business is under the composition scheme. Default `false`. Decides, with the GSTIN, [what invoices are called](#title) |
 | `pan` | Five letters, four digits, a letter |
 | `drugLicenceNumbers` | All D.L. numbers in one text, separated by commas. Spaces around them, empty parts and repeats are dropped. At most 50 characters each and 500 in all |
 
@@ -45,32 +46,54 @@ A row of `business_bank_details` is one version and never changes. A change mark
 - **Only what is known.** Batch, expiry date, MRP and discount are columns only if a product of the invoice has them. Labels, the bank box and the QR code are left out without content.
 - **GST.** CGST with SGST, or IGST, whichever the sale has.
 - **Nothing is calculated.** Amounts are those of the API. The discount of a line is its own plus its share of the discount on the whole bill, as on the page of the bill.
+- **Amount in words** in the Indian way, such as Rupees One Lakh Five and Fifty Paise Only.
 - **Notes are left out,** because they can be meant for the shop only.
 - Drafts and cancelled bills have no invoice to print. If the bank details cannot be loaded, the page says so instead of showing an invoice without them.
 
 `invoiceOf` in `frontend/src/features/sales/invoice.ts` collects the content once. `invoice-sheet.tsx` shows it on paper, and `lib/bill-pdf.ts` makes the [PDF for WhatsApp](../frontend/whatsapp-sharing.md#the-pdf) from the same content.
+
+### Title
+
+It is decided at the confirmation and saved as `document_type`, so that it never changes afterwards.
+
+| Business | Goods and customer | Title | CGST Rules |
+| --- | --- | --- | --- |
+| Without a GSTIN | Any | Invoice | |
+| Composition scheme | Any | Bill of supply | 49 |
+| Regular | Only goods with a GST rate of 0 | Bill of supply | 49 |
+| Regular | Goods with and without GST, customer without a GSTIN | Invoice-cum-bill of supply | 46A |
+| Regular | Anything else | Tax invoice | 46 |
+
+- A **tax invoice** also says "Reverse charge: No", because rule 46(p) asks whether it applies. Shop ERP always charges the GST to the customer and has no sales under reverse charge.
+- A **bill of supply** has no columns or totals for GST. That of a composition taxpayer starts with "Composition taxable person, not eligible to collect tax on supplies", the words of rule 5(1)(f).
+- A composition taxpayer cannot confirm a sale with GST: `409 COMPOSITION_WITH_GST`. The products need a rate of 0 first. No calculation changed.
+
+### Details that the rules ask for
+
+Saving a draft of a business with a GSTIN warns about the address of the business and HSN codes that are missing, and about the billing address of the customer if the customer is registered or the taxable value of a tax invoice is 50,000 rupees or more. The sale can be confirmed all the same, because whether a detail is needed can depend on more than Shop ERP knows.
 
 ## Invoices keep what they showed
 
 | Saved with the sale at its confirmation | Since |
 | --- | --- |
 | Name, GSTIN, state and address of the business; name, phone number, GSTIN and addresses of the customer; products, amounts, taxes, number and date | Task 8 |
-| `seller_phone`, `seller_email`, `seller_pan`, `seller_drug_licence_numbers`, and `bank_details_id`, the version of the bank details | Stage 8 |
+| `seller_phone`, `seller_email`, `seller_pan`, `seller_drug_licence_numbers`, `seller_is_composition_taxpayer`, `document_type`, and `bank_details_id`, the version of the bank details | Stage 8 |
 
 A later change of the profile, the bank details, the QR code or the customer changes no confirmed invoice. The database refuses to change any of these columns on a confirmed sale. New invoices take the details of the moment of confirmation, not those of the draft.
 
-**Sales confirmed before Stage 8** keep empty values in the new columns, and their invoices show no phone number, email address, PAN, licences or bank details of the business. They were not filled in afterwards, because nobody recorded what was valid then.
+**Sales confirmed before Stage 8** keep empty values in the new columns, and their invoices show no phone number, email address, PAN, licences or bank details of the business, and are called "Invoice". They were not filled in afterwards, because nobody recorded what was valid then.
 
-## Migration
+## Migrations
 
-`20261229100000_business_profile_and_invoice_details` adds three nullable columns to `businesses`, five to `sales`, and the table `business_bank_details` with Row-Level Security. No row is rewritten. There are no new permissions. On a database with 2,175 rows in 48 tables, a checksum of every existing column was the same before and after.
+`20261229100000_business_profile_and_invoice_details` adds three nullable columns to `businesses`, five to `sales`, and the table `business_bank_details` with Row-Level Security. `20261229110000_invoice_document_type` adds the GST scheme to `businesses`, and the title and scheme to `sales`. No row is rewritten. There are no new permissions. On a database with 2,175 rows in 48 tables, a checksum of every existing column was the same before and after.
 
 ### Together with PR #46
 
-PR #46 is open and adds the same profile fields with the same names and rules, and `business_bank_details` as one row that is overwritten. Whichever is merged second must be adapted. If that is PR #46:
+Decided by the maintainer on 2026-12-29: this branch is merged first, and PR #46 is adapted to it and tested again before its own merge. PR #46 is on hold until then. It adds the same profile fields with the same names and rules, and `business_bank_details` as one row that is overwritten. Then, in PR #46:
 
 - Remove the three columns of `businesses` and the table `business_bank_details` from its migration `20261229000000_party_and_business_details`, which would otherwise fail.
 - Keep the version of this branch for `bank-details.service.ts`, the bank details screens and the schema.
+- Decide the title from the GST rate of each line, which users can change there. A line without GST then counts as exempt.
 - Replace its plain print of sales bills with this invoice. Its print of purchase bills and forms is not affected.
 
 ## Known limitations
@@ -82,8 +105,12 @@ PR #46 is open and adds the same profile fields with the same names and rules, a
 
 ## To confirm
 
-- **Title.** The document is called "Invoice". Whether it must say "Tax Invoice", or name copies such as "Original for recipient", is for the accountant.
-- **Mandatory content** of the invoice for this business, for example a declaration, HSN summary or reverse charge note. None was added.
-- **Amount in words** is not shown, because Shop ERP has no such function yet.
-- **Terms and conditions** are not shown, because there is no setting for them. The text has to come from the business.
-- **Who sees the account number.** Everybody with `sales:view`, staff included, can print invoices and therefore sees the whole number there.
+With an accountant, before the invoices are used for GST. **Shop ERP does not make a business compliant by itself**, and the rules were read in a consolidation of June 2021 that CBIC publishes.
+
+- **Goods with a rate of 0** count as exempt supplies. That is meant for nil-rated and exempt goods sold within India. Exports are not covered.
+- **Taxable and exempt goods for a registered customer** in one sale become a tax invoice. Rule 46A allows a joint document for unregistered customers only, so two sales may be needed.
+- **HSN codes:** how many digits this business has to state. A missing code gives a warning, a short one does not.
+- **Copies** such as "Original for recipient" are not printed. E-invoices with an IRN do not exist.
+- **Sales below 200 rupees** get an invoice of their own, like every sale. There is no consolidated daily invoice.
+
+From the business: the wording of the **terms and conditions**. They are not shown until then.

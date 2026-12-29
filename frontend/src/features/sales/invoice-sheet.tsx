@@ -15,7 +15,7 @@ interface Column {
 }
 
 /** Without the columns that no product of the invoice needs. */
-function columnsOf(lines: readonly BillLine[]): Column[] {
+function columnsOf(lines: readonly BillLine[], hasTax: boolean): Column[] {
   const has = (field: "batchNumber" | "expiryDate") => lines.some((line) => line[field]);
   const columns: (Column | false)[] = [
     { header: "Sr.", cell: (_, index) => String(index + 1) },
@@ -42,9 +42,9 @@ function columnsOf(lines: readonly BillLine[]): Column[] {
       ...{ header: "Disc.", isRight: true },
       cell: ({ discount }) => (isAmount(discount) ? amount(discount) : ""),
     },
-    { header: "GST %", isRight: true, cell: ({ gstRate }) => formatPercent(gstRate) },
-    { header: "Taxable", isRight: true, cell: ({ taxableAmount }) => amount(taxableAmount) },
-    { header: "GST", isRight: true, cell: ({ taxAmount }) => amount(taxAmount) },
+    hasTax && { header: "GST %", isRight: true, cell: ({ gstRate }) => formatPercent(gstRate) },
+    hasTax && { header: "Taxable", isRight: true, cell: ({ taxableAmount }) => amount(taxableAmount) },
+    hasTax && { header: "GST", isRight: true, cell: ({ taxAmount }) => amount(taxAmount) },
     { header: "Total", isRight: true, cell: ({ total }) => amount(total) },
   ];
   return columns.filter((column) => column !== false);
@@ -55,11 +55,25 @@ const cssText = (text: string) => `"${text.replace(/["\\<>\p{Cc}]/gu, " ")}"`;
 
 /** An invoice on A4 paper. It shows what it is given and calculates nothing. */
 export function InvoiceSheet({ invoice }: { invoice: BillContent }) {
-  const { title, number, issuer, recipient, facts, priceNote, lines, amounts, payment, signatory } = invoice;
-  const columns = columnsOf(lines);
+  const {
+    title,
+    number,
+    statement,
+    issuer,
+    recipient,
+    facts,
+    priceNote,
+    lines,
+    amounts,
+    totalInWords,
+    payment,
+    signatory,
+  } = invoice;
+  const columns = columnsOf(lines, amounts.isTaxShown !== false);
   return (
     <article aria-label={`${title} ${number}`} className="invoice-sheet text-[9pt] leading-snug text-black">
       <style>{`@page invoice { @bottom-left { content: ${cssText(`${title} ${number}`)} } }`}</style>
+      {statement && <p className="mb-2 text-center text-[8pt]">{statement}</p>}
       <header className="border-b-2 border-black pb-3 text-center">
         <h1 className="text-[17pt] leading-tight font-bold wrap-anywhere">{issuer.name}</h1>
         <div className="flex flex-wrap justify-center gap-x-5">
@@ -131,7 +145,12 @@ export function InvoiceSheet({ invoice }: { invoice: BillContent }) {
       <div className="mt-3 break-inside-avoid">
         <div className="flex items-start justify-between gap-6">
           <div className="min-w-0 flex-1 space-y-2">
-            <p>{priceNote}</p>
+            {totalInWords && (
+              <p>
+                Amount in words: <span className="font-semibold">{totalInWords}</span>
+              </p>
+            )}
+            {priceNote && <p>{priceNote}</p>}
             {payment && (
               <section aria-label="Bank details" className="flex items-start gap-4 border border-black p-2">
                 {payment.details.length > 0 && (

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { formatTimestamp } from "@/lib/format";
 import { stateLabel } from "@/lib/gst-states";
 import { useBusinessProfile } from "./api";
+import { gstScheme } from "./labels";
 import { BankDetailsCard } from "./bank-details-card";
 
 const EDIT = "/business-profile/edit";
@@ -59,6 +60,7 @@ export function BusinessProfilePage() {
             <Detail label="Code">{business.code}</Detail>
             <Detail label="Owner name">{business.ownerName ?? undefined}</Detail>
             <Detail label="GSTIN">{business.gstin ?? undefined}</Detail>
+            {business.gstin && <Detail label="GST scheme">{gstScheme(business.isCompositionTaxpayer)}</Detail>}
             <Detail label="PAN number">{business.pan ?? undefined}</Detail>
             <Detail label="State">{business.stateCode === null ? undefined : stateLabel(business.stateCode)}</Detail>
             <Detail label="D.L. number" wide>

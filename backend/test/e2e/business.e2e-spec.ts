@@ -68,6 +68,7 @@ describe("business", () => {
       name: "Test Business",
       ownerName: null,
       gstin: null,
+      isCompositionTaxpayer: false,
       pan: null,
       drugLicenceNumbers: null,
       stateCode: "24",

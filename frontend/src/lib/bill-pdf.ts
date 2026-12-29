@@ -32,12 +32,16 @@ export interface BillLine {
 export interface BillContent {
   title: string;
   number: string;
+  /** Something that has to be said at the top. */
+  statement?: string;
   issuer: BillParty;
   recipient: BillParty;
-  facts: readonly { label: string; value: string | null | undefined }[];
-  priceNote: string;
+  facts: readonly { label: string; value: string | null | undefined | false }[];
+  priceNote?: string;
   lines: readonly BillLine[];
+  /** With `isTaxShown` false, the lines have no columns for GST either. */
   amounts: AmountOptions;
+  totalInWords?: string;
   /** Where to pay. Left out if nothing is known. */
   payment?: {
     details: readonly { label: string; value: string }[];
@@ -96,7 +100,10 @@ export async function billPdf(bill: BillContent): Promise<File> {
 
   pdf.setFont("helvetica", "bold").setFontSize(16).text(printable(bill.title), MARGIN, 20);
   pdf.setFontSize(9);
-  let factsEnd = 15;
+  if (bill.statement) {
+    pdf.setFont("helvetica", "normal").text(wrap(pdf, bill.statement, 85), MARGIN, 25);
+  }
+  let factsEnd = bill.statement ? 19 : 15;
   for (const { label, value } of bill.facts) {
     if (!value) continue;
     pdf.setFont("helvetica", "normal").text(printable(label), right - 45, factsEnd, { align: "right" });
@@ -116,6 +123,7 @@ export async function billPdf(bill: BillContent): Promise<File> {
   );
 
   let end = partiesEnd;
+  const hasTax = bill.amounts.isTaxShown !== false;
   const hasMrp = bill.lines.some(({ mrp }) => isAmount(mrp));
   const hasDiscount = bill.lines.some(({ discount }) => isAmount(discount));
   const optional = <Cell>(isShown: boolean, cell: () => Cell) => (isShown ? [cell()] : []);
@@ -124,7 +132,8 @@ export async function billPdf(bill: BillContent): Promise<File> {
     ...optional(hasMrp, () => "MRP"),
     "Price",
     ...optional(hasDiscount, () => "Discount"),
-    ...["Taxable", "GST", "GST amount", "Total"],
+    ...(hasTax ? ["Taxable", "GST", "GST amount"] : []),
+    "Total",
   ];
   const amountColumn = { halign: "right" } as const;
   autoTable(pdf, {
@@ -158,9 +167,13 @@ export async function billPdf(bill: BillContent): Promise<File> {
       ...optional(hasMrp, () => (line.mrp ? withoutSign(formatUnitPrice(line.mrp)) : "")),
       withoutSign(formatUnitPrice(line.unitPrice)),
       ...optional(hasDiscount, () => (isAmount(line.discount) ? withoutSign(formatMoney(line.discount)) : "")),
-      withoutSign(formatMoney(line.taxableAmount)),
-      formatPercent(line.gstRate),
-      withoutSign(formatMoney(line.taxAmount)),
+      ...(hasTax
+        ? [
+            withoutSign(formatMoney(line.taxableAmount)),
+            formatPercent(line.gstRate),
+            withoutSign(formatMoney(line.taxAmount)),
+          ]
+        : []),
       withoutSign(formatMoney(line.total)),
     ]),
     columnStyles: {
@@ -178,7 +191,10 @@ export async function billPdf(bill: BillContent): Promise<File> {
   ].map(({ label, value }) => [label, value === undefined ? "" : withoutSign(formatMoney(value))] as const);
   pdf.setFont("helvetica", "normal").setFontSize(9);
   const left = right - 75 - MARGIN - 8;
-  const note = wrap(pdf, `Amounts are in Indian rupees (INR). ${bill.priceNote}`, left);
+  const note = [
+    ...(bill.totalInWords ? wrap(pdf, `Amount in words: ${bill.totalInWords}`, left) : []),
+    ...wrap(pdf, `Amounts are in Indian rupees (INR). ${bill.priceNote ?? ""}`, left),
+  ];
   const qrCode = bill.payment?.qrImage ? readQrCode(pdf, bill.payment.qrImage) : undefined;
   const bankLines = (bill.payment?.details ?? []).flatMap(({ label, value }) =>
     wrap(pdf, `${label}: ${value}`, qrCode ? left - QR_SIZE - 4 : left),

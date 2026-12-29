@@ -14,6 +14,7 @@ const profileSchema = z.object({
   name: z.string(),
   ownerName: z.string().nullable(),
   gstin: z.string().nullable(),
+  isCompositionTaxpayer: z.boolean(),
   pan: z.string().nullable(),
   drugLicenceNumbers: z.string().nullable(),
   stateCode: z.string().nullable(),
@@ -28,7 +29,16 @@ export type BusinessProfile = z.infer<typeof profileSchema>;
 export type ProfileChanges = Partial<
   Pick<
     BusinessProfile,
-    "name" | "ownerName" | "gstin" | "pan" | "drugLicenceNumbers" | "stateCode" | "email" | "phone" | "address"
+    | "name"
+    | "ownerName"
+    | "gstin"
+    | "isCompositionTaxpayer"
+    | "pan"
+    | "drugLicenceNumbers"
+    | "stateCode"
+    | "email"
+    | "phone"
+    | "address"
   >
 >;
 

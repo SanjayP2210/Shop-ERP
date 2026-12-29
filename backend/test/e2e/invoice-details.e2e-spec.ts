@@ -156,6 +156,83 @@ describe("what an invoice keeps of the business", () => {
     expect(JSON.stringify((await p.staff.get(SALES)).body)).not.toContain(ACCOUNT.accountNumber);
   });
 
+  describe("its title", () => {
+    const CUSTOMER = { gstin: null, billing_address: null };
+    let exemptId: string;
+    const setCustomer = ({ gstin, billing_address }: Record<keyof typeof CUSTOMER, string | null>) =>
+      p.sql("UPDATE customers SET gstin = $2, billing_address = $3 WHERE id = $1", [
+        ...[p.shop.customerId, gstin, billing_address],
+      ]);
+    const invoiceOf = async (...productIds: string[]) =>
+      confirm((await draft({ items: productIds.map((id) => ({ productId: id, quantity: "1" })) })).id);
+
+    beforeAll(async () => {
+      exemptId = await p.product({ gst_rate: "0", selling_price: "100", hsn_code: "3006" });
+      await p.confirmedAdjustment({
+        ...{ productId: exemptId, adjustmentType: "OPENING_STOCK", reason: null, unitCost: "80", quantity: "100" },
+      });
+    });
+    beforeEach(() => setCustomer(CUSTOMER));
+    afterAll(async () => {
+      await setCustomer(CUSTOMER);
+      data(await p.admin.patch(BUSINESS, { isCompositionTaxpayer: false }), 200);
+    });
+
+    it("follows the registration of both sides and the goods", async () => {
+      expect((await draft()).documentType).toBeNull();
+      expect((await invoiceOf(productId)).documentType).toBe("TAX_INVOICE");
+      expect((await invoiceOf(exemptId)).documentType).toBe("BILL_OF_SUPPLY");
+      expect((await invoiceOf(productId, exemptId)).documentType).toBe("INVOICE_CUM_BILL_OF_SUPPLY");
+      await setCustomer({ gstin: "24BBBBB0000B1Z5", billing_address: "2 Road" });
+      expect((await invoiceOf(productId, exemptId)).documentType).toBe("TAX_INVOICE");
+      data(await p.admin.patch(BUSINESS, { gstin: null }), 200);
+      expect((await invoiceOf(productId)).documentType).toBe("INVOICE");
+    });
+
+    it("stays when the registration changes, and composition may not charge GST", async () => {
+      const old = await invoiceOf(productId);
+      const waiting = await draft();
+      data(await p.admin.patch(BUSINESS, { isCompositionTaxpayer: true }), 200);
+      try {
+        expect(data(await p.staff.get(`${SALES}/${old.id}`), 200).documentType).toBe("TAX_INVOICE");
+        await p.refused(() => p.staff.post(`${SALES}/${waiting.id}/confirm`, {}), 409, "COMPOSITION_WITH_GST");
+        const saved = await p.staff.patch(`${SALES}/${waiting.id}`, { notes: "x" });
+        expect(saved.body.meta.warnings).toContainEqual({
+          field: "items",
+          message: expect.stringContaining("may not charge GST"),
+        });
+        expect(await invoiceOf(exemptId)).toMatchObject({
+          ...{ documentType: "BILL_OF_SUPPLY", sellerIsCompositionTaxpayer: true, totalTax: "0" },
+        });
+      } finally {
+        data(await p.admin.patch(BUSINESS, { isCompositionTaxpayer: false }), 200);
+      }
+    });
+
+    it("comes with a warning about details that the rules ask for", async () => {
+      data(await p.admin.patch(BUSINESS, { address: null }), 200);
+      await setCustomer({ gstin: "24BBBBB0000B1Z5", billing_address: null });
+      const items = [{ productId, quantity: "1" }];
+      const { body } = await p.staff.post(SALES, { customerId: p.shop.customerId, invoiceDate: TODAY, items });
+      expect(body.meta.warnings).toEqual([
+        {
+          field: "items",
+          message:
+            "The GST rules also ask for the address of the business, the billing address of the customer and the HSN code of Test Product on this invoice",
+        },
+      ]);
+      // It is a warning only.
+      expect((await confirm(body.data.id)).status).toBe("CONFIRMED");
+    });
+
+    it("is changed by nobody without the permission, and only to yes or no", async () => {
+      expect((await p.staff.patch(BUSINESS, { isCompositionTaxpayer: true })).status).toBe(403);
+      for (const value of [null, "true"]) {
+        expect((await p.admin.patch(BUSINESS, { isCompositionTaxpayer: value })).status).toBe(400);
+      }
+    });
+  });
+
   it("splits the GST by the state of the customer, and adds up", async () => {
     const local = await invoice();
     expect(local).toMatchObject({

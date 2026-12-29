@@ -79,6 +79,9 @@ const saleDetailsSchema = saleSchema.extend({
   sellerEmail: z.string().nullable(),
   sellerPan: z.string().nullable(),
   sellerDrugLicenceNumbers: z.string().nullable(),
+  /** What the invoice is called. Null for a draft, and on sales from before it was kept. */
+  sellerIsCompositionTaxpayer: z.boolean(),
+  documentType: z.enum(["TAX_INVOICE", "BILL_OF_SUPPLY", "INVOICE_CUM_BILL_OF_SUPPLY", "INVOICE"]).nullable(),
   billingAddress: z.string().nullable(),
   shippingAddress: z.string().nullable(),
   items: z.array(saleItemSchema),

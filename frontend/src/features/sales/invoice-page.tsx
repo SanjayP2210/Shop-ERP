@@ -7,7 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useMembership } from "@/lib/permissions";
 import { invoiceBankQuery, sales } from "./api";
-import { invoiceOf } from "./invoice";
+import { invoiceOf, invoiceTitle } from "./invoice";
 import { InvoiceSheet } from "./invoice-sheet";
 
 /** A confirmed sale as it looks on paper, with a button that opens the print dialog of the browser. */
@@ -21,10 +21,10 @@ export function InvoicePage() {
   const invoice =
     isConfirmed && isFetchedAfterMount && bank.data !== undefined && invoiceOf(sale, bank.data, businessName);
 
-  const number = sale?.invoiceNumber;
+  const number = isConfirmed && `${invoiceTitle(sale)} ${sale.invoiceNumber}`;
   useEffect(() => {
     // Browsers suggest it as the name of a saved PDF.
-    document.title = number ? `Invoice ${number}` : "Invoice · Shop ERP";
+    document.title = number || "Invoice · Shop ERP";
   }, [number]);
 
   // Never without the bank details because they could not be loaded.

@@ -6,6 +6,7 @@ export const profile = (values: object = {}) => ({
   name: "First Shop",
   ownerName: null,
   gstin: "24AAAAA0000A1Z5",
+  isCompositionTaxpayer: false,
   pan: null,
   drugLicenceNumbers: null,
   stateCode: "24",

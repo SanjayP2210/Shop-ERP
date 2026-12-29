@@ -22,6 +22,7 @@ import {
 } from "../tenants/index.ts";
 import { type DispatchState, dispatchStatus } from "./dispatch-status.ts";
 import { assertQuantityFits, given, json, lockSaleRow, notDraft } from "./documents.ts";
+import { type InvoiceFacts, chargesGstUnderComposition, documentTypeOf, missingDetails } from "./invoice-document.ts";
 import type { CreateSaleDto, ListSalesDto, UpdateSaleDto } from "./dto/sale.dto.ts";
 import { calculateSale, exceedsMrp, isExceptionalDiscount, onPriceBasis } from "./sales-calculation.ts";
 
@@ -106,6 +107,8 @@ const SELLER = {
   sellerEmail: true,
   sellerPan: true,
   sellerDrugLicenceNumbers: true,
+  sellerIsCompositionTaxpayer: true,
+  documentType: true,
   billingAddress: true,
   shippingAddress: true,
 } satisfies Prisma.SaleSelect;
@@ -323,6 +326,10 @@ export class SalesService {
       throw outdated("The tax of this invoice has changed since it was saved. Save it again and check the total");
     }
 
+    if (chargesGstUnderComposition(settings, sale.header.totalTax)) {
+      throw new ConflictException({ code: "COMPOSITION_WITH_GST", message: COMPOSITION_WITH_GST });
+    }
+
     const { effectiveDiscountPercent, grandTotal, customerId } = sale.header;
     const exceptional = isExceptionalDiscount(effectiveDiscountPercent);
     // Whoever authorizes a discount must have been able to see it on the draft.
@@ -375,6 +382,7 @@ export class SalesService {
       data: {
         ...sale.header,
         // The business is locked, so these are the details of this moment.
+        documentType: documentTypeOf(invoiceFacts(settings, sale.header, sale.items)),
         bankDetailsId: await this.bankDetails.currentId(tx, tenantId),
         status: "CONFIRMED",
         invoiceNumber,
@@ -558,6 +566,7 @@ export class SalesService {
         sellerGstin: settings.gstin,
         sellerStateCode: stateCode,
         sellerAddress: settings.address,
+        sellerIsCompositionTaxpayer: settings.gstin !== null && settings.isCompositionTaxpayer,
         sellerPhone: settings.phone,
         sellerEmail: settings.email,
         sellerPan: settings.pan,
@@ -667,6 +676,16 @@ export class SalesService {
       const message = `The discount is ${sale.effectiveDiscountPercent.toFixed()}%, so an owner or admin must confirm`;
       warnings.push({ field: "invoiceDiscountAmount", message });
     }
+    const settings = await this.tenants.documentSettings(tx, { lock: false });
+    if (chargesGstUnderComposition(settings, sale.totalTax)) {
+      warnings.push({ field: "items", message: COMPOSITION_WITH_GST });
+    }
+    const missing = missingDetails(invoiceFacts(settings, sale, sale.items));
+    if (missing.length > 0) {
+      const [last, ...others] = missing.toReversed();
+      const list = others.length > 0 ? `${others.toReversed().join(", ")} and ${last}` : last;
+      warnings.push({ field: "items", message: `The GST rules also ask for ${list} on this invoice` });
+    }
     if (sale.sellerGstin === null && !sale.totalTax.isZero()) {
       warnings.push({ field: "items", message: "The invoice has GST, but the business has no GSTIN" });
     }
@@ -755,6 +774,20 @@ function whereDispatched(tx: TenantClient, status: DispatchState): Prisma.SaleWh
   };
   return { status: "CONFIRMED", ...where[status] };
 }
+
+const COMPOSITION_WITH_GST =
+  "A business under the composition scheme may not charge GST. Set the GST rate of these products to 0, or change the GST scheme in the business profile";
+
+const invoiceFacts = (
+  { gstin, address, isCompositionTaxpayer }: DocumentSettings,
+  sale: { customerGstin: string | null; billingAddress: string | null; taxableAmount: Decimal },
+  lines: InvoiceFacts["lines"],
+): InvoiceFacts => ({
+  seller: { gstin, address, isCompositionTaxpayer },
+  customer: { gstin: sale.customerGstin, address: sale.billingAddress },
+  taxableAmount: sale.taxableAmount,
+  lines,
+});
 
 const outdated = (message: string) => new ConflictException({ code: "SALE_OUTDATED", message });
 

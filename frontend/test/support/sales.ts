@@ -61,6 +61,8 @@ export const draftSale = {
   sellerGstin: "24AAAAA0000A1Z5",
   sellerStateCode: "24",
   sellerAddress: null as string | null,
+  sellerIsCompositionTaxpayer: false,
+  documentType: null as string | null,
   sellerPhone: null as string | null,
   sellerEmail: null as string | null,
   sellerPan: null as string | null,

@@ -134,6 +134,46 @@ describe("printed invoice", () => {
     expect(other).not.toHaveTextContent("SGST");
   });
 
+  it.each([
+    ["TAX_INVOICE", "Tax invoice", true],
+    ["INVOICE_CUM_BILL_OF_SUPPLY", "Invoice-cum-bill of supply", true],
+    ["INVOICE", "Invoice", false],
+    // From before the type was kept.
+    [null, "Invoice", false],
+  ])("is called what was saved with it: %s", async (documentType, title, saysReverseCharge) => {
+    await openAs(["sales:view"], PAGE, routes({ ...fullSale, documentType }));
+    const sheet = await screen.findByRole("article", { name: `${title} INV/26-27/00001` });
+    expect(within(sheet).getByRole("heading", { name: title, level: 2 })).toBeInTheDocument();
+    expect(document.title).toBe(`${title} INV/26-27/00001`);
+    expect(sheet.textContent.includes("Reverse chargeNo")).toBe(saysReverseCharge);
+    expect(sheet).toHaveTextContent("CGST");
+  });
+
+  it("shows no GST on a bill of supply", async () => {
+    const zero = { cgstAmount: "0", sgstAmount: "0", igstAmount: "0" };
+    const exempt = { ...zero, taxableAmount: "2890", gstRate: "0" };
+    const sale = { ...fullSale, ...zero, documentType: "BILL_OF_SUPPLY", taxableAmount: "2890", totalTax: "0" };
+    await openAs(["sales:view"], PAGE, routes({ ...sale, items: [{ ...saleItem, ...exempt }] }));
+    const sheet = await screen.findByRole("article", { name: /^Bill of supply/ });
+    expect(headers(sheet)).toEqual(expect.not.arrayContaining(["GST %", "Taxable", "GST"]));
+    for (const text of ["Taxable amount", "Total GST", "Reverse charge", "include GST"]) {
+      expect(sheet).not.toHaveTextContent(text);
+    }
+    expect(sheet).toHaveTextContent("Grand total₹2,890.00");
+    expect(sheet).not.toHaveTextContent("Composition");
+    cleanup();
+    const composition = { ...sale, sellerIsCompositionTaxpayer: true };
+    await openAs(["sales:view"], PAGE, routes(composition));
+    expect(await screen.findByRole("article")).toHaveTextContent(
+      "Composition taxable person, not eligible to collect tax on supplies",
+    );
+  });
+
+  it("has the total in words", async () => {
+    const { sheet } = await open();
+    expect(sheet).toHaveTextContent("Amount in words: Rupees Two Thousand Eight Hundred Ninety Only");
+  });
+
   it("opens from the bill without the menu around it, and prints", async () => {
     const print = vi.fn();
     vi.stubGlobal("print", print);
@@ -212,6 +252,20 @@ describe("invoice as a PDF", () => {
     expect(file.size).toBeGreaterThan(without.size);
     const fewer = await pdfTexts(without);
     for (const text of ["MRP", "Discount", "Bank details", "Authorized Signatory"]) expect(fewer).not.toContain(text);
+  });
+
+  it("has the total in words, and no GST columns on a bill of supply", async () => {
+    const amounts = { amounts: { subtotal: "113", taxableAmount: "113", totalTax: "0", grandTotal: "113" } };
+    const texts = await pdfTexts(
+      await billPdf({
+        ...{ ...invoice, title: "Bill of supply", totalInWords: "Rupees One Hundred Thirteen Only" },
+        ...{ priceNote: undefined, amounts: { ...amounts, isTaxShown: false } },
+      }),
+    );
+    expect(texts.join(" ")).toContain("Rupees One Hundred Thirteen Only");
+    for (const text of ["Taxable", "GST", "GST amount", "Taxable amount", "Total GST"])
+      expect(texts).not.toContain(text);
+    expect(texts).toEqual(expect.arrayContaining(["Bill of supply", "Total", "113.00"]));
   });
 
   it("is refused with a QR code that cannot be shown", async () => {

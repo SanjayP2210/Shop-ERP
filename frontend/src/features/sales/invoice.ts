@@ -1,7 +1,17 @@
+import { amountInWords } from "@/lib/amount-in-words";
 import type { BillContent } from "@/lib/bill-pdf";
 import { addDecimals, formatDate } from "@/lib/format";
 import { stateLabel } from "@/lib/gst-states";
 import type { InvoiceBank, SaleDetails } from "./api";
+
+const TITLES: Record<NonNullable<SaleDetails["documentType"]>, string> = {
+  TAX_INVOICE: "Tax invoice",
+  BILL_OF_SUPPLY: "Bill of supply",
+  INVOICE_CUM_BILL_OF_SUPPLY: "Invoice-cum-bill of supply",
+  INVOICE: "Invoice",
+};
+
+export const invoiceTitle = ({ documentType }: Pick<SaleDetails, "documentType">) => TITLES[documentType ?? "INVOICE"];
 
 /** The payment part of an invoice, or undefined if the business had entered nothing. */
 function paymentOf(bank: InvoiceBank): BillContent["payment"] {
@@ -24,9 +34,15 @@ function paymentOf(bank: InvoiceBank): BillContent["payment"] {
  */
 export function invoiceOf(sale: SaleDetails, bank: InvoiceBank, businessName: string): BillContent {
   const seller = sale.sellerName ?? businessName;
+  const isBillOfSupply = sale.documentType === "BILL_OF_SUPPLY";
+  const isTaxInvoice = sale.documentType === "TAX_INVOICE" || sale.documentType === "INVOICE_CUM_BILL_OF_SUPPLY";
   return {
-    title: "Invoice",
+    title: invoiceTitle(sale),
     number: sale.invoiceNumber ?? "",
+    // Word for word from rule 5(1)(f) of the CGST Rules, which asks for it at the top.
+    statement: sale.sellerIsCompositionTaxpayer
+      ? "Composition taxable person, not eligible to collect tax on supplies"
+      : undefined,
     issuer: {
       role: "Sold by",
       name: seller,
@@ -53,8 +69,10 @@ export function invoiceOf(sale: SaleDetails, bank: InvoiceBank, businessName: st
       { label: "Invoice number", value: sale.invoiceNumber },
       { label: "Invoice date", value: formatDate(sale.invoiceDate) },
       { label: "Place of supply", value: sale.placeOfSupply && stateLabel(sale.placeOfSupply) },
+      // A tax invoice has to say it (rule 46(p)). Shop ERP always charges the GST to the customer itself.
+      { label: "Reverse charge", value: isTaxInvoice && "No" },
     ],
-    priceNote: sale.pricesIncludeTax ? "Prices include GST." : "Prices are without GST.",
+    priceNote: isBillOfSupply ? undefined : sale.pricesIncludeTax ? "Prices include GST." : "Prices are without GST.",
     lines: sale.items.map((item) => ({
       ...item,
       name: item.productName,
@@ -63,7 +81,8 @@ export function invoiceOf(sale: SaleDetails, bank: InvoiceBank, businessName: st
       taxAmount: addDecimals([item.cgstAmount, item.sgstAmount, item.igstAmount]),
       total: item.lineTotal,
     })),
-    amounts: { amounts: sale, splitsDiscount: true },
+    amounts: { amounts: sale, splitsDiscount: true, isTaxShown: !isBillOfSupply },
+    totalInWords: amountInWords(sale.grandTotal),
     payment: paymentOf(bank),
     signatory: seller,
   };

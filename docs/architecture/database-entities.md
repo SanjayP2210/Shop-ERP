@@ -21,6 +21,7 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | `PostingStatus` | `POSTED`, `REVERSED` |
 | `PaymentStatus` | `UNPAID`, `PARTIALLY_PAID`, `PAID` |
 | `SupplyType` | `INTRA_STATE`, `INTER_STATE` |
+| `InvoiceDocumentType` | `TAX_INVOICE`, `BILL_OF_SUPPLY`, `INVOICE_CUM_BILL_OF_SUPPLY`, `INVOICE` |
 | `FinancialYearStatus` | `OPEN`, `CLOSED` |
 | `DocumentType` | `PURCHASE`, `PURCHASE_RETURN`, `SALE`, `SALES_RETURN`, `CUSTOMER_RECEIPT`, `SUPPLIER_PAYMENT`, `CUSTOMER_REFUND`, `SUPPLIER_REFUND`, `STOCK_ADJUSTMENT`, `DISPATCH`, `EXPENSE`, `ACCOUNT_TRANSFER`, `ACCOUNT_ADJUSTMENT` |
 | `PaymentMethodKind` | `CASH`, `UPI`, `BANK_TRANSFER`, `CHEQUE`, `OTHER` |
@@ -53,6 +54,7 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | `owner_name` | varchar(200) | Yes | |
 | `gstin` | varchar(15) | Yes | |
 | `pan` | varchar(10) | Yes | |
+| `is_composition_taxpayer` | boolean | No | Default `false`. Counts only with a GSTIN |
 | `drug_licence_numbers` | varchar(500) | Yes | Several numbers, separated by commas |
 | `state_code` | char(2) | Yes | Two-digit GST state code. Compared with the place of supply to choose the supply type |
 | `email` | varchar(254) | Yes | |
@@ -643,6 +645,8 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `seller_gstin` | varchar(15) | Yes | |
 | `seller_state_code` | char(2) | No | |
 | `seller_address` | text | Yes | |
+| `document_type` | InvoiceDocumentType | Yes | Set at confirmation. Empty on sales from before Stage 8 |
+| `seller_is_composition_taxpayer` | boolean | No | Default `false` |
 | `seller_phone` | varchar(20) | Yes | This and the next four are empty on sales from before Stage 8 |
 | `seller_email` | varchar(254) | Yes | |
 | `seller_pan` | varchar(10) | Yes | |

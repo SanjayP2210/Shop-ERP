@@ -20,6 +20,8 @@ export interface AmountOptions {
   /** Shows the discounts of the lines apart from the one on the whole document. */
   splitsDiscount?: boolean;
   subtotalLabel?: string;
+  /** False on a document that has no GST by its nature. */
+  isTaxShown?: boolean;
 }
 
 const isZero = (value: string | undefined) => value !== undefined && new Decimal(value).isZero();
@@ -30,6 +32,7 @@ export function amountRows({
   isTaxDivided = true,
   splitsDiscount = false,
   subtotalLabel = "Amount before discount",
+  isTaxShown = true,
 }: AmountOptions): { label: string; value: string | undefined }[] {
   const { discountAmount, invoiceDiscountAmount } = amounts;
   const whole = splitsDiscount ? invoiceDiscountAmount : undefined;
@@ -43,11 +46,11 @@ export function amountRows({
       isShown: lines !== undefined && !isZero(lines),
     },
     { label: "Discount on the whole bill", value: negated(whole), isShown: whole !== undefined && !isZero(whole) },
-    { label: "Taxable amount", value: amounts.taxableAmount, isShown: true },
+    { label: "Taxable amount", value: amounts.taxableAmount, isShown: isTaxShown },
     { label: "CGST", value: amounts.cgstAmount, isShown: isTaxDivided && !isZero(amounts.cgstAmount) },
     { label: "SGST", value: amounts.sgstAmount, isShown: isTaxDivided && !isZero(amounts.sgstAmount) },
     { label: "IGST", value: amounts.igstAmount, isShown: isTaxDivided && !isZero(amounts.igstAmount) },
-    { label: "Total GST", value: amounts.totalTax, isShown: true },
+    { label: "Total GST", value: amounts.totalTax, isShown: isTaxShown },
     { label: "Round-off", value: amounts.roundOff, isShown: !isZero(amounts.roundOff) },
   ];
   return rows.filter(({ isShown }) => isShown).map(({ label, value }) => ({ label, value }));

@@ -5,6 +5,8 @@ model Business {
   name                  String       @db.VarChar(200)
   ownerName             String?      @map("owner_name") @db.VarChar(200)
   gstin                 String?      @db.VarChar(15)
+  /// Registered for GST under the composition scheme, so that it may not charge GST. Counts only with a GSTIN.
+  isCompositionTaxpayer Boolean      @default(false) @map("is_composition_taxpayer")
   pan                   String?      @db.VarChar(10)
   /// Several numbers, separated by commas without spaces.
   drugLicenceNumbers    String?      @map("drug_licence_numbers") @db.VarChar(500)
