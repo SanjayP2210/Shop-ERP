@@ -48,9 +48,9 @@ describe("corrected purchase bills", () => {
     return row!.owed;
   };
   /** As if the bill had been entered this many days ago. No request can do that. */
-  const age = (id: unknown, days: number, column = "created_at") =>
+  const age = (id: unknown, days: number, column = "created_at", table = "purchases") =>
     p.sql(`BEGIN; SET LOCAL session_replication_role = replica;
-      UPDATE purchases SET ${column} = ${column} - interval '${days} days' WHERE id = '${id as string}'; COMMIT`);
+      UPDATE ${table} SET ${column} = ${column} - interval '${days} days' WHERE id = '${id as string}'; COMMIT`);
   const fresh = async (values: Row = {}) => {
     const [productId, supplierId] = [await p.product(), await p.supplier({ gstin: null })];
     const bill = await p.confirmedBill({
@@ -188,13 +188,38 @@ describe("corrected purchase bills", () => {
       await p.refused(() => amend(second, line("95")), 409, "PURCHASE_EDIT_WINDOW_CLOSED");
     });
 
-    it("also apply to drafts, which can still be confirmed or deleted", async () => {
+    it("allow changing a draft on the last day", async () => {
       const draft = await p.draftBill();
-      await age(draft.id, 31);
-      expect(await get(draft.id)).toMatchObject({ status: "DRAFT", editBlockedBy: "WINDOW_CLOSED" });
-      const change = () => p.admin.patch(`${BILLS}/${draft.id}`, { notes: "Late" });
-      await p.refused(change, 409, "PURCHASE_EDIT_WINDOW_CLOSED");
-      expect((await p.admin.delete(`${BILLS}/${draft.id}`)).status).toBe(200);
+      await age(draft.id, 30);
+      expect(await get(draft.id)).toMatchObject({ status: "DRAFT", editBlockedBy: null, editableUntil: TODAY });
+      data(await p.admin.patch(`${BILLS}/${draft.id}`, { notes: "Just in time" }), 200);
+      expect(await get(draft.id)).toMatchObject({ notes: "Just in time", editBlockedBy: null, editableUntil: TODAY });
+    });
+
+    it("are over on day 31 for drafts too, which can still be confirmed or deleted", async () => {
+      const [draft, unwanted] = [await p.draftBill(), await p.draftBill()];
+      for (const { id } of [draft, unwanted]) await age(id, 31);
+      const old = await get(draft.id);
+      expect(old).toMatchObject({ status: "DRAFT", editBlockedBy: "WINDOW_CLOSED", editableUntil: daysAgo(1) });
+      for (const browser of [p.admin, p.owner]) {
+        const change = () => browser.patch(`${BILLS}/${draft.id}`, { notes: "Late" });
+        await p.refused(change, 409, "PURCHASE_EDIT_WINDOW_CLOSED");
+      }
+      expect(await get(draft.id)).toEqual(old);
+      expect((await p.audits(draft.id)).map(({ action }) => action)).toEqual(["purchase.create"]);
+
+      const confirmed = data(await p.admin.post(`${BILLS}/${draft.id}/confirm`, {}), 200);
+      // Confirming does not start another 30 days.
+      expect(confirmed).toMatchObject({ status: "CONFIRMED", editBlockedBy: "WINDOW_CLOSED" });
+      expect((await p.admin.delete(`${BILLS}/${unwanted.id}`)).status).toBe(200);
+    });
+
+    it("do not apply to sales bills", async () => {
+      const items = [{ productId: await p.product(), quantity: "1", unitPrice: "100" }];
+      const request = { customerId: p.shop.customerId, invoiceDate: TODAY, items };
+      const { id } = data(await p.admin.post("/api/v1/sales", request), 201);
+      await age(id, 31, "created_at", "sales");
+      data(await p.admin.patch(`/api/v1/sales/${id}`, { notes: "Later" }), 200);
     });
   });
 

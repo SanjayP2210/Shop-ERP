@@ -228,6 +228,8 @@ describe("new purchase bill", () => {
     const gloves = await addProduct(user, "Latex gloves");
     await waitFor(() => expect(field(gloves, "Quantity")).toHaveFocus());
     expect(field(gloves, "Price")).toHaveValue("210.5");
+    // Exactly "Price", as on sales bills. That GST comes on top is a hint.
+    expect(within(gloves).getByRole("textbox", { name: "Price" })).toHaveAccessibleDescription("GST is added");
     await user.keyboard("10");
     // Line discounts are not entered any more.
     expect(within(gloves).queryByLabelText(/discount/i)).not.toBeInTheDocument();

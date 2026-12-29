@@ -139,7 +139,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-15 Editing after confirmation
 
-- **Changed on 2026-12-28 for purchase bills:** they can be edited for 30 days. A confirmed one is replaced by a corrected bill (AD-91). Everything else below still holds.
+- **Changed on 2026-12-28 for purchase bills:** they can be edited for 30 days, as drafts and when confirmed (approved by the project maintainer on 2026-12-29). A confirmed one is replaced by a corrected bill (AD-91). Everything else below still holds.
 - **Decided for sales:** confirmed invoices, returns and dispatches are not edited (AD-45, AD-46). Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** edits break the audit trail and tax records, especially after payment.
 - **Recommended default:** no edits to amounts, quantities, party or date, paid or not; cancel and re-issue, or use a return. Non-financial notes may be edited with audit.

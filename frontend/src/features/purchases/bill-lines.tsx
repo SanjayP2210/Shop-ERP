@@ -96,7 +96,7 @@ function Line({
           </Button>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4 @4xl:grid-cols-6">
+      <div className="grid grid-cols-2 items-start gap-3 @xl:grid-cols-4 @4xl:grid-cols-6">
         <DecimalField
           label={`Quantity (${product.unit})`}
           required
@@ -104,9 +104,10 @@ function Line({
           {...register(`items.${index}.quantity`)}
         />
         <DecimalField
-          label="Price without GST"
+          label="Price"
           prefix="₹"
           required
+          hint="GST is added"
           error={errors?.unitPrice?.message}
           {...register(`items.${index}.unitPrice`)}
         />

@@ -110,6 +110,16 @@ describe("correcting a confirmed purchase bill", () => {
     expect(screen.getByRole("button", { name: "Confirm" })).toBeInTheDocument();
   });
 
+  it.each([
+    ["draft", draftBill],
+    ["confirmed bill", confirmedBill],
+  ])("does not open the form of an old %s at its address either", async (_, old) => {
+    const bill = { ...old, editBlockedBy: "WINDOW_CLOSED" };
+    const { location } = await openAs(undefined, EDIT, { ...routes, "GET /purchase-bills/:id": () => ok(bill) });
+    expect(await screen.findByText(/entered more than 30 days ago/)).toBeInTheDocument();
+    expect(location()).toBe("/purchase-bills/bill-1");
+  });
+
   it("is not for users who lack one of its permissions", async () => {
     const without = permissionsOf("BUSINESS_ADMIN").filter((code) => code !== "purchases:cancel");
     const { location } = await openAs(without, EDIT, routes);

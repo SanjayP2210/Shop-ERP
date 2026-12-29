@@ -46,11 +46,12 @@ Users read **debtor** and **creditor** instead of customer and supplier: in menu
 
 - **New creditor** opens the form for creditors without leaving the bill, and chooses the new one.
 - **Line discounts** are not entered any more. Lines that have one keep it, also when the bill is changed: the form says so and sends it again. The API still accepts `discountAmount`.
+- **Price** is without GST, which the hint at the field says.
 - **Expiry dates** are entered for each line of a product that tracks batches, and belong to the batch, as before.
 
 ### Editing for 30 days
 
-A bill can be edited up to and including the 30th day after the day on which it was entered, in the time zone of the business. `GET /purchase-bills/:id` says so with `editableUntil` and `editBlockedBy` (`WINDOW_CLOSED`, `RETURNS`, `PAYMENTS`, `CANCELLED` or null). After that, `409 PURCHASE_EDIT_WINDOW_CLOSED`, for everybody. An old draft can still be confirmed or deleted.
+A bill, whether draft or confirmed, can be edited up to and including the 30th day after the day on which it was entered, in the time zone of the business. `GET /purchase-bills/:id` says so with `editableUntil` and `editBlockedBy` (`WINDOW_CLOSED`, `RETURNS`, `PAYMENTS`, `CANCELLED` or null). After that, `409 PURCHASE_EDIT_WINDOW_CLOSED`, for everybody. An old draft can still be confirmed or deleted. Sales bills have no such limit.
 
 A draft is changed with `PATCH`. A confirmed bill is corrected with `POST /purchase-bills/:id/amend`, which takes the whole corrected bill and a `reason`, accepts an `Idempotency-Key`, and needs `purchases:update`, `purchases:cancel` and `purchases:confirm`. In one transaction:
 
@@ -76,6 +77,7 @@ A draft is changed with `PATCH`. A confirmed bill is corrected with `POST /purch
 
 ## Sales
 
+- **Price.** The field reads Price instead of "Price with GST", as on purchase bills and on every bill page. Only the label changed: whether prices include GST still follows the business setting, and the hint at the field says which. Approved on 2026-12-29.
 - **GST rate.** Each line has its price and its GST rate. The rate starts with that of the product. Another one needs `products:update-prices`, the permission for the rate of the product itself; otherwise `403 GST_RATE_NOT_ALLOWED`. Whoever changes or confirms a draft keeps rates that were entered in it. A line without its own rate follows the product until it is confirmed, as before. The line keeps the rate of the product too (`listGstRate`), because a [discount is measured](sales-dispatch-management.md#exceptional-discounts) without GST: the list price contains the rate of the product, and the price of the line its own.
 - **Counter sale** (`POST /sales/counter`, with `sales:create` and `customers:create`) takes `customer` with `name`, `phone` and `billingAddress` instead of `customerId`, of which only the name is required. The debtor and the draft are saved together or not at all. Everything after that is the ordinary sale: tax, confirmation, stock and ledger.
 - **Who is the same debtor?** The same phone number and name, ignoring case. An Indian mobile number is the same with `+91`, `91`, `0` or nothing in front. Without a phone number, the same name and address, unless that fits several people. Anybody else is added. The answer warns when an existing debtor was used, or when another one has the same name or number. An inactive one is refused (`409 CUSTOMER_INACTIVE`). The form offers debtors with the same name or number while it is filled in.
@@ -124,6 +126,8 @@ No existing value changes and no row is rewritten. On a copy with 585 documents,
 
 ## To confirm
 
-With the business owner: a new number for a corrected bill, the 30 days for drafts too, and who may enter another GST rate. The reference picture for the stock details was not available, so the arrangement follows the design of the application.
+Approved by the project maintainer on 2026-12-29: the 30 days apply to drafts and confirmed purchase bills alike, and the label Price.
+
+With the business owner: a new number for a corrected bill, and who may enter another GST rate. The reference picture for the stock details was not available, so the arrangement follows the design of the application.
 
 With an accountant: correcting a purchase by reversal at its own date, the difference in cost going to the remaining stock, and the invoice details that a counter sale needs above the legal limits.

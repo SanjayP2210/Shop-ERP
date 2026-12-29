@@ -197,6 +197,7 @@ describe("new sales bill", () => {
     const masks = await addProduct(user, "Face mask");
     await waitFor(() => expect(field(masks, "Quantity")).toHaveFocus());
     expect(field(masks, "Price")).toHaveValue("0.335");
+    expect(within(masks).getByRole("textbox", { name: "Price" })).toHaveAccessibleDescription("Includes GST");
     await user.keyboard("3{Enter}");
     // Enter opens the next product and does not save.
     expect(await screen.findByRole("option", { name: /Latex gloves/ })).toBeInTheDocument();
