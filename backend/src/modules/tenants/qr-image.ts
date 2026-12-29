@@ -15,7 +15,7 @@ const SIGNATURES: Record<QrImageType, readonly number[]> = {
  * but the two types is refused: an SVG, for example, can contain scripts.
  */
 export function qrImageType(body: unknown): QrImageType {
-  if (!Buffer.isBuffer(body) || body.length === 0 || body.length > QR_IMAGE_MAX_BYTES) throw notAnImage();
+  if (!Buffer.isBuffer(body) || body.byteLength === 0 || body.byteLength > QR_IMAGE_MAX_BYTES) throw notAnImage();
   const type = QR_IMAGE_TYPES.find((name) => SIGNATURES[name].every((byte, index) => body[index] === byte));
   if (!type) throw notAnImage();
   return type;
