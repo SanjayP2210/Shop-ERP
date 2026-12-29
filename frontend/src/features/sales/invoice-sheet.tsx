@@ -75,7 +75,8 @@ export function InvoiceSheet({ invoice }: { invoice: BillContent }) {
       <style>{`@page invoice { @bottom-left { content: ${cssText(`${title} ${number}`)} } }`}</style>
       {statement && <p className="mb-2 text-center text-[8pt]">{statement}</p>}
       <header className="border-b-2 border-black pb-3 text-center">
-        <h1 className="text-[17pt] leading-tight font-bold wrap-anywhere">{issuer.name}</h1>
+        {/* With room above it for the marks of scripts such as Gujarati, which the edge of the page would cut off. */}
+        <h1 className="pt-[1mm] text-[17pt] leading-normal font-bold wrap-anywhere">{issuer.name}</h1>
         <div className="flex flex-wrap justify-center gap-x-5">
           {issuer.details.map(
             (detail, index) =>

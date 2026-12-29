@@ -1,5 +1,6 @@
 import { amountInWords } from "@/lib/amount-in-words";
-import type { BillContent } from "@/lib/bill-pdf";
+import { type BillContent, isAmount } from "@/lib/bill-pdf";
+import { SUBTOTAL_WITH_GST } from "@/lib/amount-rows";
 import { addDecimals, formatDate } from "@/lib/format";
 import { stateLabel } from "@/lib/gst-states";
 import type { InvoiceBank, SaleDetails } from "./api";
@@ -34,8 +35,9 @@ function paymentOf(bank: InvoiceBank): BillContent["payment"] {
  */
 export function invoiceOf(sale: SaleDetails, bank: InvoiceBank, businessName: string): BillContent {
   const seller = sale.sellerName ?? businessName;
-  const isBillOfSupply = sale.documentType === "BILL_OF_SUPPLY";
   const isTaxInvoice = sale.documentType === "TAX_INVOICE" || sale.documentType === "INVOICE_CUM_BILL_OF_SUPPLY";
+  // A plain invoice has GST only on sales from before a GSTIN was needed for it.
+  const hasTax = isTaxInvoice || (sale.documentType !== "BILL_OF_SUPPLY" && isAmount(sale.totalTax));
   return {
     title: invoiceTitle(sale),
     number: sale.invoiceNumber ?? "",
@@ -72,7 +74,7 @@ export function invoiceOf(sale: SaleDetails, bank: InvoiceBank, businessName: st
       // A tax invoice has to say it (rule 46(p)). Shop ERP always charges the GST to the customer itself.
       { label: "Reverse charge", value: isTaxInvoice && "No" },
     ],
-    priceNote: isBillOfSupply ? undefined : sale.pricesIncludeTax ? "Prices include GST." : "Prices are without GST.",
+    priceNote: !hasTax ? undefined : sale.pricesIncludeTax ? "Prices include GST." : "Prices are without GST.",
     lines: sale.items.map((item) => ({
       ...item,
       name: item.productName,
@@ -81,7 +83,12 @@ export function invoiceOf(sale: SaleDetails, bank: InvoiceBank, businessName: st
       taxAmount: addDecimals([item.cgstAmount, item.sgstAmount, item.igstAmount]),
       total: item.lineTotal,
     })),
-    amounts: { amounts: sale, splitsDiscount: true, isTaxShown: !isBillOfSupply },
+    amounts: {
+      amounts: sale,
+      splitsDiscount: true,
+      isTaxShown: hasTax,
+      subtotalLabel: hasTax && sale.pricesIncludeTax ? SUBTOTAL_WITH_GST : undefined,
+    },
     totalInWords: amountInWords(sale.grandTotal),
     payment: paymentOf(bank),
     signatory: seller,

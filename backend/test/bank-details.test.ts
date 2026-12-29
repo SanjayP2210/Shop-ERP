@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { type Row, type Session, TestDatabase, assertRejected } from "./support/database.ts";
 import { type Shop, confirmSale, confirmedSale, createShop, draftSale } from "./support/fixtures.ts";
@@ -18,6 +19,14 @@ describe("bank details in the database", () => {
   const add = (s: Session, values: Row = {}, of = shop) =>
     s.insert("business_bank_details", { tenant_id: of.tenantId, created_by_id: of.userId, bank_name: "Demo Bank", ...values });
 
+  const addImage = (s: Session, values: Row = {}, of = shop) => {
+    const content = (values.content ?? PNG) as Buffer;
+    const content_hash = createHash("sha256").update(content).digest();
+    return s.insert("business_qr_images", {
+      tenant_id: of.tenantId, created_by_id: of.userId, type: "image/png", content, content_hash, ...values,
+    });
+  };
+
   it("has one version in use", async () => {
     const first = await run((s) => add(s));
     await assertRejected(run((s) => add(s)), /business_bank_details_current_key/);
@@ -34,17 +43,46 @@ describe("bank details in the database", () => {
     }
   });
 
+  it("never brings an old version back into use, or changes one, whoever tries", async () => {
+    const old = await run((s) => add(s));
+    await run((s) => s.update("business_bank_details", old, { replaced_at: new Date() }));
+    for (const replaced_at of [null, new Date(0)]) {
+      await assertRejected(run((s) => s.update("business_bank_details", old, { replaced_at })), /cannot be edited/);
+    }
+    const current = await run((s) => add(s));
+    // As the owner of the tables, whom the grants do not hold back.
+    for (const [id, change] of [[old, "replaced_at = NULL"], [old, "bank_name = 'x'"], [current, "bank_name = 'x'"]]) {
+      const update = db.pool.query(`UPDATE business_bank_details SET ${change} WHERE id = $1`, [id]);
+      await assertRejected(update, /cannot be edited/);
+    }
+  });
+
   it("refuses values that are none", async () => {
     for (const [values, check] of [
       [{ account_number: "12 34 56" }, /account_number_check/],
       [{ ifsc: "DEMO1123456" }, /ifsc_check/],
-      [{ qr_image: PNG }, /qr_image_check/],
-      [{ qr_image: PNG, qr_image_type: "image/jpeg" }, /qr_image_check/],
-      [{ qr_image: Buffer.from("<svg/>"), qr_image_type: "image/svg+xml" }, /qr_image_check/],
-      [{ qr_image: Buffer.concat([PNG, Buffer.alloc(524288)]), qr_image_type: "image/png" }, /qr_image_check/],
     ] as const) await assertRejected(run((s) => add(s, values)), check);
-    await run((s) => add(s, { qr_image: PNG, qr_image_type: "image/png" }));
+    for (const [values, check] of [
+      [{ type: "image/jpeg" }, /content_check/],
+      [{ content: Buffer.from("<svg/>"), type: "image/svg+xml" }, /content_check/],
+      [{ content: Buffer.concat([PNG, Buffer.alloc(524288)]) }, /content_check/],
+      [{ content_hash: Buffer.alloc(32) }, /content_hash_check/],
+    ] as const) await assertRejected(run((s) => addImage(s, values)), check);
     await assertRejected(db.pool.query("UPDATE businesses SET pan = 'abc' WHERE id = $1", [shop.tenantId]), /pan_check/);
+  });
+
+  it("keeps each QR code once in a business, and never changes it", async () => {
+    const other = await createShop(db);
+    const id = await run((s) => addImage(s));
+    await assertRejected(run((s) => addImage(s)), /business_qr_images_tenant_id_content_hash_key/);
+    for (const change of ["UPDATE business_qr_images SET type = 'x'", "DELETE FROM business_qr_images"]) {
+      await assertRejected(run((s) => s.query(`${change} WHERE id = $1`, [id])), /permission denied/);
+    }
+    // Another business has its own copy, and neither sees nor uses this one.
+    await run((s) => addImage(s, {}, other), other);
+    await assertRejected(run((s) => add(s, { qr_image_id: id }, other), other), /qr_image_id_fkey/);
+    assert.deepEqual(await run((s) => s.query("SELECT id FROM business_qr_images")), [{ id }]);
+    await run((s) => add(s, { qr_image_id: id }));
   });
 
   it("belongs to one business, also on an invoice", async () => {

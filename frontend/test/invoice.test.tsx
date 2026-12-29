@@ -169,6 +169,23 @@ describe("printed invoice", () => {
     );
   });
 
+  it("shows no GST on a plain invoice without any, and says when the first amount includes it", async () => {
+    const zero = { cgstAmount: "0", sgstAmount: "0", igstAmount: "0", taxableAmount: "2890" };
+    const sale = { ...fullSale, ...zero, documentType: "INVOICE", sellerGstin: null, totalTax: "0" };
+    const { sheet } = await open({ ...sale, items: [{ ...saleItem, ...zero, gstRate: "0" }] });
+    expect(headers(sheet)).toEqual(expect.not.arrayContaining(["GST %", "Taxable", "GST"]));
+    for (const text of ["Prices", "with GST", "Taxable amount", "Total GST"]) {
+      expect(sheet).not.toHaveTextContent(text);
+    }
+    expect(sheet).toHaveTextContent("Amount before discount₹2,890.00");
+    cleanup();
+    const { sheet: taxed } = await open();
+    expect(taxed).toHaveTextContent("Amount before discount, with GST₹2,890.00");
+    cleanup();
+    const { sheet: without } = await open({ ...fullSale, pricesIncludeTax: false });
+    expect(without).toHaveTextContent("Amount before discount₹2,890.00");
+  });
+
   it("has the total in words", async () => {
     const { sheet } = await open();
     expect(sheet).toHaveTextContent("Amount in words: Rupees Two Thousand Eight Hundred Ninety Only");
@@ -198,6 +215,24 @@ describe("printed invoice", () => {
     await openAs(["sales:view"], PAGE, routes(sale));
     expect(await screen.findByText("Only a confirmed bill has an invoice to print.")).toBeInTheDocument();
     expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Print" })).toBeDisabled();
+  });
+
+  it("is not printed from an old copy when the bill cannot be loaded again", async () => {
+    let answer = () => ok(fullSale);
+    const { user } = await openAs(["sales:view"], `/sales-bills/${confirmedSale.id}`, {
+      ...routes(),
+      "GET /sales/:id": () => answer(),
+    });
+    const link = await screen.findByRole("link", { name: "Print invoice" });
+    answer = () => fail(400, "BROKEN", "Not now");
+    await user.click(link);
+    expect(await screen.findByText("Not now")).toBeInTheDocument();
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Print" })).toBeDisabled();
+    answer = () => ok({ ...fullSale, status: "CANCELLED" });
+    await user.click(screen.getByRole("button", { name: /try again/i }));
+    expect(await screen.findByText("Only a confirmed bill has an invoice to print.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Print" })).toBeDisabled();
   });
 

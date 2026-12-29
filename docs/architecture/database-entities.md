@@ -78,13 +78,26 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | `branch` | varchar(200) | Yes | |
 | `account_number` | varchar(18) | Yes | 6 to 18 digits |
 | `ifsc` | char(11) | Yes | |
-| `qr_image` | bytea | Yes | PNG or JPEG, at most 512 KB |
-| `qr_image_type` | varchar(20) | Yes | Set together with the image |
-| `replaced_at` | timestamptz(3) | Yes | Empty for the version in use |
+| `qr_image_id` | uuid | Yes | FK `business_qr_images` |
+| `replaced_at` | timestamptz(3) | Yes | Empty for the version in use. Set once |
 
 - **Unique:** `tenant_id` where `replaced_at` is empty
 - **Actors:** `created_by_id`
 - **Referenced by:** `sales`
+
+### BusinessQrImage
+
+`business_qr_images`. The payment QR codes of a business. Never changed or deleted.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `type` | varchar(20) | No | `image/png` or `image/jpeg` |
+| `content` | bytea | No | At most 512 KB |
+| `content_hash` | bytea | No | SHA-256 of the content |
+
+- **Unique:** `tenant_id, content_hash`
+- **Actors:** `created_by_id`
+- **Referenced by:** `business_bank_details`
 
 ## Access
 

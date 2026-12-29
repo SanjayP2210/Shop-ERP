@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
 import { exact } from "../../common/decimal.ts";
-import { type InvoiceFacts, chargesGstUnderComposition, documentTypeOf, missingDetails } from "./invoice-document.ts";
+import { type InvoiceFacts, documentTypeOf, gstRefusal, missingDetails } from "./invoice-document.ts";
 
 const GSTIN = "24ABCDE1234F1Z5";
 interface Case {
@@ -68,10 +68,13 @@ describe("missingDetails", () => {
   });
 });
 
-it("knows GST that a composition taxpayer may not charge", () => {
-  const composition = { gstin: GSTIN, isCompositionTaxpayer: true };
-  expect(chargesGstUnderComposition(composition, exact("0.01"))).toBe(true);
-  expect(chargesGstUnderComposition(composition, exact("0.00"))).toBe(false);
-  expect(chargesGstUnderComposition({ ...composition, isCompositionTaxpayer: false }, exact("1"))).toBe(false);
-  expect(chargesGstUnderComposition({ ...composition, gstin: null }, exact("1"))).toBe(false);
+it.each([
+  ["a regular taxpayer", GSTIN, false, undefined],
+  ["a composition taxpayer", GSTIN, true, "COMPOSITION_WITH_GST"],
+  ["a business without a GSTIN", null, false, "GST_WITHOUT_GSTIN"],
+  ["composition without a GSTIN", null, true, "GST_WITHOUT_GSTIN"],
+])("knows whether GST may be charged by %s", (_what, gstin, isCompositionTaxpayer, code) => {
+  const seller = { gstin, isCompositionTaxpayer };
+  expect(gstRefusal(seller, exact("0.01"))?.code).toBe(code);
+  expect(gstRefusal(seller, exact("0.00"))).toBeUndefined();
 });

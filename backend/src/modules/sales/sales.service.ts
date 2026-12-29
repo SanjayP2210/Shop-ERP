@@ -22,7 +22,7 @@ import {
 } from "../tenants/index.ts";
 import { type DispatchState, dispatchStatus } from "./dispatch-status.ts";
 import { assertQuantityFits, given, json, lockSaleRow, notDraft } from "./documents.ts";
-import { type InvoiceFacts, chargesGstUnderComposition, documentTypeOf, missingDetails } from "./invoice-document.ts";
+import { type InvoiceFacts, documentTypeOf, gstRefusal, missingDetails } from "./invoice-document.ts";
 import type { CreateSaleDto, ListSalesDto, UpdateSaleDto } from "./dto/sale.dto.ts";
 import { calculateSale, exceedsMrp, isExceptionalDiscount, onPriceBasis } from "./sales-calculation.ts";
 
@@ -207,8 +207,13 @@ export class SalesService {
     });
   }
 
-  async get(id: string): Promise<SaleDetails> {
-    return this.database.run((tx, { tenantId }) => this.find(tx, tenantId, id));
+  /** A draft comes with what to know about its GST before it is confirmed. */
+  async get(id: string): Promise<SaleDetails & { gstWarnings?: string[] }> {
+    return this.database.run(async (tx, { tenantId }) => {
+      const sale = await this.find(tx, tenantId, id);
+      if (sale.status !== "DRAFT") return sale;
+      return { ...sale, gstWarnings: await this.gstWarnings(tx, tenantId, sale) };
+    });
   }
 
   /**
@@ -326,9 +331,8 @@ export class SalesService {
       throw outdated("The tax of this invoice has changed since it was saved. Save it again and check the total");
     }
 
-    if (chargesGstUnderComposition(settings, sale.header.totalTax)) {
-      throw new ConflictException({ code: "COMPOSITION_WITH_GST", message: COMPOSITION_WITH_GST });
-    }
+    const refusal = gstRefusal(settings, sale.header.totalTax);
+    if (refusal) throw new ConflictException(refusal);
 
     const { effectiveDiscountPercent, grandTotal, customerId } = sale.header;
     const exceptional = isExceptionalDiscount(effectiveDiscountPercent);
@@ -676,20 +680,42 @@ export class SalesService {
       const message = `The discount is ${sale.effectiveDiscountPercent.toFixed()}%, so an owner or admin must confirm`;
       warnings.push({ field: "invoiceDiscountAmount", message });
     }
+    for (const message of await this.gstWarnings(tx, tenantId, sale)) warnings.push({ field: "items", message });
+    return { sale, warnings };
+  }
+
+  /**
+   * What is wrong or missing for GST if this draft is confirmed now. It looks at the business, the customer and the
+   * products of today, as the confirmation does, because the draft keeps those of the last time that it was changed.
+   */
+  private async gstWarnings(tx: TenantClient, tenantId: string, sale: SaleDetails): Promise<string[]> {
     const settings = await this.tenants.documentSettings(tx, { lock: false });
-    if (chargesGstUnderComposition(settings, sale.totalTax)) {
-      warnings.push({ field: "items", message: COMPOSITION_WITH_GST });
-    }
-    const missing = missingDetails(invoiceFacts(settings, sale, sale.items));
+    const customer = await this.customers.findForDocument(tx, tenantId, sale.customerId);
+    const products = await this.products.find(
+      tx,
+      tenantId,
+      sale.items.map(({ productId }) => productId),
+    );
+    const lines = sale.items.map(({ productId, productName, hsnCode, gstRate }) => {
+      const product = products.get(productId) ?? { name: productName, hsnCode };
+      return { gstRate, hsnCode: product.hsnCode, productName: product.name };
+    });
+    const facts = {
+      customerGstin: customer?.gstin ?? null,
+      billingAddress: customer?.billingAddress ?? null,
+      taxableAmount: sale.taxableAmount,
+    };
+
+    const warnings: string[] = [];
+    const refusal = gstRefusal(settings, sale.totalTax);
+    if (refusal) warnings.push(refusal.message);
+    const missing = missingDetails(invoiceFacts(settings, facts, lines));
     if (missing.length > 0) {
       const [last, ...others] = missing.toReversed();
       const list = others.length > 0 ? `${others.toReversed().join(", ")} and ${last}` : last;
-      warnings.push({ field: "items", message: `The GST rules also ask for ${list} on this invoice` });
+      warnings.push(`The GST rules also ask for ${list} on this invoice`);
     }
-    if (sale.sellerGstin === null && !sale.totalTax.isZero()) {
-      warnings.push({ field: "items", message: "The invoice has GST, but the business has no GSTIN" });
-    }
-    return { sale, warnings };
+    return warnings;
   }
 
   private async record(
@@ -774,9 +800,6 @@ function whereDispatched(tx: TenantClient, status: DispatchState): Prisma.SaleWh
   };
   return { status: "CONFIRMED", ...where[status] };
 }
-
-const COMPOSITION_WITH_GST =
-  "A business under the composition scheme may not charge GST. Set the GST rate of these products to 0, or change the GST scheme in the business profile";
 
 const invoiceFacts = (
   { gstin, address, isCompositionTaxpayer }: DocumentSettings,

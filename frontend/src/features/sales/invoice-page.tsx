@@ -17,9 +17,11 @@ export function InvoicePage() {
   const { data: sale, error, refetch, isFetchedAfterMount } = sales.useDetails(id, { fresh: "once" });
   const isConfirmed = sale?.status === "CONFIRMED";
   const bank = useQuery({ ...invoiceBankQuery(id), enabled: isConfirmed });
-  // It may have been cancelled since the cache was filled.
-  const invoice =
-    isConfirmed && isFetchedAfterMount && bank.data !== undefined && invoiceOf(sale, bank.data, businessName);
+  // Never without the bank details because they could not be loaded. Nor from the cache because the bill could not be
+  // loaded again: it may have been cancelled since.
+  const problem = error ?? bank.error;
+  const isCurrent = isFetchedAfterMount && !problem;
+  const invoice = isConfirmed && isCurrent && bank.data !== undefined && invoiceOf(sale, bank.data, businessName);
 
   const number = isConfirmed && `${invoiceTitle(sale)} ${sale.invoiceNumber}`;
   useEffect(() => {
@@ -27,8 +29,10 @@ export function InvoicePage() {
     document.title = number || "Invoice · Shop ERP";
   }, [number]);
 
-  // Never without the bank details because they could not be loaded.
-  const problem = (sale ? undefined : error) ?? bank.error;
+  const retry = () => {
+    if (error) void refetch();
+    if (bank.error) void bank.refetch();
+  };
   return (
     <div className="min-h-dvh bg-muted print:min-h-0 print:bg-white">
       <div className="sticky top-0 z-10 flex justify-between gap-2 border-b bg-card px-4 py-3 print:hidden">
@@ -43,7 +47,7 @@ export function InvoicePage() {
       </div>
       <main className="overflow-x-auto p-4 print:overflow-visible print:p-0">
         {problem ? (
-          <ErrorState error={problem} onRetry={() => void (bank.error ? bank.refetch() : refetch())} />
+          <ErrorState error={problem} onRetry={retry} />
         ) : sale && isFetchedAfterMount && !isConfirmed ? (
           <Alert role="note" className="mx-auto max-w-xl">
             <AlertDescription>Only a confirmed bill has an invoice to print.</AlertDescription>

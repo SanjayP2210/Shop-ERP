@@ -2,17 +2,14 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "@jest/globals";
 import type { Browser } from "../support/accounts.ts";
 import type { Row } from "../support/database.ts";
+import { png } from "../support/images.ts";
 import { Purchasing, TODAY, data } from "../support/purchasing.ts";
 
 const BUSINESS = "/api/v1/business";
 const BANK = `${BUSINESS}/bank-details`;
 const QR = `${BANK}/qr-image`;
 const SALES = "/api/v1/sales";
-const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const [FIRST_QR, SECOND_QR] = ["first", "second"].map((text) => Buffer.concat([SIGNATURE, Buffer.from(text)])) as [
-  Buffer,
-  Buffer,
-];
+const [FIRST_QR, SECOND_QR] = [png({ shade: 1 }), png({ shade: 2 })];
 
 const PROFILE = {
   name: "Old Name",
@@ -30,6 +27,7 @@ const ACCOUNT = {
   accountNumber: "123456789012",
   ifsc: "DEMO0123456",
 };
+const MISSING_HSN = "The GST rules also ask for the HSN code of Test Product on this invoice";
 const NOTHING = { accountHolder: null, bankName: null, branch: null, accountNumber: null, ifsc: null };
 /** The seller as a sale names it. */
 const seller = (profile: typeof PROFILE) => ({
@@ -186,7 +184,45 @@ describe("what an invoice keeps of the business", () => {
       await setCustomer({ gstin: "24BBBBB0000B1Z5", billing_address: "2 Road" });
       expect((await invoiceOf(productId, exemptId)).documentType).toBe("TAX_INVOICE");
       data(await p.admin.patch(BUSINESS, { gstin: null }), 200);
-      expect((await invoiceOf(productId)).documentType).toBe("INVOICE");
+      expect((await invoiceOf(exemptId)).documentType).toBe("INVOICE");
+    });
+
+    it("needs a GSTIN for a sale with GST, also if the draft was saved with one", async () => {
+      const waiting = await draft();
+      expect(data(await p.staff.get(`${SALES}/${waiting.id}`), 200).gstWarnings).toEqual([MISSING_HSN]);
+      data(await p.admin.patch(BUSINESS, { gstin: null }), 200);
+      const message = expect.stringContaining("without a GSTIN may not charge GST");
+      expect(data(await p.staff.get(`${SALES}/${waiting.id}`), 200).gstWarnings).toEqual([message]);
+      const saved = await p.staff.patch(`${SALES}/${waiting.id}`, {});
+      expect(saved.body.meta.warnings).toEqual([{ field: "items", message }]);
+      await p.refused(() => p.staff.post(`${SALES}/${waiting.id}/confirm`, {}), 409, "GST_WITHOUT_GSTIN");
+      data(await p.admin.patch(BUSINESS, { gstin: PROFILE.gstin }), 200);
+      const confirmed = await confirm(waiting.id);
+      expect(confirmed).toMatchObject({ documentType: "TAX_INVOICE", sellerGstin: PROFILE.gstin });
+      expect(confirmed).not.toHaveProperty("gstWarnings");
+    });
+
+    it("comes with warnings about the customer and products of today, not of the draft", async () => {
+      const waiting = await draft();
+      const warnings = async () => {
+        // Saving it unchanged leaves the draft as it is, and says the same.
+        const saved = await p.staff.patch(`${SALES}/${waiting.id}`, {});
+        const messages = saved.body.meta.warnings.map((warning: Row) => warning.message);
+        expect(data(await p.staff.get(`${SALES}/${waiting.id}`), 200).gstWarnings).toEqual(messages);
+        return messages;
+      };
+      expect(await warnings()).toEqual([MISSING_HSN]);
+      try {
+        await setCustomer({ gstin: "24BBBBB0000B1Z5", billing_address: null });
+        await p.sql("UPDATE products SET hsn_code = '9018' WHERE id = $1", [productId]);
+        expect(await warnings()).toEqual([
+          "The GST rules also ask for the billing address of the customer on this invoice",
+        ]);
+        await setCustomer({ gstin: "24BBBBB0000B1Z5", billing_address: "2 Road" });
+        expect(await warnings()).toEqual([]);
+      } finally {
+        await p.sql("UPDATE products SET hsn_code = NULL WHERE id = $1", [productId]);
+      }
     });
 
     it("stays when the registration changes, and composition may not charge GST", async () => {

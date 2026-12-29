@@ -19,7 +19,7 @@ export class SalesController {
 
   @Permissions(["sales:view"])
   @Get(":id")
-  async get(@Param("id", ParseUUIDPipe) id: string): Promise<SaleDetails> {
+  async get(@Param("id", ParseUUIDPipe) id: string): ReturnType<SalesService["get"]> {
     return this.sales.get(id);
   }
 

@@ -4,7 +4,7 @@ What Task 4 implemented: the profile, settings and status of a business, and its
 
 | Module | Owns | Provides |
 | --- | --- | --- |
-| `tenants` | `businesses`, `business_bank_details` | Profile, settings and deactivation of the selected business, and the command that reactivates one |
+| `tenants` | `businesses`, `business_bank_details`, `business_qr_images` | Profile, settings and deactivation of the selected business, and the command that reactivates one |
 | `access` | Users, memberships, roles | Members of the selected business |
 | `audit` | `audit_logs` | `AuditService.record`, for every module |
 

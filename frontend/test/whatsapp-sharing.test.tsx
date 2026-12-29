@@ -277,6 +277,8 @@ describe("sharing a purchase bill", () => {
     await waitFor(() => expect(shares).toHaveLength(1));
     const texts = await pdfTexts(shares[0]!.files![0]!);
     expect(texts).toEqual(expect.arrayContaining(["AB/1207", "First Shop", "760.00", "91.20", "851.00"]));
+    // The supplier did not write it on the bill.
+    expect(texts).not.toContain("MRP");
   });
 
   it.each([

@@ -31,6 +31,8 @@ const contentOf = (bill: BillDetails, businessName: string): BillContent => ({
   priceNote: "Prices are without GST.",
   lines: bill.items.map((item) => ({
     ...item,
+    // Not on the bill of the supplier.
+    mrp: undefined,
     name: item.productName,
     unit: item.unitSymbol,
     unitPrice: known(item.unitPrice),

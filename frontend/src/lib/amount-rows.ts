@@ -24,6 +24,9 @@ export interface AmountOptions {
   isTaxShown?: boolean;
 }
 
+/** The label of the subtotal if prices include GST. */
+export const SUBTOTAL_WITH_GST = "Amount before discount, with GST";
+
 const isZero = (value: string | undefined) => value !== undefined && new Decimal(value).isZero();
 
 /** How the grand total of a document comes about, on the screen and in a PDF. */

@@ -42,8 +42,21 @@ export function missingDetails(facts: InvoiceFacts): string[] {
   ];
 }
 
-/** A composition taxpayer may not collect GST from its customers. */
-export const chargesGstUnderComposition = (
+/** Why this business may not collect the GST of a sale from its customer. Undefined if it may, or if there is none. */
+export function gstRefusal(
   seller: Pick<InvoiceFacts["seller"], "gstin" | "isCompositionTaxpayer">,
   totalTax: Decimal,
-) => seller.gstin !== null && seller.isCompositionTaxpayer && !totalTax.isZero();
+): { code: string; message: string } | undefined {
+  if (totalTax.isZero()) return undefined;
+  if (seller.gstin === null) {
+    const message =
+      "A business without a GSTIN may not charge GST. Enter the GSTIN in the business profile, or set the GST rate of these products to 0";
+    return { code: "GST_WITHOUT_GSTIN", message };
+  }
+  if (seller.isCompositionTaxpayer) {
+    const message =
+      "A business under the composition scheme may not charge GST. Set the GST rate of these products to 0, or change the GST scheme in the business profile";
+    return { code: "COMPOSITION_WITH_GST", message };
+  }
+  return undefined;
+}

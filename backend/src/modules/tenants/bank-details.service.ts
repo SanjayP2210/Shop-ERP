@@ -1,11 +1,12 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
+import { createHash } from "node:crypto";
 import { requireTenant, requireUser } from "../../common/context/request-context.ts";
 import { type TenantClient, TenantDatabase } from "../../database/tenant-database.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import { AccessService, type PermissionCode } from "../access/index.ts";
 import { AuditService, changedValues } from "../audit/index.ts";
 import type { UpdateBankDetailsDto } from "./dto/bank-details.dto.ts";
-import { type QrImageType, qrImageType } from "./qr-image.ts";
+import { type QrImageType, checkQrImage } from "./qr-image.ts";
 
 const UPDATE: PermissionCode = "business:update";
 
@@ -18,7 +19,12 @@ const DETAILS = {
 } satisfies Prisma.BusinessBankDetailsSelect;
 type Details = Prisma.BusinessBankDetailsGetPayload<{ select: typeof DETAILS }>;
 
-const VERSION = { ...DETAILS, qrImage: true, qrImageType: true } satisfies Prisma.BusinessBankDetailsSelect;
+/** With the image named, but not read. */
+const VERSION = {
+  ...DETAILS,
+  qrImageId: true,
+  qrImage: { select: { type: true } },
+} satisfies Prisma.BusinessBankDetailsSelect;
 type Version = Prisma.BusinessBankDetailsGetPayload<{ select: typeof VERSION }>;
 
 const NONE: Version = {
@@ -27,9 +33,11 @@ const NONE: Version = {
   branch: null,
   accountNumber: null,
   ifsc: null,
+  qrImageId: null,
   qrImage: null,
-  qrImageType: null,
 };
+
+const IMAGE = { type: true, content: true } satisfies Prisma.BusinessQrImageSelect;
 
 export interface BankDetails extends Omit<Details, "accountNumber"> {
   accountNumberLast4: string | null;
@@ -51,7 +59,7 @@ export type DocumentBankDetails = Details & { qrImage: QrImage | null };
 interface Change {
   action: "update-bank-details" | "update-qr-image" | "remove-qr-image";
   /** What becomes different in the next version. */
-  values: Partial<Version>;
+  values: Partial<Details> & { qrImageId?: string | null };
   before: Prisma.InputJsonObject;
   after: Prisma.InputJsonObject;
 }
@@ -59,7 +67,8 @@ interface Change {
 /**
  * Where customers pay the selected business to: the bank account and the payment QR code for its documents.
  *
- * A change adds a version and leaves the ones before as they are, because issued invoices refer to them.
+ * A change adds a version and leaves the ones before as they are, because issued invoices refer to them. Versions with
+ * the same QR code share its image.
  */
 @Injectable()
 export class BankDetailsService {
@@ -77,13 +86,12 @@ export class BankDetailsService {
     return this.database.run(async (tx, { tenantId }) => {
       const row = await tx.businessBankDetails.findFirst({
         where: { tenantId, replacedAt: null },
-        select: { qrImage: true, qrImageType: true },
+        select: { qrImage: { select: IMAGE } },
       });
-      const image = row && toImage(row);
-      if (!image) {
+      if (!row?.qrImage) {
         throw new NotFoundException({ code: "QR_IMAGE_NOT_FOUND", message: "The business has no payment QR code" });
       }
-      return image;
+      return toImage(row.qrImage);
     });
   }
 
@@ -97,15 +105,16 @@ export class BankDetailsService {
 
   /** @param body The bytes of the image. */
   async replaceQrImage(body: unknown): Promise<BankDetails> {
-    const type = qrImageType(body);
+    const type = await checkQrImage(body);
     const image = new Uint8Array(body as Buffer);
-    return this.change((current) => {
-      if (current.qrImage && Buffer.from(current.qrImage).equals(image)) return undefined;
+    return this.change(async (current, tx, tenantId) => {
+      const qrImageId = await this.keepImage(tx, tenantId, type, image);
+      if (current.qrImageId === qrImageId) return undefined;
       return {
         action: "update-qr-image",
-        values: { qrImage: image, qrImageType: type },
+        values: { qrImageId },
         // Not the image itself.
-        before: { qrImageType: current.qrImageType },
+        before: { qrImageType: current.qrImage?.type ?? null },
         after: { qrImageType: type, qrImageBytes: image.length },
       };
     });
@@ -116,8 +125,8 @@ export class BankDetailsService {
       if (!current.qrImage) return undefined;
       return {
         action: "remove-qr-image",
-        values: { qrImage: null, qrImageType: null },
-        before: { qrImageType: current.qrImageType },
+        values: { qrImageId: null },
+        before: { qrImageType: current.qrImage.type },
         after: { qrImageType: null },
       };
     });
@@ -132,7 +141,7 @@ export class BankDetailsService {
       where: {
         tenantId,
         replacedAt: null,
-        OR: Object.keys(NONE).map((field) => ({ [field]: { not: null } })),
+        OR: [...Object.keys(DETAILS), "qrImageId"].map((field) => ({ [field]: { not: null } })),
       },
       select: { id: true },
     });
@@ -141,9 +150,25 @@ export class BankDetailsService {
 
   /** What a document of the business shows. The caller has checked that the user may see that document. */
   async version(tx: TenantClient, tenantId: string, id: string): Promise<DocumentBankDetails> {
-    const row = await tx.businessBankDetails.findFirstOrThrow({ where: { tenantId, id }, select: VERSION });
-    const { qrImage, qrImageType, ...details } = row;
-    return { ...details, qrImage: toImage({ qrImage, qrImageType }) };
+    const { qrImage, ...details } = await tx.businessBankDetails.findFirstOrThrow({
+      where: { tenantId, id },
+      select: { ...DETAILS, qrImage: { select: IMAGE } },
+    });
+    return { ...details, qrImage: qrImage && toImage(qrImage) };
+  }
+
+  /** The ID of this image, which each business stores once. The business is locked, so nobody else adds it now. */
+  private async keepImage(
+    tx: TenantClient,
+    tenantId: string,
+    type: QrImageType,
+    content: Uint8Array<ArrayBuffer>,
+  ): Promise<string> {
+    const contentHash = new Uint8Array(createHash("sha256").update(content).digest());
+    const known = await tx.businessQrImage.findFirst({ where: { tenantId, contentHash }, select: { id: true } });
+    if (known) return known.id;
+    const data = { tenantId, type, content, contentHash, createdById: requireUser().id };
+    return (await tx.businessQrImage.create({ data, select: { id: true } })).id;
   }
 
   /**
@@ -152,15 +177,23 @@ export class BankDetailsService {
    *
    * @param decide What to change, or undefined if everything is as requested already.
    */
-  private async change(decide: (current: Version) => Change | undefined): Promise<BankDetails> {
+  private async change(
+    decide: (current: Version, tx: TenantClient, tenantId: string) => Change | undefined | Promise<Change | undefined>,
+  ): Promise<BankDetails> {
     return this.access.changeBusiness(async (tx, tenantId) => {
       const inUse = { tenantId, replacedAt: null };
       const current = (await tx.businessBankDetails.findFirst({ where: inUse, select: VERSION })) ?? NONE;
-      const change = decide(current);
+      const change = await decide(current, tx, tenantId);
       if (change) {
         await tx.businessBankDetails.updateMany({ where: inUse, data: { replacedAt: new Date() } });
+        const { accountHolder, bankName, branch, accountNumber, ifsc, qrImageId } = current;
         await tx.businessBankDetails.create({
-          data: { ...current, ...change.values, tenantId, createdById: requireUser().id },
+          data: {
+            ...{ accountHolder, bankName, branch, accountNumber, ifsc, qrImageId },
+            ...change.values,
+            tenantId,
+            createdById: requireUser().id,
+          },
           select: { id: true },
         });
         await this.audit.record(tx, {
@@ -178,21 +211,23 @@ export class BankDetailsService {
   private async view(tx: TenantClient, tenantId: string): Promise<BankDetails> {
     const row = await tx.businessBankDetails.findFirst({
       where: { tenantId, replacedAt: null },
-      select: { ...DETAILS, qrImageType: true, createdAt: true },
+      select: { ...DETAILS, qrImageId: true, createdAt: true },
     });
-    const { accountHolder, bankName, branch, accountNumber, ifsc, qrImageType: type } = row ?? NONE;
+    const { accountHolder, bankName, branch, accountNumber, ifsc, qrImageId } = row ?? NONE;
     return {
       ...{ accountHolder, bankName, branch, ifsc },
       accountNumberLast4: accountNumber?.slice(-4) ?? null,
       ...(requireTenant().permissions.has(UPDATE) && { accountNumber }),
-      hasQrImage: type !== null,
+      hasQrImage: qrImageId !== null,
       updatedAt: row?.createdAt ?? null,
     };
   }
 }
 
-const toImage = ({ qrImage, qrImageType }: Pick<Version, "qrImage" | "qrImageType">): QrImage | null =>
-  qrImage && { type: qrImageType as QrImageType, content: Buffer.from(qrImage).toString("base64") };
+const toImage = ({ type, content }: Prisma.BusinessQrImageGetPayload<{ select: typeof IMAGE }>): QrImage => ({
+  type: type as QrImageType,
+  content: Buffer.from(content).toString("base64"),
+});
 
 /** The audit log keeps only the end of an account number (AD-68). */
 function masked({ accountNumber, ...values }: Partial<Record<keyof Details, string | null>>): Prisma.InputJsonObject {

@@ -157,6 +157,7 @@ describe("schema rules", () => {
       assert.equal(granted.get(table), "INSERT,SELECT,UPDATE", table);
     }
     assert.equal(granted.get("dispatch_items"), "INSERT,SELECT");
+    assert.equal(granted.get("business_qr_images"), "INSERT,SELECT");
     // Versions of the bank details can go out of use, and nothing else of them can change.
     assert.equal(granted.get("business_bank_details"), "INSERT,SELECT");
     const { rows: columns } = await db.pool.query(`

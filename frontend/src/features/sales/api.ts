@@ -84,6 +84,8 @@ const saleDetailsSchema = saleSchema.extend({
   documentType: z.enum(["TAX_INVOICE", "BILL_OF_SUPPLY", "INVOICE_CUM_BILL_OF_SUPPLY", "INVOICE"]).nullable(),
   billingAddress: z.string().nullable(),
   shippingAddress: z.string().nullable(),
+  /** Of a draft that was loaded: what to know about its GST before it is confirmed. */
+  gstWarnings: z.array(z.string()).optional(),
   items: z.array(saleItemSchema),
 });
 export type Sale = z.infer<typeof saleSchema>;

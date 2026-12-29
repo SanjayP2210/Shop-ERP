@@ -24,6 +24,7 @@ export interface Change {
  *
  * @param stored The record as it was loaded.
  * @param to Where to go afterwards.
+ * @param hasOtherChanges Something else on the page is not saved, so leaving asks first as well.
  */
 export function useReviewedForm<Input extends FieldValues, Output extends object>({
   schema,
@@ -32,6 +33,7 @@ export function useReviewedForm<Input extends FieldValues, Output extends object
   describe,
   save,
   to,
+  hasOtherChanges = false,
 }: {
   schema: z.ZodType<Output, Input>;
   initial: Input;
@@ -39,12 +41,13 @@ export function useReviewedForm<Input extends FieldValues, Output extends object
   describe: (changes: Partial<Output>) => Change[];
   save: (changes: Partial<Output>) => Promise<Saved<unknown>>;
   to: string;
+  hasOtherChanges?: boolean;
 }) {
   const form = useForm<Input, unknown, Output>({
     resolver: zodResolver(schema),
     defaultValues: initial as DefaultValues<Input>,
   });
-  const { leave, dialog } = useUnsavedChanges(form.formState.isDirty);
+  const { leave, dialog } = useUnsavedChanges(form.formState.isDirty || hasOtherChanges);
   const [review, setReview] = useState<Partial<Output>>();
   const [isSaving, setIsSaving] = useState(false);
 

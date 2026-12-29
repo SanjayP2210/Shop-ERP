@@ -5,12 +5,13 @@ import { Browser, createAccount, joinBusiness } from "../support/accounts.ts";
 import { ApplicationDatabase, createApplication } from "../support/application.ts";
 import { databaseUrl } from "../support/database.ts";
 import { type Shop, createShop } from "../support/fixtures.ts";
+import { JPEG, png } from "../support/images.ts";
 import { runSeed } from "../support/seed.ts";
 
 const BUSINESS = "/api/v1/business";
 const BANK = `${BUSINESS}/bank-details`;
 const QR = `${BANK}/qr-image`;
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("image")]);
+const PNG = png();
 const VALUES = {
   accountHolder: "Demo Shop",
   bankName: "Demo Bank",
@@ -107,9 +108,11 @@ describe("owner, licences and bank details of a business", () => {
 
   it("get a new version with each real change, and none without one", async () => {
     const versions = () =>
-      sql("SELECT bank_name, qr_image_type, replaced_at FROM business_bank_details WHERE tenant_id = $1 ORDER BY id", [
-        a.tenantId,
-      ]);
+      sql(
+        `SELECT bank_name, i.type AS qr_image_type, replaced_at FROM business_bank_details b
+         LEFT JOIN business_qr_images i ON i.id = b.qr_image_id WHERE b.tenant_id = $1 ORDER BY b.id`,
+        [a.tenantId],
+      );
     await admin.patch(BANK, VALUES);
     await upload(admin, PNG);
     await admin.patch(BANK, { bankName: VALUES.bankName });
@@ -122,6 +125,18 @@ describe("owner, licences and bank details of a business", () => {
       { bank_name: "Demo Bank", qr_image_type: null, replaced_at: null },
     ]);
     expect(await audits()).toHaveLength(3);
+  });
+
+  it("share the image of a QR code between their versions", async () => {
+    await upload(admin, PNG);
+    for (const branch of ["One", "Two", "Three"]) expect((await admin.patch(BANK, { branch })).status).toBe(200);
+    await upload(admin, png({ shade: 9 }));
+    // Back to the first one.
+    expect((await upload(admin, PNG)).status).toBe(200);
+    expect((await admin.get(QR)).body.data.content).toBe(PNG.toString("base64"));
+    const count = async (table: string) =>
+      (await sql(`SELECT count(*)::int AS n FROM ${table} WHERE tenant_id = $1`, [a.tenantId]))[0]?.n;
+    expect([await count("business_bank_details"), await count("business_qr_images")]).toEqual([6, 2]);
   });
 
   it("are changed one after the other", async () => {
@@ -155,9 +170,12 @@ describe("owner, licences and bank details of a business", () => {
     expect((await admin.get(QR)).body.data).toEqual({ type: "image/png", content: PNG.toString("base64") });
     expect((await admin.delete(QR)).body.data.hasQrImage).toBe(false);
     expect((await admin.get(QR)).body.code).toBe("QR_IMAGE_NOT_FOUND");
+    expect((await upload(admin, JPEG)).status).toBe(200);
+    expect((await admin.get(QR)).body.data.type).toBe("image/jpeg");
     expect((await audits()).map(({ action }) => action)).toEqual([
       "business.update-qr-image",
       "business.remove-qr-image",
+      "business.update-qr-image",
     ]);
     expect(JSON.stringify(await audits())).not.toContain(PNG.toString("base64"));
   });
@@ -169,6 +187,9 @@ describe("owner, licences and bank details of a business", () => {
       [svg, "image/svg+xml"],
       [Buffer.alloc(0), "image/png"],
       [PNG, "text/plain"],
+      [PNG.subarray(0, PNG.length / 2), "image/png"],
+      [JPEG.subarray(0, JPEG.length / 2), "image/jpeg"],
+      [png({ width: 4001, height: 1 }), "image/png"],
     ] as const) {
       const response = await upload(admin, body, type);
       expect([type, response.status, response.body.code]).toEqual([type, 400, "IMAGE_NOT_VALID"]);
@@ -176,9 +197,12 @@ describe("owner, licences and bank details of a business", () => {
     expect((await admin.put(QR, { content: PNG.toString("base64") })).status).toBe(400);
     const large = Buffer.concat([PNG, Buffer.alloc(QR_IMAGE_MAX_BYTES)]);
     expect((await upload(admin, large)).status).toBe(413);
-    // Images are no JSON for any other route.
+    // No other route reads an image, so not even its size matters there.
     const profile = admin.http.patch(BUSINESS).set("Authorization", `Bearer ${admin.accessToken}`);
-    expect((await profile.set("Content-Type", "image/png").send(PNG)).status).toBe(400);
+    expect((await profile.set("Content-Type", "image/png").send(large)).status).not.toBe(413);
+    // Nor does this one, for a user who may not upload.
+    const viewer = await signIn(a, "VIEWER", ["business:view"]);
+    expect((await upload(viewer, large)).status).toBe(403);
     expect(await audits()).toEqual([]);
   });
 

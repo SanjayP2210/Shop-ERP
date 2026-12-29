@@ -63,6 +63,7 @@ function BankDetailsForm({ details, hasUnsavedImage }: { details: BankDetails; h
       })),
     save: update.mutateAsync,
     to: PROFILE,
+    hasOtherChanges: hasUnsavedImage,
   });
   const { register, formState } = form;
   const { errors } = formState;
@@ -105,7 +106,11 @@ function BankDetailsForm({ details, hasUnsavedImage }: { details: BankDetails; h
 /** As in backend/src/modules/tenants/qr-image.ts. */
 const MAX_BYTES = 512 * 1024;
 const TYPES = ["image/png", "image/jpeg"];
+const MAX_SIDE = 4000;
+const MAX_PIXELS = 5_000_000;
 const REFUSED = "Choose a PNG or JPEG image of at most 512 KB.";
+const DAMAGED = "This image is damaged or incomplete. Save or download it again.";
+const TOO_MANY_PIXELS = "This image has too many pixels. Cut out the QR code, or make the image smaller.";
 
 export interface ChosenImage {
   file: File;
@@ -124,24 +129,30 @@ function QrImageSection({
   onChoose: (image: ChosenImage | undefined) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  /** Reading a file takes a moment, in which another one may be chosen. */
+  const latest = useRef<File>(undefined);
   const replace = useReplaceQrImage();
   const remove = useRemoveQrImage();
   const [error, setError] = useState<string>();
   const [isRemoving, setIsRemoving] = useState(false);
   const isPending = replace.isPending || remove.isPending;
 
-  const refuse = () => {
+  const refuse = (why: string) => {
     onChoose(undefined);
-    setError(REFUSED);
+    setError(why);
   };
   const choose = async (file: File | undefined) => {
     if (!file) return;
-    if (!TYPES.includes(file.type) || file.size === 0 || file.size > MAX_BYTES) return refuse();
+    latest.current = file;
+    if (!TYPES.includes(file.type) || file.size === 0 || file.size > MAX_BYTES) return refuse(REFUSED);
     try {
-      onChoose({ file, address: await readImage(file) });
+      const { address, width, height } = await readImage(file);
+      if (latest.current !== file) return;
+      if (Math.max(width, height) > MAX_SIDE || width * height > MAX_PIXELS) return refuse(TOO_MANY_PIXELS);
+      onChoose({ file, address });
       setError(undefined);
     } catch {
-      refuse();
+      if (latest.current === file) refuse(DAMAGED);
     }
   };
   const save = ({ file }: ChosenImage) =>
@@ -165,13 +176,7 @@ function QrImageSection({
           <FormError message={error} />
           {chosen ? (
             <figure className="space-y-2">
-              <img
-                src={chosen.address}
-                alt="New payment QR code"
-                className={QR_IMAGE_STYLE}
-                // Named like an image, but none that the browser can show.
-                onError={refuse}
-              />
+              <img src={chosen.address} alt="New payment QR code" className={QR_IMAGE_STYLE} />
               <figcaption className="text-sm text-muted-foreground">
                 Not saved yet. Scan it with a payment app to check that it is the right one.
               </figcaption>

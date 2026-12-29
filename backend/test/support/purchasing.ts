@@ -66,6 +66,8 @@ export class Purchasing {
     const suite = new Purchasing(database, app, logger, shop, otherShop);
     // The usual supplier is registered for GST. Another one is not.
     await suite.sql("UPDATE suppliers SET gstin = '24ABCDE1234F1Z5'");
+    // Without a GSTIN they could not sell anything with GST.
+    await suite.sql("UPDATE businesses SET gstin = '24ZZZZZ9999Z1Z5', address = '1 Test Road'");
     for (const { tenantId, yearId } of [shop, otherShop]) await suite.useCurrentYears(tenantId, yearId);
     await runSeed(databaseUrl(database.owner.name));
     suite.owner = (await suite.signIn(shop, "BUSINESS_OWNER")).browser;

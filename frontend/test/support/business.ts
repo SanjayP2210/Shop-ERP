@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import { ok } from "./api";
 
 export const profile = (values: object = {}) => ({
@@ -49,6 +50,10 @@ export const paymentMethod = (values: object = {}) => ({
   updatedById: null,
   ...values,
 });
+
+/** Browsers read an image to find out whether it is complete, which jsdom cannot. */
+export const readImagesAs = (read: () => Promise<{ width: number; height: number }>) =>
+  vi.stubGlobal("createImageBitmap", async () => ({ ...(await read()), close: () => undefined }));
 
 /** What the screens of the business profile, its settings and its payment methods read. */
 export const businessRoutes = {

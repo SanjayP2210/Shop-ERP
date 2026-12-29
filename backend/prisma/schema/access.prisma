@@ -88,6 +88,7 @@ model BusinessMembership {
   customerLedgerEntriesCreatedBy     CustomerLedgerEntry[]     @relation("CustomerLedgerEntryCreatedBy")
   supplierLedgerEntriesCreatedBy     SupplierLedgerEntry[]     @relation("SupplierLedgerEntryCreatedBy")
   businessBankDetailsCreatedBy       BusinessBankDetails[]     @relation("BusinessBankDetailsCreatedBy")
+  businessQrImagesCreatedBy          BusinessQrImage[]         @relation("BusinessQrImageCreatedBy")
   auditLogs                          AuditLog[]                @relation("AuditLogUser")
   sessions                           Session[]
   financialAccountsCreatedBy         FinancialAccount[]        @relation("FinancialAccountCreatedBy")
