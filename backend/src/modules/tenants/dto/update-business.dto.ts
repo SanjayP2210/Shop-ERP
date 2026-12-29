@@ -1,8 +1,10 @@
-import { IsEmail, IsOptional, Matches, MaxLength } from "class-validator";
+import { IsBoolean, IsEmail, IsOptional, Matches, MaxLength } from "class-validator";
 import {
+  IsDrugLicenceNumbers,
   IsGstin,
   IsLine,
   IsOmittable,
+  IsPan,
   IsStateCode,
   IsText,
   Trim,
@@ -15,8 +17,26 @@ export class UpdateBusinessDto {
   name?: string;
 
   @IsOptional()
+  @IsLine(200)
+  ownerName?: string | null;
+
+  @IsOptional()
   @IsGstin()
   gstin?: string | null;
+
+  /** Whether it is registered under the composition scheme. Counts only with a GSTIN. */
+  @IsOmittable()
+  @IsBoolean()
+  isCompositionTaxpayer?: boolean;
+
+  @IsOptional()
+  @IsPan()
+  pan?: string | null;
+
+  /** All of them in one text, separated by commas. */
+  @IsOptional()
+  @IsDrugLicenceNumbers()
+  drugLicenceNumbers?: string | null;
 
   @IsOptional()
   @IsStateCode()

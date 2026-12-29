@@ -23,6 +23,7 @@ All are under `/api/v1`, act on the business of the session and use the [usual e
 | Endpoint | Permission | Purpose |
 | --- | --- | --- |
 | `GET /sales`, `GET /sales/:id` | `sales:view` | List and read invoices |
+| `GET /sales/:id/bank-details` | `sales:view` | Where the customer pays, for the [printed invoice](business-profile-and-invoice.md#bank-details-and-qr-code) |
 | `POST /sales` | `sales:create` | Create a draft |
 | `PATCH /sales/:id` | `sales:update` | Change a draft. `items` replaces all lines |
 | `DELETE /sales/:id` | `sales:delete-draft` | Delete a draft |
@@ -57,7 +58,7 @@ Lists are paged (`page`, `pageSize` up to 100, default 50) and sorted by an allo
 }
 ```
 
-`unitPrice` defaults to the selling price of the product. Tax rate, totals and the price basis are never accepted. A save returns `meta.warnings` for what would stop or deserves a second look at confirmation: missing stock, an exceptional discount, GST charged by a business without a GSTIN.
+`unitPrice` defaults to the selling price of the product. Tax rate, totals and the price basis are never accepted. A save returns `meta.warnings` for what would stop or deserves a second look at confirmation: missing stock, an exceptional discount, GST that the business may not charge, and [details that the GST rules ask for](business-profile-and-invoice.md#details-that-the-rules-ask-for).
 
 ## Permissions
 
@@ -82,7 +83,7 @@ stateDiagram-v2
     Confirmed --> Cancelled: cancel (stock and receivable reversed)
 ```
 
-A draft moves no stock, reserves none and owes nothing. Confirmation checks and calculates everything again. If the tax or total differs from the saved draft, for example after a tax rate change, or an [exceptional discount](#exceptional-discounts) has grown, it is refused with `SALE_OUTDATED`. It saves the number, stock movements, unit costs, ledger entry and audit records together, or nothing.
+A draft moves no stock, reserves none and owes nothing. Confirmation checks and calculates everything again. If the tax or total differs from the saved draft, for example after a tax rate change, or an [exceptional discount](#exceptional-discounts) has grown, it is refused with `SALE_OUTDATED`. A business without a GSTIN (`409 GST_WITHOUT_GSTIN`) or under the composition scheme (`409 COMPOSITION_WITH_GST`) cannot confirm GST. It saves the number, stock movements, unit costs, ledger entry and audit records together, or nothing.
 
 A confirmed invoice is never edited. It keeps copies of the seller, customer, addresses, product names, codes, units, batch, MRP, prices, tax rates and amounts.
 

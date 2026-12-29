@@ -14,9 +14,15 @@ import { ProductLookupService } from "../catalog/index.ts";
 import { CustomersService } from "../customers/index.ts";
 import { BatchesService, StockLedgerService, mayViewCost } from "../inventory/index.ts";
 import { DocumentDatesService, DocumentNumbersService, IdempotencyService } from "../settings/index.ts";
-import { type DocumentSettings, TenantsService } from "../tenants/index.ts";
+import {
+  BankDetailsService,
+  type DocumentBankDetails,
+  type DocumentSettings,
+  TenantsService,
+} from "../tenants/index.ts";
 import { type DispatchState, dispatchStatus } from "./dispatch-status.ts";
 import { assertQuantityFits, given, json, lockSaleRow, notDraft } from "./documents.ts";
+import { type InvoiceFacts, documentTypeOf, gstRefusal, missingDetails } from "./invoice-document.ts";
 import type { CreateSaleDto, ListSalesDto, UpdateSaleDto } from "./dto/sale.dto.ts";
 import { calculateSale, exceedsMrp, isExceptionalDiscount, onPriceBasis } from "./sales-calculation.ts";
 
@@ -97,6 +103,12 @@ const SELLER = {
   sellerGstin: true,
   sellerStateCode: true,
   sellerAddress: true,
+  sellerPhone: true,
+  sellerEmail: true,
+  sellerPan: true,
+  sellerDrugLicenceNumbers: true,
+  sellerIsCompositionTaxpayer: true,
+  documentType: true,
   billingAddress: true,
   shippingAddress: true,
 } satisfies Prisma.SaleSelect;
@@ -152,6 +164,7 @@ export class SalesService {
   constructor(
     private readonly database: TenantDatabase,
     private readonly tenants: TenantsService,
+    private readonly bankDetails: BankDetailsService,
     private readonly customers: CustomersService,
     private readonly products: ProductLookupService,
     private readonly dates: DocumentDatesService,
@@ -194,8 +207,25 @@ export class SalesService {
     });
   }
 
-  async get(id: string): Promise<SaleDetails> {
-    return this.database.run((tx, { tenantId }) => this.find(tx, tenantId, id));
+  /** A draft comes with what to know about its GST before it is confirmed. */
+  async get(id: string): Promise<SaleDetails & { gstWarnings?: string[] }> {
+    return this.database.run(async (tx, { tenantId }) => {
+      const sale = await this.find(tx, tenantId, id);
+      if (sale.status !== "DRAFT") return sale;
+      return { ...sale, gstWarnings: await this.gstWarnings(tx, tenantId, sale) };
+    });
+  }
+
+  /**
+   * Where the customer pays an issued invoice, as it was when the invoice was confirmed. Null if the business had
+   * entered nothing then. Apart from the sale, so that the account number is only read to show the invoice.
+   */
+  async invoiceBankDetails(id: string): Promise<DocumentBankDetails | null> {
+    return this.database.run(async (tx, { tenantId }) => {
+      const sale = await tx.sale.findFirst({ where: { tenantId, id }, select: { bankDetailsId: true } });
+      if (!sale) throw notFound();
+      return sale.bankDetailsId ? this.bankDetails.version(tx, tenantId, sale.bankDetailsId) : null;
+    });
   }
 
   async create(request: CreateSaleDto, key: string | undefined): Promise<SavedSale> {
@@ -301,6 +331,9 @@ export class SalesService {
       throw outdated("The tax of this invoice has changed since it was saved. Save it again and check the total");
     }
 
+    const refusal = gstRefusal(settings, sale.header.totalTax);
+    if (refusal) throw new ConflictException(refusal);
+
     const { effectiveDiscountPercent, grandTotal, customerId } = sale.header;
     const exceptional = isExceptionalDiscount(effectiveDiscountPercent);
     // Whoever authorizes a discount must have been able to see it on the draft.
@@ -352,6 +385,9 @@ export class SalesService {
       where: { id, tenantId },
       data: {
         ...sale.header,
+        // The business is locked, so these are the details of this moment.
+        documentType: documentTypeOf(invoiceFacts(settings, sale.header, sale.items)),
+        bankDetailsId: await this.bankDetails.currentId(tx, tenantId),
         status: "CONFIRMED",
         invoiceNumber,
         financialYearId: year.id,
@@ -534,6 +570,11 @@ export class SalesService {
         sellerGstin: settings.gstin,
         sellerStateCode: stateCode,
         sellerAddress: settings.address,
+        sellerIsCompositionTaxpayer: settings.gstin !== null && settings.isCompositionTaxpayer,
+        sellerPhone: settings.phone,
+        sellerEmail: settings.email,
+        sellerPan: settings.pan,
+        sellerDrugLicenceNumbers: settings.drugLicenceNumbers,
         customerName: customer.name,
         customerPhone: customer.phone,
         customerGstin: customer.gstin,
@@ -639,10 +680,42 @@ export class SalesService {
       const message = `The discount is ${sale.effectiveDiscountPercent.toFixed()}%, so an owner or admin must confirm`;
       warnings.push({ field: "invoiceDiscountAmount", message });
     }
-    if (sale.sellerGstin === null && !sale.totalTax.isZero()) {
-      warnings.push({ field: "items", message: "The invoice has GST, but the business has no GSTIN" });
-    }
+    for (const message of await this.gstWarnings(tx, tenantId, sale)) warnings.push({ field: "items", message });
     return { sale, warnings };
+  }
+
+  /**
+   * What is wrong or missing for GST if this draft is confirmed now. It looks at the business, the customer and the
+   * products of today, as the confirmation does, because the draft keeps those of the last time that it was changed.
+   */
+  private async gstWarnings(tx: TenantClient, tenantId: string, sale: SaleDetails): Promise<string[]> {
+    const settings = await this.tenants.documentSettings(tx, { lock: false });
+    const customer = await this.customers.findForDocument(tx, tenantId, sale.customerId);
+    const products = await this.products.find(
+      tx,
+      tenantId,
+      sale.items.map(({ productId }) => productId),
+    );
+    const lines = sale.items.map(({ productId, productName, hsnCode, gstRate }) => {
+      const product = products.get(productId) ?? { name: productName, hsnCode };
+      return { gstRate, hsnCode: product.hsnCode, productName: product.name };
+    });
+    const facts = {
+      customerGstin: customer?.gstin ?? null,
+      billingAddress: customer?.billingAddress ?? null,
+      taxableAmount: sale.taxableAmount,
+    };
+
+    const warnings: string[] = [];
+    const refusal = gstRefusal(settings, sale.totalTax);
+    if (refusal) warnings.push(refusal.message);
+    const missing = missingDetails(invoiceFacts(settings, facts, lines));
+    if (missing.length > 0) {
+      const [last, ...others] = missing.toReversed();
+      const list = others.length > 0 ? `${others.toReversed().join(", ")} and ${last}` : last;
+      warnings.push(`The GST rules also ask for ${list} on this invoice`);
+    }
+    return warnings;
   }
 
   private async record(
@@ -727,6 +800,17 @@ function whereDispatched(tx: TenantClient, status: DispatchState): Prisma.SaleWh
   };
   return { status: "CONFIRMED", ...where[status] };
 }
+
+const invoiceFacts = (
+  { gstin, address, isCompositionTaxpayer }: DocumentSettings,
+  sale: { customerGstin: string | null; billingAddress: string | null; taxableAmount: Decimal },
+  lines: InvoiceFacts["lines"],
+): InvoiceFacts => ({
+  seller: { gstin, address, isCompositionTaxpayer },
+  customer: { gstin: sale.customerGstin, address: sale.billingAddress },
+  taxableAmount: sale.taxableAmount,
+  lines,
+});
 
 const outdated = (message: string) => new ConflictException({ code: "SALE_OUTDATED", message });
 

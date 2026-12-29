@@ -21,6 +21,7 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | `PostingStatus` | `POSTED`, `REVERSED` |
 | `PaymentStatus` | `UNPAID`, `PARTIALLY_PAID`, `PAID` |
 | `SupplyType` | `INTRA_STATE`, `INTER_STATE` |
+| `InvoiceDocumentType` | `TAX_INVOICE`, `BILL_OF_SUPPLY`, `INVOICE_CUM_BILL_OF_SUPPLY`, `INVOICE` |
 | `FinancialYearStatus` | `OPEN`, `CLOSED` |
 | `DocumentType` | `PURCHASE`, `PURCHASE_RETURN`, `SALE`, `SALES_RETURN`, `CUSTOMER_RECEIPT`, `SUPPLIER_PAYMENT`, `CUSTOMER_REFUND`, `SUPPLIER_REFUND`, `STOCK_ADJUSTMENT`, `DISPATCH`, `EXPENSE`, `ACCOUNT_TRANSFER`, `ACCOUNT_ADJUSTMENT` |
 | `PaymentMethodKind` | `CASH`, `UPI`, `BANK_TRANSFER`, `CHEQUE`, `OTHER` |
@@ -50,7 +51,11 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | --- | --- | --- | --- |
 | `code` | varchar(30) | No | |
 | `name` | varchar(200) | No | |
+| `owner_name` | varchar(200) | Yes | |
 | `gstin` | varchar(15) | Yes | |
+| `pan` | varchar(10) | Yes | |
+| `is_composition_taxpayer` | boolean | No | Default `false`. Counts only with a GSTIN |
+| `drug_licence_numbers` | varchar(500) | Yes | Several numbers, separated by commas |
 | `state_code` | char(2) | Yes | Two-digit GST state code. Compared with the place of supply to choose the supply type |
 | `email` | varchar(254) | Yes | |
 | `phone` | varchar(20) | Yes | |
@@ -61,6 +66,38 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | `status` | RecordStatus | No | Default `ACTIVE` |
 
 - **Unique:** `code`
+
+### BusinessBankDetails
+
+`business_bank_details`. Where customers of the business pay to, for its documents. Each row is a [version](../modules/business-profile-and-invoice.md#versions) that never changes.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `account_holder` | varchar(200) | Yes | |
+| `bank_name` | varchar(200) | Yes | |
+| `branch` | varchar(200) | Yes | |
+| `account_number` | varchar(18) | Yes | 6 to 18 digits |
+| `ifsc` | char(11) | Yes | |
+| `qr_image_id` | uuid | Yes | FK `business_qr_images` |
+| `replaced_at` | timestamptz(3) | Yes | Empty for the version in use. Set once |
+
+- **Unique:** `tenant_id` where `replaced_at` is empty
+- **Actors:** `created_by_id`
+- **Referenced by:** `sales`
+
+### BusinessQrImage
+
+`business_qr_images`. The payment QR codes of a business. Never changed or deleted.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `type` | varchar(20) | No | `image/png` or `image/jpeg` |
+| `content` | bytea | No | At most 512 KB |
+| `content_hash` | bytea | No | SHA-256 of the content |
+
+- **Unique:** `tenant_id, content_hash`
+- **Actors:** `created_by_id`
+- **Referenced by:** `business_bank_details`
 
 ## Access
 
@@ -621,6 +658,13 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `seller_gstin` | varchar(15) | Yes | |
 | `seller_state_code` | char(2) | No | |
 | `seller_address` | text | Yes | |
+| `document_type` | InvoiceDocumentType | Yes | Set at confirmation. Empty on sales from before Stage 8 |
+| `seller_is_composition_taxpayer` | boolean | No | Default `false` |
+| `seller_phone` | varchar(20) | Yes | This and the next four are empty on sales from before Stage 8 |
+| `seller_email` | varchar(254) | Yes | |
+| `seller_pan` | varchar(10) | Yes | |
+| `seller_drug_licence_numbers` | varchar(500) | Yes | |
+| `bank_details_id` | uuid | Yes | FK `business_bank_details`. The version in use at confirmation |
 | `customer_name` | varchar(200) | No | Customer details as they were at confirmation |
 | `customer_phone` | varchar(20) | Yes | |
 | `customer_gstin` | varchar(15) | Yes | |

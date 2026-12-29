@@ -18,13 +18,13 @@ describe("sales, dispatches and sales returns", () => {
   beforeAll(async () => {
     p = await Purchasing.start();
     // Registered for GST, as a business that charges it is.
-    await p.sql("UPDATE businesses SET gstin = '24ABCDE1234F1Z5'");
+    await p.sql("UPDATE businesses SET gstin = '24ABCDE1234F1Z5', address = '1 Example Road'");
   });
   afterAll(() => p?.stop());
 
   /** A product that sells for 118.00 including 18% GST, with this much in stock. */
   const stocked = async (quantity = "10", values: Row = {}) => {
-    const productId = await p.product({ gst_rate: "18", selling_price: "118", ...values });
+    const productId = await p.product({ gst_rate: "18", selling_price: "118", hsn_code: "9018", ...values });
     await p.confirmedAdjustment({ productId, adjustmentType: "OPENING_STOCK", reason: null, unitCost: "80", quantity });
     return productId;
   };

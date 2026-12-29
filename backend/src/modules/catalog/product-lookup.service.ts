@@ -50,8 +50,17 @@ export class ProductLookupService {
     await tx.$queryRaw`
       SELECT 1 FROM units WHERE tenant_id = ${tenantId}::uuid AND id = ANY(${products.map((p) => p.unitId)}::uuid[])
       ORDER BY id FOR SHARE`;
+    return this.find(
+      tx,
+      tenantId,
+      products.map(({ id }) => id),
+    );
+  }
+
+  /** The same without a lock, for information only. */
+  async find(tx: TenantClient, tenantId: string, ids: readonly string[]): Promise<Map<string, LockedProduct>> {
     const rows = await tx.product.findMany({
-      where: { tenantId, id: { in: products.map(({ id }) => id) } },
+      where: { tenantId, id: { in: [...ids] } },
       select: {
         id: true,
         productCode: true,

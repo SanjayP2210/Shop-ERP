@@ -8,7 +8,13 @@ const draft = (subject: string) => ["create", "update", "delete-draft", "confirm
 
 // Every event that the application writes, written out from the modules instead of taken from the rule.
 const COST_FREE: [string, string[]][] = [
-  ["business", ["business.update", "business.update-settings", "business.deactivate", "business.reactivate"]],
+  [
+    "business",
+    [
+      ...["business.update", "business.update-settings", "business.deactivate", "business.reactivate"],
+      ...["business.update-bank-details", "business.update-qr-image", "business.remove-qr-image"],
+    ],
+  ],
   ["business_membership", ["member.add", "member.change-role", "member.activate", "member.deactivate"]],
   ["product_category", masterData("category")],
   ["brand", masterData("brand")],
@@ -54,9 +60,9 @@ const record = (
 ) => ({ entityType, action, before, after });
 
 describe("mayShowValues", () => {
-  it("knows all 89 actions on 24 entity types", () => {
+  it("knows all 92 actions on 24 entity types", () => {
     const all = [...events(COST_FREE), ...events(MAY_HOLD_COSTS)];
-    expect(new Set(all.map(([, action]) => action)).size).toBe(89);
+    expect(new Set(all.map(([, action]) => action)).size).toBe(92);
     expect(new Set(all.map(([entityType]) => entityType)).size).toBe(24);
   });
 

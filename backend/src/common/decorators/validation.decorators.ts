@@ -40,6 +40,35 @@ export const IsGstin = () =>
     }),
   );
 
+/** The Permanent Account Number: five letters, four digits and a letter. */
+export const IsPan = () =>
+  applyDecorators(
+    Trim(),
+    Matches(/^[A-Z]{5}[0-9]{4}[A-Z]$/, {
+      message: "$property must be 5 capital letters, 4 digits and a capital letter",
+    }),
+  );
+
+/**
+ * One or more drug licence numbers in one text, separated by commas. Spaces around them, empty parts and repeated
+ * numbers are dropped, so that the same licences are always stored as the same text.
+ */
+export const IsDrugLicenceNumbers = () =>
+  applyDecorators(
+    Transform(({ value }: { value: unknown }) => {
+      if (typeof value !== "string") return value;
+      const numbers = value
+        .split(",")
+        .map((number) => number.trim())
+        .filter(Boolean);
+      return [...new Set(numbers)].join(",");
+    }),
+    Matches(/^(?=.{1,500}$)[0-9A-Za-z][0-9A-Za-z ./()-]{0,49}(?:,[0-9A-Za-z][0-9A-Za-z ./()-]{0,49})*$/, {
+      message:
+        "$property must be licence numbers of at most 50 letters, digits, spaces or . / ( ) - each, separated by commas",
+    }),
+  );
+
 export const IsStateCode = () => Matches(/^[0-9]{2}$/, { message: "$property must be a two-digit GST state code" });
 
 /** The ID of another record, in lower case as PostgreSQL returns it, so that the two can be compared. */

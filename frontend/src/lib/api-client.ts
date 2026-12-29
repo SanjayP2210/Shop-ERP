@@ -42,6 +42,7 @@ export type QueryValues = Record<string, string | number | boolean | undefined>;
 export interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   query?: QueryValues;
+  /** Sent as JSON, except for a file, which is sent as it is. */
   body?: unknown;
   signal?: AbortSignal;
   /** Names one intended action. Repeating the request with the same key does not repeat the action. */
@@ -89,7 +90,8 @@ export async function send<T>(
 ): Promise<ApiResult<T>> {
   const headers: Record<string, string> = { Accept: "application/json", "X-CSRF-Protection": "1" };
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const isFile = body instanceof Blob;
+  if (body !== undefined) headers["Content-Type"] = isFile ? body.type : "application/json";
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
 
   let response: Response;
@@ -99,7 +101,7 @@ export async function send<T>(
       headers,
       signal,
       credentials: "same-origin",
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isFile ? body : JSON.stringify(body),
     });
   } catch (error) {
     if (signal?.aborted) throw error;

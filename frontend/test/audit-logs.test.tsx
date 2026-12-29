@@ -387,9 +387,9 @@ describe("audit record", () => {
 });
 
 describe("audit log labels", () => {
-  it("knows the 89 actions on 24 record types of the backend, and names each", () => {
+  it("knows the 92 actions on 24 record types of the backend, and names each", () => {
     const actions = actionOptions();
-    expect(actions).toHaveLength(89);
+    expect(actions).toHaveLength(92);
     expect(Object.keys(RECORD_TYPES)).toHaveLength(24);
     expect(actions.filter(({ value, label }) => label === value || moduleOf(value) === undefined)).toEqual([]);
   });

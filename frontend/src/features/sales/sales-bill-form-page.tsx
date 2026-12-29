@@ -12,6 +12,7 @@ import { useUnsavedChanges } from "@/components/shared/use-unsaved-changes";
 import { Button } from "@/components/ui/button";
 import { type Customer, NewCustomerDialog, customers } from "@/features/customers";
 import { useCustomerOutstanding } from "@/features/ledger";
+import { SUBTOTAL_WITH_GST } from "@/lib/amount-rows";
 import { useBusinessState, usePricesIncludeTax, useToday } from "@/lib/business";
 import { isUncertain } from "@/lib/form-errors";
 import { formatMoney, formatPercent } from "@/lib/format";
@@ -97,7 +98,7 @@ function Totals({
         amounts={preview}
         isTaxDivided={supplyType !== undefined}
         splitsDiscount
-        subtotalLabel={pricesIncludeTax ? "Amount before discount, with GST" : undefined}
+        subtotalLabel={pricesIncludeTax ? SUBTOTAL_WITH_GST : undefined}
       />
     );
   }

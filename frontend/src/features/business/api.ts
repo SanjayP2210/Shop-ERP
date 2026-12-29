@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as z from "zod";
 import type { QueryValues } from "@/lib/api-client";
+import { imageAddress, imageSchema } from "@/lib/image";
 import { createResource, pageOf, recordStatus, refresh, toSaved } from "@/lib/resource";
 import { api, session } from "@/lib/session";
 
@@ -11,7 +12,11 @@ const METHODS = "/payment-methods";
 const profileSchema = z.object({
   code: z.string(),
   name: z.string(),
+  ownerName: z.string().nullable(),
   gstin: z.string().nullable(),
+  isCompositionTaxpayer: z.boolean(),
+  pan: z.string().nullable(),
+  drugLicenceNumbers: z.string().nullable(),
   stateCode: z.string().nullable(),
   email: z.string().nullable(),
   phone: z.string().nullable(),
@@ -22,7 +27,19 @@ const profileSchema = z.object({
 });
 export type BusinessProfile = z.infer<typeof profileSchema>;
 export type ProfileChanges = Partial<
-  Pick<BusinessProfile, "name" | "gstin" | "stateCode" | "email" | "phone" | "address">
+  Pick<
+    BusinessProfile,
+    | "name"
+    | "ownerName"
+    | "gstin"
+    | "isCompositionTaxpayer"
+    | "pan"
+    | "drugLicenceNumbers"
+    | "stateCode"
+    | "email"
+    | "phone"
+    | "address"
+  >
 >;
 
 const settingsSchema = z.object({ timezone: z.string(), currency: z.string(), salesPricesIncludeTax: z.boolean() });
@@ -65,6 +82,53 @@ export function useUpdateSettings() {
     onSuccess: () => refresh(client, [SETTINGS]),
   });
 }
+
+const BANK_DETAILS = "/business/bank-details";
+const QR_IMAGE = "/business/bank-details/qr-image";
+
+const bankDetailsSchema = z.object({
+  accountHolder: z.string().nullable(),
+  bankName: z.string().nullable(),
+  branch: z.string().nullable(),
+  accountNumberLast4: z.string().nullable(),
+  /** Absent for users who may not change it. */
+  accountNumber: z.string().nullable().optional(),
+  ifsc: z.string().nullable(),
+  hasQrImage: z.boolean(),
+  updatedAt: z.string().nullable(),
+});
+export type BankDetails = z.infer<typeof bankDetailsSchema>;
+export type BankDetailsChanges = Partial<
+  Pick<BankDetails, "accountHolder" | "bankName" | "branch" | "accountNumber" | "ifsc">
+>;
+
+export const useBankDetails = ({ fresh }: { fresh?: "once" } = {}) =>
+  useQuery({
+    queryKey: [BANK_DETAILS, "details"],
+    queryFn: async ({ signal }) => (await api.get(BANK_DETAILS, bankDetailsSchema, { signal })).data,
+    ...(fresh && ONCE),
+  });
+
+/** The address of the image for an `img`. Images from the API need the session, which an `img` does not send. */
+export const useQrImage = () =>
+  useQuery({
+    queryKey: [QR_IMAGE],
+    queryFn: async ({ signal }) => imageAddress((await api.get(QR_IMAGE, imageSchema, { signal })).data),
+  });
+
+function useBankDetailsChange<Values>(save: (values: Values) => ReturnType<typeof api.get<BankDetails>>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (values: Values) => toSaved(await save(values)),
+    onSuccess: () => refresh(client, [BANK_DETAILS]),
+  });
+}
+export const useUpdateBankDetails = () =>
+  useBankDetailsChange((changes: BankDetailsChanges) => api.patch(BANK_DETAILS, bankDetailsSchema, changes));
+export const useReplaceQrImage = () =>
+  useBankDetailsChange((image: File) => api.put(QR_IMAGE, bankDetailsSchema, image));
+export const useRemoveQrImage = () =>
+  useBankDetailsChange(() => session.request(QR_IMAGE, bankDetailsSchema, { method: "DELETE" }));
 
 export const METHOD_KINDS = ["CASH", "UPI", "BANK_TRANSFER", "CHEQUE", "OTHER"] as const;
 

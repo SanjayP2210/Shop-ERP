@@ -93,7 +93,7 @@ Scales follow [ADR-004](../decisions/ADR-004-financial-data-precision.md): money
 
 **GST.** `supply_type` decides between CGST with SGST and IGST. Rates and tax amounts are stored per line and totalled on the document. `prices_include_tax` records how the unit prices were entered.
 
-**Snapshots.** Documents copy the party's name, GSTIN, state and address; sales also copy the seller's. Lines copy product name, code, HSN, unit, batch, MRP, price and GST rate. Sale lines also keep the unit cost. A credit note uses the details on its original invoice.
+**Snapshots.** Documents copy the party's name, GSTIN, state and address; sales also copy the seller's and name the [version of its bank details](../modules/business-profile-and-invoice.md#versions). Lines copy product name, code, HSN, unit, batch, MRP, price and GST rate. Sale lines also keep the unit cost. A credit note uses the details on its original invoice.
 
 **Settlement.** `outstanding_amount = grand_total - paid_amount - credited_amount`. Payments raise `paid_amount`. Return credits raise `credited_amount` ([AG-02](../requirements/open-questions.md#ag-02-return-credits-and-invoice-outstanding)).
 

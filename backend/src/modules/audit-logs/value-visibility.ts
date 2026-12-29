@@ -18,7 +18,14 @@ import type { Prisma } from "../../generated/prisma/client.ts";
  * withheld as well, because the whole entity type is.
  */
 const COST_FREE: ReadonlyMap<string, readonly string[]> = new Map([
-  ["business", ["business.update", "business.update-settings", "business.deactivate", "business.reactivate"]],
+  [
+    "business",
+    [
+      ...["business.update", "business.update-settings", "business.deactivate", "business.reactivate"],
+      // With only the last digits of the account number.
+      ...["business.update-bank-details", "business.update-qr-image", "business.remove-qr-image"],
+    ],
+  ],
   ["business_membership", ["member.add", "member.change-role", "member.activate", "member.deactivate"]],
   ["product_category", masterData("category")],
   ["brand", masterData("brand")],

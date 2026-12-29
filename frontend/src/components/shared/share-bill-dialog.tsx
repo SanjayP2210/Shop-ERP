@@ -39,7 +39,7 @@ export function ShareBillDialog<Details extends Bill>({
   bill: Loaded<Details>;
   party: Loaded<Recipient & { alternatePhone: string | null }>;
   editPath: string | undefined;
-  toContent: (bill: Details) => BillContent;
+  toContent: (bill: Details) => BillContent | Promise<BillContent>;
   toMessage: (bill: Details) => string;
   onClose: () => void;
 }) {
@@ -47,7 +47,7 @@ export function ShareBillDialog<Details extends Bill>({
   const isConfirmed = saved?.status === "CONFIRMED";
   const pdf = useQuery({
     queryKey: ["bill-pdf", type, saved?.id, saved?.updatedAt],
-    queryFn: () => billPdf(toContent(saved!)),
+    queryFn: async () => billPdf(await toContent(saved!)),
     enabled: isConfirmed,
     // Made on this device, and forgotten when the dialog closes.
     networkMode: "always",
