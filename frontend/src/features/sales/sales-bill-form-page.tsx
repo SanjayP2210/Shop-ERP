@@ -21,6 +21,7 @@ import { isUncertain } from "@/lib/form-errors";
 import { formatMoney, formatPercent } from "@/lib/format";
 import { stateLabel } from "@/lib/gst-states";
 import { reasonOf } from "@/lib/gst-treatment";
+import { isMobileNumber } from "@/lib/validation";
 import { useCan } from "@/lib/permissions";
 import { useRecordForm } from "@/lib/use-record-form";
 import { type SaleDetails, type SupplyType, sales, useCreateCounterSale } from "./api";
@@ -142,7 +143,10 @@ const addressOf = ({ billingAddress, city, postalCode }: Customer) =>
 /** What the shop asks every customer at the counter for, and this debtor does not have. */
 function missingAtCounter(customer: Customer): string | undefined {
   // A city or PIN code alone is no address.
-  const missing = [!customer.phone && "mobile number", !customer.billingAddress && "address"].filter(Boolean);
+  const missing = [
+    !(customer.phone && isMobileNumber(customer.phone)) && "mobile number",
+    !customer.billingAddress && "address",
+  ].filter(Boolean);
   if (missing.length === 0) return undefined;
   return `A counter sale needs the ${missing.join(" and ")} of the debtor. Add ${missing.length > 1 ? "them" : "it"} to the debtor first`;
 }

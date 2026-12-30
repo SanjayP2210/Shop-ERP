@@ -114,7 +114,7 @@ As the business owner decided, only goods that are still in stock take a correct
 - **Price.** The field reads Price instead of "Price with GST", as on purchase bills and on every bill page. Only the label changed: whether prices include GST still follows the business setting, and the hint at the field says which. Approved on 2026-12-29.
 - **GST rate.** Each line has its price and its GST rate. The rate starts with that of the product. Another one needs `products:update-prices`, the permission for the rate of the product itself; otherwise `403 GST_RATE_NOT_ALLOWED`. Whoever changes or confirms a draft keeps rates that were entered in it. A line without its own rate follows the product until it is confirmed, as before. The line keeps the rate of the product too (`listGstRate`), because a [discount is measured](sales-dispatch-management.md#exceptional-discounts) without GST: the list price contains the rate of the product, and the price of the line its own.
 - **Reason for no GST.** A rate of 0 does not say whether goods are nil-rated, exempt or outside GST, so it is asked for: see [GST classification](business-profile-and-invoice.md#gst-classification).
-- **Counter sale** (`POST /sales/counter`, with `sales:create` and `customers:create`) needs the **name, mobile number and address** of the customer, whatever the amount. This is a rule of the shop. It goes further than the GST rules, which ask for less on small sales to unregistered customers, and replaces none of them. The request has either `customer` with `name`, `phone` and `billingAddress`, or the `customerId` of a debtor who has all three (`409 COUNTER_DETAILS_REQUIRED`). The confirmation checks it again. The debtor and the draft are saved together or not at all. Everything after that is the ordinary sale, with `isCounterSale`: tax, invoice, stock and ledger.
+- **Counter sale** (`POST /sales/counter`, with `sales:create` and `customers:create`) needs the **name, mobile number and address** of the customer, whatever the amount. The mobile number has to be an Indian one: 10 digits from 6 to 9, with `+91`, `91`, `0` or nothing in front, so a landline, a foreign or a dummy number such as `000000` is refused. This is a rule of the shop. It goes further than the GST rules, which ask for less on small sales to unregistered customers, and replaces none of them. The request has either `customer` with `name`, `phone` and `billingAddress`, or the `customerId` of a debtor who has all three (`409 COUNTER_DETAILS_REQUIRED`). The confirmation checks it again. The debtor and the draft are saved together or not at all. Everything after that is the ordinary sale, with `isCounterSale`: tax, invoice, stock and ledger.
 - **Who is the same debtor?** The one of the same business who has the mobile number, with `+91`, `91`, `0` or nothing in front. If the name is another one, the bill is entered for the debtor who has the number, and the answer says whose it is. If several share a number, the name decides. Anybody else is added. A debtor without an address gets the one that was entered, and one that is there is never replaced. An inactive debtor is refused (`409 CUSTOMER_INACTIVE`). The form shows debtors with the same number or name while it is filled in.
 - **A confirmed invoice** keeps the name, mobile number and address, whatever changes in the debtor later.
 - A new debtor of a counter sale has the state of the business, so CGST and SGST apply. An existing one from another state gets IGST, as on any bill (AD-42).
@@ -181,13 +181,11 @@ Confirmed by the business owner on 2026-12-29:
 - Name, mobile number and address are mandatory for every counter sale, and the mobile number finds a known debtor.
 - Counter sales get a GST invoice where the GST rules ask for one.
 
+Approved by the project maintainer on 2026-12-30: a counter sale accepts only Indian mobile numbers.
+
 Chosen here, because nobody has said it: the 30 days, and that payments are released first, stay as they were; the difference in debt has the date of the correction; and the earliest goods are taken to leave first.
 
 The reference picture for the stock details was not available, so the arrangement follows the design of the application.
-
-With the business owner:
-
-- **Which mobile numbers a counter sale accepts.** Any 6 to 15 digits are accepted now, also a landline or a dummy number, and the number alone finds a known debtor.
 
 With an accountant:
 

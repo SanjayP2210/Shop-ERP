@@ -23,7 +23,7 @@ import {
 } from "../../../common/decorators/validation.decorators.ts";
 import { DocumentQueryDto } from "../../../common/dto/document-query.dto.ts";
 import { GstTreatment, PaymentStatus } from "../../../generated/prisma/enums.ts";
-import { IsPhone } from "../../parties/index.ts";
+import { IsMobile } from "../../parties/index.ts";
 import { DISPATCH_STATUSES, type DispatchState } from "../dispatch-status.ts";
 
 /** One product from one batch. Goods of two batches are two lines. */
@@ -95,7 +95,7 @@ export class CounterCustomerDto {
   @IsLine(200)
   name!: string;
 
-  @IsPhone()
+  @IsMobile()
   phone!: string;
 
   @IsText(1000)

@@ -15,16 +15,21 @@ import {
 import { PageQueryDto } from "../../common/dto/page-query.dto.ts";
 import { normalizePhone } from "../../common/identifier.ts";
 import { RecordStatus, TradeType } from "../../generated/prisma/enums.ts";
+import { MOBILE } from "./duplicates.ts";
 
 /** Makes a field that may be omitted in the base class required. */
 export const Required = () => ValidateIf(() => true);
 
 /** Of any country, with or without the country code. At most 15 digits, as in E.164. */
-export const IsPhone = () =>
+const phoneNumber = (pattern: RegExp, message: string) =>
   applyDecorators(
     Transform(({ value }: { value: unknown }) => (typeof value === "string" ? normalizePhone(value) : value)),
-    Matches(/^\+?[0-9]{6,15}$/, { message: "$property must be a phone number of 6 to 15 digits" }),
+    Matches(pattern, { message }),
   );
+
+export const IsPhone = () => phoneNumber(/^\+?[0-9]{6,15}$/, "$property must be a phone number of 6 to 15 digits");
+
+export const IsMobile = () => phoneNumber(MOBILE, "$property must be a 10-digit Indian mobile number");
 
 /**
  * What suppliers and customers have in common, for a change. Fields left out stay as they are. `null`

@@ -117,6 +117,9 @@ export const phone = z
   .transform((value) => value.replace(/[\s()-]/g, "") || null)
   .pipe(pattern(/^\+?[0-9]{6,15}$/, "Enter a phone number of 6 to 15 digits").nullable());
 
+/** By the rule of the API, for what a counter sale asks. Takes a number without spaces and brackets. */
+export const isMobileNumber = (number: string) => /^(?:\+?91|0)?[6-9][0-9]{9}$/.test(number);
+
 function capitalsOptional(schema: z.ZodType<string, string>) {
   return z
     .string()

@@ -14,6 +14,7 @@ import { AuditService } from "../audit/index.ts";
 import { ProductLookupService } from "../catalog/index.ts";
 import { CustomersService } from "../customers/index.ts";
 import { BatchesService, StockLedgerService, mayViewCost } from "../inventory/index.ts";
+import { MOBILE } from "../parties/index.ts";
 import { DocumentDatesService, DocumentNumbersService, IdempotencyService } from "../settings/index.ts";
 import {
   BankDetailsService,
@@ -944,7 +945,9 @@ function assertCounterDetails({
   hasStreetAddress: boolean;
 }): void {
   const errors = [
-    ...(header.customerPhone ? [] : [{ field: "customerId", message: "The debtor has no mobile number" }]),
+    ...(header.customerPhone && MOBILE.test(header.customerPhone)
+      ? []
+      : [{ field: "customerId", message: "The debtor has no mobile number" }]),
     ...(hasStreetAddress ? [] : [{ field: "customerId", message: "The debtor has no address" }]),
   ];
   if (errors.length === 0) return;

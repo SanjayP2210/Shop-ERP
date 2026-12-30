@@ -2,6 +2,9 @@ import { ConflictException } from "@nestjs/common";
 import { containsText } from "../../database/text-filter.ts";
 import { violatedIndex } from "../../database/unique-violation.ts";
 
+/** An Indian mobile number, with +91, 91, 0 or nothing in front. */
+export const MOBILE = /^(?:\+?91|0)?([6-9][0-9]{9})$/;
+
 /** By the name of the unique index. */
 const DUPLICATES: Readonly<Record<string, { code: string; field: string; message: string }>> = {
   suppliers_tenant_id_supplier_code_key: {
@@ -54,7 +57,7 @@ export const equalsText = (text: string) => ({ equals: containsText(text).contai
  * other number is only the same as itself.
  */
 export function samePhones(phone: string): string[] {
-  const mobile = /^(?:\+?91|0)?([6-9][0-9]{9})$/.exec(phone)?.[1];
+  const mobile = MOBILE.exec(phone)?.[1];
   return mobile ? [mobile, `0${mobile}`, `91${mobile}`, `+91${mobile}`] : [phone];
 }
 

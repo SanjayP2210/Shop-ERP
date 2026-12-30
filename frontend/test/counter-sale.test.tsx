@@ -82,6 +82,17 @@ describe("counter sale", () => {
     expect(api.to("POST /sales")).toHaveLength(0);
   });
 
+  it("refuses a number that is no Indian mobile number", async () => {
+    const { user, api } = await openAs(undefined, "/counter-sale", routes);
+    await addMask(user, "1");
+    await enter(user, "Ravi Patel");
+    await user.clear(screen.getByLabelText(/^Mobile number/));
+    await user.type(screen.getByLabelText(/^Mobile number/), "000000");
+    await save(user);
+    expect(await screen.findByText("Enter a 10-digit mobile number")).toBeInTheDocument();
+    expect(api.to("POST /sales/counter")).toHaveLength(0);
+  });
+
   it("offers a debtor who has the mobile number already", async () => {
     const { user, api } = await openAs(undefined, "/counter-sale", {
       ...routes,

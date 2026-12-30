@@ -230,6 +230,8 @@ describe("counter sales and entered GST rates", () => {
 
       for (const [wrong, field] of [
         [person("A", { phone: "12" }), "customer.phone"],
+        [person("A", { phone: "000000" }), "customer.phone"],
+        [person("A", { phone: "0261 2345678" }), "customer.phone"],
         [person("A", { tenantId: p.otherShop.tenantId }), "customer.tenantId"],
         ["A", "customer"],
       ] as const) {

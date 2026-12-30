@@ -8,6 +8,7 @@ import {
   optionalDecimal,
   optionalText,
   percentage,
+  isMobileNumber,
   phone,
   positiveDecimal,
   requiredDate,
@@ -113,6 +114,7 @@ export const saleSchema = (today: string, lines: () => readonly SaleLineForm[], 
       if (!name.success) issue("customer.name", name.error.issues[0]?.message ?? REQUIRED);
       // The shop asks every customer at the counter for these, whatever the amount.
       if (customer.phone === null) issue("customer.phone", REQUIRED);
+      else if (!isMobileNumber(customer.phone)) issue("customer.phone", "Enter a 10-digit mobile number");
       if (customer.billingAddress === null) issue("customer.billingAddress", REQUIRED);
     } else if (customerId === "") issue("customerId", "Choose a debtor");
     if (invoiceDate > today) issue("invoiceDate", "The date must not be in the future");
