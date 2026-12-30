@@ -217,16 +217,26 @@ describe("stock details and movements", () => {
   });
 
   it("asks for a product first, then filters its history on the server", async () => {
-    const out = { ...movement, id: "movement-2", movementType: "SALE", quantity: "-4", newQuantity: "6", source: null };
+    const out = { ...movement, id: "movement-2", movementType: "SALE", quantity: "-4", newQuantity: "6" };
+    const sold = {
+      ...out,
+      source: { type: "sale", id: "sale-1", number: "INV/1", itemId: "line-1" },
+      party: { kind: "customer", name: "Example Hospital" },
+    };
     const { user, api, location } = await openAs(undefined, "/stock-movements", {
       ...routes,
-      "GET /inventory/products/:id/movements": () => page([out, movement]),
+      "GET /inventory/products/:id/movements": () => page([sold, movement]),
     });
     expect(await screen.findByText("Choose a product")).toBeInTheDocument();
     await pick(user, "Product", /Latex gloves/);
     const row = await screen.findByRole("row", { name: /Sale/ });
     const cells = within(row).getAllByRole("cell");
-    expect(cells.map(({ textContent }) => textContent).slice(4, 7)).toEqual(["", "4", "6 box"]);
+    expect(cells.map(({ textContent }) => textContent).slice(2, 8)).toEqual([
+      ...["INV/1", "Example Hospital", "LOT-7", "", "4", "6 box"],
+    ]);
+    expect(within(row).getAllByRole("link", { name: "INV/1" })[0]).toHaveAttribute("href", "/sales-bills/sale-1");
+    expect(screen.getByRole("columnheader", { name: "Party name" })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /Purchase/ })).toHaveTextContent("Sample Distributors");
     await pick(user, "Movement type", "Purchase return");
     await user.type(screen.getByLabelText("To"), "2026-12-31");
     await waitFor(() =>

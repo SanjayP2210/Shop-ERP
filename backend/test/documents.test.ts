@@ -115,7 +115,7 @@ describe("purchases, sales and returns", () => {
     await assertRejected(confirm(), /sales_tenant_id_invoice_number_key/);
   });
 
-  it("confirms a supplier invoice number once, until it is cancelled", async () => {
+  it("confirms a supplier invoice number once, and never cancels a purchase", async () => {
     const confirm = (supplier_invoice_number: string) => run(async (s) => {
       const purchase = await draftPurchase(s, shop, { supplier_invoice_number });
       await confirmPurchase(s, shop, purchase.id);
@@ -123,8 +123,8 @@ describe("purchases, sales and returns", () => {
     });
     const first = await confirm("AB/12");
     await assertRejected(confirm(" ab/12 "), /purchases_supplier_invoice_confirmed_key/);
-    await run((s) => s.update("purchases", first.id, { ...cancelled(shop), outstanding_amount: "0" }));
-    await confirm("AB/12");
+    const cancel = () => run((s) => s.update("purchases", first.id, { ...cancelled(shop), outstanding_amount: "0" }));
+    await assertRejected(cancel(), /is corrected, not cancelled/);
   });
 
   it("keeps payment status and outstanding consistent", async () => {

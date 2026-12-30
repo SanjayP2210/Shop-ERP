@@ -13,6 +13,7 @@ import { AVAILABILITY_OPTIONS } from "./labels";
 import { ProductCell } from "./product-cell";
 import { CategoryFilter } from "./product-filters";
 import { isZero } from "./quantities";
+import { StockDetailsPopover } from "./stock-details-popover";
 
 const SORTABLE = ["name", "productCode"] as const;
 const FILTERS = {
@@ -48,20 +49,22 @@ const COLUMNS: Column<Stock, (typeof SORTABLE)[number]>[] = [
     sort: "name",
     isFlexible: true,
     cell: ({ id, name, productCode, status, availability }) => (
-      <ProductCell
-        id={id}
-        name={name}
-        detail={
-          <>
-            <span className="@5xl:hidden">{status === "ACTIVE" ? productCode : `${productCode} · `}</span>
-            {status !== "ACTIVE" && "Inactive"}
-            <span className="@sm:hidden">
-              {" "}
-              · <StatusText status={availability} />
-            </span>
-          </>
-        }
-      />
+      <StockDetailsPopover productId={id} name={name}>
+        <ProductCell
+          id={id}
+          name={name}
+          detail={
+            <>
+              <span className="@5xl:hidden">{status === "ACTIVE" ? productCode : `${productCode} · `}</span>
+              {status !== "ACTIVE" && "Inactive"}
+              <span className="@sm:hidden">
+                {" "}
+                · <StatusText status={availability} />
+              </span>
+            </>
+          }
+        />
+      </StockDetailsPopover>
     ),
   },
   {
@@ -143,7 +146,7 @@ export function StockPage() {
       </SummaryFilters>
       <ResourceList
         label="Stock"
-        searchLabel="Search by name, code or barcode"
+        searchLabel="Search by name or code"
         params={params}
         query={query}
         columns={COLUMNS}

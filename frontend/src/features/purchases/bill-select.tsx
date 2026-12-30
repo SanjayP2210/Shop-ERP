@@ -20,7 +20,7 @@ export function BillSelect({ id, onChange }: { id: string; onChange: (id: string
     <Combobox
       id={id}
       label="Purchase bill"
-      placeholder="Search by bill number, invoice or supplier…"
+      placeholder="Search by bill number, invoice or creditor…"
       value=""
       onChange={onChange}
       search={{ text, onChange: setText }}

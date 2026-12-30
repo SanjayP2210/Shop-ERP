@@ -22,6 +22,8 @@ export interface LineProduct {
   name: string;
   code: string;
   unit: string;
+  /** Only to print it. */
+  hsnCode?: string | null;
   /** Both are unknown for a line of a saved draft, whose product may have changed since. The API checks them. */
   decimalPlaces?: number;
   trackBatches?: boolean;
@@ -46,7 +48,7 @@ const line = z
       issue("quantity", decimalPlaces === 0 ? `Whole ${unit} only` : `At most ${decimalPlaces} decimals`);
     }
     const isComplete = [value.quantity, value.unitPrice, value.discountAmount].every(isNumber);
-    if (isComplete && lineAmount(value) === undefined) issue("discountAmount", "Higher than the line amount");
+    if (isComplete && lineAmount(value) === undefined) issue("unitPrice", "The line is below its earlier discount");
     if (trackBatches && value.batchNumber === null) issue("batchNumber", "Enter the batch number");
   })
   // Without what is only shown.
@@ -63,7 +65,7 @@ const line = z
 const lines = z.array(line).min(1, "Add at least one product").max(200, "A bill can have at most 200 lines");
 
 const billFields = z.object({
-  supplierId: z.string().min(1, "Choose a supplier"),
+  supplierId: z.string().min(1, "Choose a creditor"),
   supplierInvoiceNumber: requiredLine(50),
   invoiceDate: requiredDate,
   purchaseDate: requiredDate,

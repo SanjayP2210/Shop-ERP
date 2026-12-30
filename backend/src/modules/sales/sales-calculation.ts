@@ -14,6 +14,8 @@ export interface SaleLineInput {
   listPrice: Decimal;
   lineDiscountAmount: Decimal;
   gstRate: Decimal;
+  /** That of the product, which its list price includes if the prices of the invoice do. */
+  listGstRate: Decimal;
 }
 
 export interface CalculatedSaleLine extends TaxAmounts {
@@ -126,6 +128,9 @@ function taxOf(amount: Decimal, gstRate: Decimal, supplyType: SupplyType, inclus
  * discount and its share of the invoice discount. Tax is taken out exactly, not as rounded on the lines, so
  * that rounding cannot turn 5 percent into more. Lines sold above their list price lower the result.
  *
+ * The list price contains the GST of the product, and what is left of the line that of the line, which can have
+ * another rate. So each is taken out at its own rate, or a changed rate would hide a discount or look like one.
+ *
  * Goods without a list price cannot be measured. They are left out, so that they neither offset nor dilute
  * the discount of the others, against which the whole invoice discount then counts.
  */
@@ -143,9 +148,10 @@ function effectiveDiscount(
   let sold = ZERO;
   for (const line of priced) {
     const share = netTotal.isZero() ? ZERO : exact(invoiceDiscountAmount).times(line.net).dividedBy(netTotal);
-    const divisor = inclusive ? exact(line.gstRate).plus(100).dividedBy(100) : exact(1);
-    list = list.plus(toMoney(exact(line.quantity).times(line.listPrice)).dividedBy(divisor));
-    sold = sold.plus(line.net.minus(share).dividedBy(divisor));
+    const withoutTax = (amount: Decimal, rate: Decimal) =>
+      inclusive ? amount.times(100).dividedBy(exact(rate).plus(100)) : amount;
+    list = list.plus(withoutTax(toMoney(exact(line.quantity).times(line.listPrice)), line.listGstRate));
+    sold = sold.plus(withoutTax(line.net.minus(share), line.gstRate));
   }
   if (list.isZero() || !sold.lessThan(list)) return ZERO;
   // First to 10 decimals, to drop what division leaves over. Then up, so that what is above 5 stays above it.

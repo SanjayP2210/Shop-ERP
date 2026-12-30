@@ -31,6 +31,7 @@ describe("main menu", () => {
   it.each([
     ["/sales-bills/sale-1", "Sales", "Sales bills"],
     ["/sales-bills/new", "Sales", "New sales bill"],
+    ["/counter-sale", "Sales", "Counter sale"],
     ["/purchase-bills/new", "Purchases", "Purchase bills"],
     ["/stock/product-1", "Inventory", "Available stock"],
     ["/stock-overview", "Inventory", "Stock overview"],
@@ -57,6 +58,14 @@ describe("main menu", () => {
     expect(names(linksIn(await navigation()))).toEqual(["Dashboard", "Categories", "Brands", "Units"]);
     const staff = pagesOf(visibleNavigation(permissionsOf("STAFF"))).map(({ to }) => to);
     for (const path of ["/supplier-outstanding", "/stock-valuation", "/audit-logs"]) expect(staff).not.toContain(path);
+  });
+
+  it("offers a counter sale only to users who may also add a debtor", () => {
+    const paths = (granted: string[]) => pagesOf(visibleNavigation(granted)).map(({ to }) => to);
+    const seller = ["sales:view", "sales:create", "customers:view", "products:view"];
+    expect(paths(seller)).toContain("/sales-bills/new");
+    expect(paths(seller)).not.toContain("/counter-sale");
+    expect(paths([...seller, "customers:create"])).toContain("/counter-sale");
   });
 
   // The dashboard greets the user instead. The business pages have no heading before their record is there.

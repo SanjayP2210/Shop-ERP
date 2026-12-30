@@ -15,10 +15,11 @@ import {
   useReport,
 } from "./api";
 import { REPORT_PAGES } from "./catalogue";
+import { CorrectedBills } from "./corrected-bills";
 import { PERIOD_FILTERS, type Period, describePeriod } from "./period";
 import { PeriodPage } from "./period-page";
 import { Amounts, Figure, Figures, Notice, ReportBody, ReportTable, Small } from "./report-parts";
-import { fileName, money, plural } from "./texts";
+import { correctedText, fileName, money, plural } from "./texts";
 import { totalOf } from "./totals";
 
 interface Tax {
@@ -140,11 +141,13 @@ function Summary({
     ...(expenses ? [] : ["expenses"]),
   ];
   const missingText = new Intl.ListFormat("en-IN").format(missing);
+  const corrected = correctedText(purchases);
   return (
     <>
       {missing.length > 0 && (
         <Notice>Your role does not show {missingText}, so they are missing in this summary.</Notice>
       )}
+      <CorrectedBills bills={purchases} isGst />
       <Figures>
         {[parts.sales, parts.purchases, parts.expenses].map((lines) => {
           const last = lines.at(-1);
@@ -172,6 +175,7 @@ function Summary({
             `Please find the GST summary of ${businessName} for ${describePeriod(period)}.`,
             // The file itself does not say that something is missing.
             ...(missing.length > 0 ? [`It does not include ${missingText}.`] : []),
+            ...(corrected ? [corrected] : []),
             "Thank you.",
           ].join("\n\n"),
         }}
@@ -185,6 +189,9 @@ function Summary({
             { header: "SGST", value: ({ sgst }) => sgst.toFixed(2) },
             { header: "IGST", value: ({ igst }) => igst.toFixed(2) },
             { header: "Total GST", value: ({ total }) => total.toFixed(2) },
+            ...(corrected
+              ? [{ header: "Note", value: ({ name }: Line) => (name === PURCHASES.bills ? corrected : undefined) }]
+              : []),
           ],
         }}
       />

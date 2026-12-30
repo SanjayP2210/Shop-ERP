@@ -41,7 +41,7 @@ export function SalesReturnsPage() {
   const columns: Column<Return, (typeof SORTABLE)[number]>[] = [
     {
       id: "customer",
-      header: "Customer",
+      header: "Debtor",
       isFlexible: true,
       cell: ({ id, sale, returnNumber, returnDate }) => (
         <>
@@ -118,12 +118,12 @@ export function SalesReturnsPage() {
     <>
       <PageHeader
         title="Sales returns"
-        description="Goods that customers brought back, and their credit notes."
+        description="Goods that debtors brought back, and their credit notes."
         actions={addButton}
       />
       <ResourceList
         label="Sales returns"
-        searchLabel="Search by credit note, bill or customer"
+        searchLabel="Search by credit note, bill or debtor"
         params={params}
         query={query}
         columns={columns}
@@ -139,9 +139,9 @@ export function SalesReturnsPage() {
             <PermissionGuard require={["customers:view"]}>
               <RecordSelect
                 resource={customers}
-                label="Customer"
-                noneLabel="All customers"
-                placeholder="All customers"
+                label="Debtor"
+                noneLabel="All debtors"
+                placeholder="All debtors"
                 value={params.filters.customerId ?? ""}
                 onChange={(id) => params.setFilter("customerId", id)}
                 className="w-48"
@@ -152,7 +152,7 @@ export function SalesReturnsPage() {
         }
         empty={
           <EmptyState title="No sales returns yet" action={addButton}>
-            Enter a return when a customer brings goods back.
+            Enter a return when a debtor brings goods back.
           </EmptyState>
         }
       />

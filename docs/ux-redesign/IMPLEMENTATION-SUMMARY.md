@@ -27,7 +27,13 @@ New components: `RowLink`, `Panel`, `SummaryFilters`, `Highlight`, `Tabs`, `Atte
 - The dashboard follows permissions, not role names.
 - A summary count asks a list for one record, so each card is one small request.
 
+## Merge of PR #46
+
+`main` at `ea67805` was merged into the branch on 2026-12-30. Its Debtor and Creditor names, counter sale page, GST rate and reason on each line, Print button and ledger lists are kept inside the redesigned layout.
+
 ## Testing
+
+The figures and the browser check below are those of before the merge.
 
 Run on 2026-12-30, on this branch: 761 frontend tests in 41 files, type check, lint, format check and production build all passed. The build warns about a large chunk. Backend tests were not run, as nothing in the backend changed.
 

@@ -1,1 +1,1 @@
-export const CUSTOMERS_CRUMB = { label: "Customer list", to: "/customers" };
+export const CUSTOMERS_CRUMB = { label: "Debtor list", to: "/customers" };

@@ -24,13 +24,13 @@ function Totals({ kind }: { kind: PartyKind }) {
   return (
     <>
       <StatCard
-        label={kind === "customer" ? "Customer receivables" : "Supplier payables"}
+        label={kind === "customer" ? "Debtor receivables" : "Creditor payables"}
         icon={kind === "customer" ? Users : Truck}
         to={`/${kind}-outstanding`}
         query={total}
         show={({ due, isComplete }) => ({
           ...show(due, isComplete),
-          ...(isComplete && { note: kind === "customer" ? "Unpaid by customers" : "Not paid to suppliers yet" }),
+          ...(isComplete && { note: kind === "customer" ? "Unpaid by debtors" : "Not paid to creditors yet" }),
         })}
       />
       <StatCard
@@ -94,8 +94,8 @@ function Recent({ type }: { type: PaymentType }) {
 const TYPES: PaymentType[] = ["CUSTOMER_RECEIPT", "SUPPLIER_PAYMENT", "CUSTOMER_REFUND", "SUPPLIER_REFUND"];
 
 const LINKS = [
-  { label: "Customer ledger", to: "/customer-ledger", needs: PARTIES.customer.ledger },
-  { label: "Supplier ledger", to: "/supplier-ledger", needs: ["supplier-ledgers:view"] as const },
+  { label: "Debtor ledger", to: "/customer-ledger", needs: PARTIES.customer.ledger },
+  { label: "Creditor ledger", to: "/supplier-ledger", needs: ["supplier-ledgers:view"] as const },
 ];
 
 export function AccountingPage() {
@@ -108,7 +108,8 @@ export function AccountingPage() {
           <PermissionGuard key={type} require={requirementOf(MONEY[type].createNeeds)}>
             <Button asChild variant="outline" size="sm">
               <Link to={MONEY[type].create}>
-                {MONEY[type].isRefund ? <Wallet /> : <HandCoins />} New {MONEY[type].kind} {MONEY[type].noun}
+                {MONEY[type].isRefund ? <Wallet /> : <HandCoins />} New {PARTIES[MONEY[type].kind].noun}{" "}
+                {MONEY[type].noun}
               </Link>
             </Button>
           </PermissionGuard>
@@ -132,7 +133,7 @@ export function AccountingPage() {
         ))}
       </div>
       <p className="mt-2 text-xs text-muted-foreground">
-        The number of unpaid documents is not available for the whole business. Open a customer or supplier to see it.
+        The number of unpaid documents is not available for the whole business. Open a debtor or creditor to see it.
       </p>
       <PermissionGuard require={["payments:view"]}>
         <div className="mt-5 grid items-start gap-5 xl:grid-cols-2">

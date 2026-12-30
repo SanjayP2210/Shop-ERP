@@ -101,6 +101,16 @@ describe("preview of a sale", () => {
     expect(previewSale([line({})], "1.01", true, undefined)).toBeUndefined();
   });
 
+  it("measures a discount without GST, at the rate of the product for its list price", () => {
+    const percent = (values: object, inclusive = true) =>
+      previewSale([line(values)], "", inclusive, "INTRA_STATE")?.effectiveDiscountPercent;
+    // The figures of backend/src/modules/sales/sales-calculation.spec.ts.
+    expect(percent({ unitPrice: "105", gstRate: "5", listPrice: "118", product: { gstRate: "18" } })).toBe("0");
+    expect(percent({ unitPrice: "118", gstRate: "5", listPrice: "118", product: { gstRate: "18" } })).toBe("0");
+    expect(percent({ unitPrice: "99.75", gstRate: "18", listPrice: "105", product: { gstRate: "5" } })).toBe("15.4662");
+    expect(percent({ unitPrice: "95", gstRate: "18", listPrice: "100", product: { gstRate: "5" } }, false)).toBe("5");
+  });
+
   it("compares prices with the MRP, which includes GST", () => {
     expect(exceedsMrp("300", "12", true, "320")).toBe(false);
     expect(exceedsMrp("300", "12", false, "320")).toBe(true);
@@ -132,7 +142,7 @@ describe("sales bill list", () => {
     await user.click(screen.getByRole("combobox", { name: "Dispatch" }));
     await user.click(await screen.findByRole("option", { name: "Partly dispatched" }));
     await user.click(screen.getByRole("button", { name: "More filters" }));
-    await user.click(screen.getByRole("combobox", { name: "Customer" }));
+    await user.click(screen.getByRole("combobox", { name: "Debtor" }));
     await user.click(await screen.findByRole("option", { name: /Example Hospital/ }));
     await user.type(screen.getByLabelText("To"), "2026-12-31");
     await waitFor(() =>
@@ -163,7 +173,7 @@ describe("sales bill list", () => {
 });
 
 async function chooseCustomer(user: UserEvent) {
-  await user.click(await screen.findByRole("combobox", { name: /^Customer/ }));
+  await user.click(await screen.findByRole("combobox", { name: /^Debtor/ }));
   await user.click(await screen.findByRole("option", { name: /Example Hospital/ }));
 }
 async function addProduct(user: UserEvent, name: string) {
@@ -187,7 +197,8 @@ describe("new sales bill", () => {
 
     const masks = await addProduct(user, "Face mask");
     await waitFor(() => expect(field(masks, "Quantity")).toHaveFocus());
-    expect(field(masks, "Price with GST")).toHaveValue("0.335");
+    expect(field(masks, "Price")).toHaveValue("0.335");
+    expect(within(masks).getByRole("textbox", { name: "Price" })).toHaveAccessibleDescription("Includes GST");
     await user.keyboard("3{Enter}");
     // Enter opens the next product and does not save.
     expect(await screen.findByRole("option", { name: /Latex gloves/ })).toBeInTheDocument();
@@ -212,7 +223,7 @@ describe("new sales bill", () => {
     });
   });
 
-  it("adds a customer in a dialog and chooses it, without losing the bill", async () => {
+  it("adds a debtor in a dialog and chooses it, without losing the bill", async () => {
     const added = { ...customer, id: "customer-2", customerCode: "CUS-0002", name: "Example Clinic" };
     let list = [customer];
     const { user, api, location } = await openAs(undefined, "/sales-bills/new", {
@@ -221,20 +232,18 @@ describe("new sales bill", () => {
       "GET /customers/:id": ({ path }: Call) => ok(path.endsWith("customer-2") ? added : customer),
       "POST /customers": () => {
         list = [customer, added];
-        return ok(added, { message: "Customer created", meta: { warnings: [] } });
+        return ok(added, { message: "Debtor created", meta: { warnings: [] } });
       },
     });
     await user.type(await screen.findByLabelText("Notes"), "Deliver on Monday");
-    await user.click(screen.getByRole("button", { name: "New customer" }));
-    const dialog = await screen.findByRole("dialog", { name: "New customer" });
-    await user.type(field(dialog, "Customer name"), "Example Clinic");
-    await user.click(within(dialog).getByRole("combobox", { name: /^Type/ }));
-    await user.click(await screen.findByRole("option", { name: "Clinic" }));
+    await user.click(screen.getByRole("button", { name: "New debtor" }));
+    const dialog = await screen.findByRole("dialog", { name: "New debtor" });
+    await user.type(field(dialog, "Debtor name"), "Example Clinic");
     await user.click(within(dialog).getByRole("combobox", { name: /^State/ }));
     await user.click(await screen.findByRole("option", { name: "Gujarat (24)" }));
-    await user.click(within(dialog).getByRole("button", { name: "Add customer" }));
+    await user.click(within(dialog).getByRole("button", { name: "Create debtor" }));
 
-    expect(await screen.findByRole("combobox", { name: "Customer: Example Clinic" })).toBeInTheDocument();
+    expect(await screen.findByRole("combobox", { name: "Debtor: Example Clinic" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Notes")).toHaveValue("Deliver on Monday");
     expect(location()).toBe("/sales-bills/new");
@@ -244,14 +253,14 @@ describe("new sales bill", () => {
     expect(screen.queryByText("Add at least one product")).not.toBeInTheDocument();
   });
 
-  it("asks before it discards a customer that was started", async () => {
+  it("asks before it discards a debtor that was started", async () => {
     const { user } = await openAs(undefined, "/sales-bills/new", routes);
-    await user.click(await screen.findByRole("button", { name: "New customer" }));
-    await user.type(field(await screen.findByRole("dialog"), "Customer name"), "Example");
+    await user.click(await screen.findByRole("button", { name: "New debtor" }));
+    await user.type(field(await screen.findByRole("dialog"), "Debtor name"), "Example");
     await user.keyboard("{Escape}");
-    const question = await screen.findByRole("alertdialog", { name: "Discard the new customer?" });
+    const question = await screen.findByRole("alertdialog", { name: "Discard the new debtor?" });
     await user.click(within(question).getByRole("button", { name: "Keep editing" }));
-    expect(field(await screen.findByRole("dialog"), "Customer name")).toHaveValue("Example");
+    expect(field(await screen.findByRole("dialog"), "Debtor name")).toHaveValue("Example");
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     await user.click(await screen.findByRole("button", { name: "Discard" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -259,9 +268,9 @@ describe("new sales bill", () => {
 
   it("checks the lines before it sends anything", async () => {
     const { user, api } = await openAs(undefined, "/sales-bills/new", routes);
-    await screen.findByRole("combobox", { name: /^Customer/ });
+    await screen.findByRole("combobox", { name: /^Debtor/ });
     await saveDraft(user);
-    expect(await screen.findByText("Choose a customer")).toBeInTheDocument();
+    expect(await screen.findByText("Choose a debtor")).toBeInTheDocument();
     expect(screen.getByText("Add at least one product")).toBeInTheDocument();
 
     const gloves = await addProduct(user, "Latex gloves");
@@ -425,7 +434,7 @@ describe("confirming a sales bill", () => {
 
   it("says before the confirmation what is missing for GST, as it is by then", async () => {
     const first = "The GST rules also ask for the HSN code of Latex gloves on this invoice";
-    const second = "The GST rules also ask for the billing address of the customer on this invoice";
+    const second = "The GST rules also ask for the billing address of the debtor on this invoice";
     let gstWarnings = [first];
     const { user } = await openAs(undefined, "/sales-bills/sale-1", {
       ...routes,
@@ -465,7 +474,7 @@ describe("sales bill details", () => {
       "href",
       "/sales-returns/sales-return-1",
     );
-    expect(screen.getByRole("link", { name: "Customer ledger" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Debtor ledger" })).toHaveAttribute(
       "href",
       "/customer-ledger?customerId=customer-1",
     );

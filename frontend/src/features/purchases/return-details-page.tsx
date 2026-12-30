@@ -36,7 +36,7 @@ export function PurchaseReturnDetailsPage() {
       `${purchase.supplierName}, bill ${purchase.purchaseNumber}, ` +
       `${items.length} product line${items.length === 1 ? "" : "s"}` +
       (grandTotal === undefined ? "" : `, credit of ${formatAmount(grandTotal)}`),
-    consequence: "The goods leave the stock, and the credit lowers what is owed to the supplier.",
+    consequence: "The goods leave the stock, and the credit lowers what is owed to the creditor.",
   });
 
   if (error && !data) return <ErrorState error={error} onRetry={() => void refetch()} />;
@@ -92,7 +92,7 @@ export function PurchaseReturnDetailsPage() {
       {notice}
       <DetailsCard title="Return">
         <DetailsList>
-          <Detail label="Supplier">{purchase.supplierName}</Detail>
+          <Detail label="Creditor">{purchase.supplierName}</Detail>
           <Detail label="Purchase bill">
             <PermissionGuard require={["purchases:view"]} fallback={purchase.purchaseNumber}>
               <Link to={`/purchase-bills/${purchase.id}`} className="hover:underline">
@@ -102,7 +102,7 @@ export function PurchaseReturnDetailsPage() {
             (invoice {purchase.supplierInvoiceNumber})
           </Detail>
           <Detail label="Return date">{formatDate(data.returnDate)}</Detail>
-          <Detail label="Supplier credit note number">{data.supplierCreditNoteNumber ?? undefined}</Detail>
+          <Detail label="Creditor credit note number">{data.supplierCreditNoteNumber ?? undefined}</Detail>
           <Detail label="Reason" wide>
             {data.reason}
           </Detail>
@@ -135,7 +135,7 @@ export function PurchaseReturnDetailsPage() {
                   to={`/supplier-advances?supplierId=${data.supplierId}`}
                   className="mt-3 block text-sm hover:underline"
                 >
-                  Unused credits of this supplier
+                  Unused credits of this creditor
                 </Link>
               </PermissionGuard>
             )}

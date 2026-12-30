@@ -1,11 +1,13 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { type BusinessDate, addDays, fromDate, toDate, today } from "../../common/business-date.ts";
-import type { Decimal } from "../../common/decimal.ts";
+import { requireTenant } from "../../common/context/request-context.ts";
+import { type Decimal, ZERO } from "../../common/decimal.ts";
 import { invalid } from "../../common/errors.ts";
 import { type TenantClient, TenantDatabase } from "../../database/tenant-database.ts";
 import { containsText } from "../../database/text-filter.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
 import type { RecordStatus, StockMovementType } from "../../generated/prisma/enums.ts";
+import type { PermissionCode } from "../access/index.ts";
 import { TenantsService } from "../tenants/index.ts";
 import { mayViewCost } from "./cost-visibility.ts";
 import type {
@@ -78,6 +80,45 @@ export interface Batch extends BatchStock {
   daysToExpiry: number | null;
 }
 
+/** What is in stock of a product, in one batch or without one. */
+export interface StockLot {
+  /** Null for a product without batch tracking. */
+  batchId: string | null;
+  batchNumber: string | null;
+  expiryDate: BusinessDate | null;
+  quantity: Decimal;
+  /** Of the batch, or else of the product. */
+  mrp: Decimal | null;
+  /**
+   * What the latest goods cost for one unit, before GST and discounts: the price on the purchase bill, or the cost of
+   * opening stock. Null if neither is known, and absent for users who may not see costs.
+   */
+  purchaseRate?: Decimal | null;
+}
+
+export interface StockDetails {
+  productId: string;
+  productCode: string;
+  name: string;
+  unit: string;
+  /** The brand. */
+  manufacturer: string | null;
+  hsnCode: string | null;
+  gstRate: Decimal;
+  trackBatches: boolean;
+  /** The first to expire first, at most {@link MAX_LOTS}. */
+  lots: StockLot[];
+  totalLots: number;
+}
+
+const MAX_LOTS = 20;
+
+/** Whom the document of a movement is about. */
+export interface MovementParty {
+  kind: "customer" | "supplier";
+  name: string;
+}
+
 export interface Movement {
   id: string;
   movementType: StockMovementType;
@@ -86,7 +127,10 @@ export interface Movement {
   previousQuantity: Decimal;
   newQuantity: Decimal;
   batch: { id: string; batchNumber: string } | null;
+  /** The document. For a reversal, that of the movement it takes back. */
   source: { type: string; id: string; number: string | null; itemId: string } | null;
+  /** As the document names them. Null if there is none, or if the user may not see them. */
+  party: MovementParty | null;
   reason: string | null;
   createdAt: Date;
   createdById: string;
@@ -183,6 +227,94 @@ export class StockService {
       if (!sum) throw new Error("No total");
       return { rows, total: Number(sum.total), totalValue: sum.value };
     });
+  }
+
+  async details(productId: string, batchId?: string): Promise<StockDetails> {
+    return this.database.run(async (tx, { tenantId }) => {
+      const product = await tx.product.findFirst({
+        where: { tenantId, id: productId },
+        select: {
+          productCode: true,
+          name: true,
+          hsnCode: true,
+          gstRate: true,
+          mrp: true,
+          trackBatches: true,
+          unit: { select: { symbol: true } },
+          brand: { select: { name: true } },
+        },
+      });
+      if (!product) throw new NotFoundException({ code: "PRODUCT_NOT_FOUND", message: "Product not found" });
+      const { unit, brand, mrp, ...rest } = product;
+      const batches = product.trackBatches ? await this.lotsOf(tx, tenantId, productId, batchId) : undefined;
+      if (batchId && !batches?.total) {
+        throw new NotFoundException({ code: "BATCH_NOT_FOUND", message: "Batch not found" });
+      }
+      const balance = await tx.inventory.findFirst({
+        where: { tenantId, productId, batchId: null },
+        select: { quantity: true },
+      });
+      const whole = { batchId: null, batchNumber: null, expiryDate: null, quantity: balance?.quantity ?? ZERO, mrp };
+      const lots: StockLot[] = batches ? batches.rows.map((lot) => ({ ...lot, mrp: lot.mrp ?? mrp })) : [whole];
+      if (mayViewCost()) {
+        const rates = await this.purchaseRates(tx, tenantId, productId);
+        for (const lot of lots) lot.purchaseRate = rates.get(lot.batchId) ?? null;
+      }
+      return {
+        productId,
+        ...rest,
+        unit: unit.symbol,
+        manufacturer: brand?.name ?? null,
+        lots,
+        totalLots: batches?.total ?? 1,
+      };
+    });
+  }
+
+  private async lotsOf(tx: TenantClient, tenantId: string, productId: string, batchId?: string) {
+    const where: Prisma.ProductBatchWhereInput = {
+      tenantId,
+      productId,
+      ...(batchId ? { id: batchId } : { inventory: { some: { quantity: { gt: 0 } } } }),
+    };
+    const rows = await tx.productBatch.findMany({
+      where,
+      select: { id: true, batchNumber: true, expiryDate: true, mrp: true, inventory: { select: { quantity: true } } },
+      orderBy: [{ expiryDate: { sort: "asc", nulls: "last" } }, { id: "asc" }],
+      take: MAX_LOTS,
+    });
+    return {
+      rows: rows.map(({ id, expiryDate, inventory, ...batch }) => ({
+        ...batch,
+        batchId: id,
+        expiryDate: expiryDate && fromDate(expiryDate),
+        quantity: inventory[0]?.quantity ?? ZERO,
+      })),
+      total: await tx.productBatch.count({ where }),
+    };
+  }
+
+  /**
+   * By batch, or null for stock without one. Of the latest goods that came in: by the date of their document, and on
+   * one date by when it was entered. Correcting an older bill changes its price, and does not make it the latest.
+   */
+  private async purchaseRates(
+    tx: TenantClient,
+    tenantId: string,
+    productId: string,
+  ): Promise<Map<string | null, Decimal>> {
+    const rows = await tx.$queryRaw<{ batchId: string | null; rate: Decimal }[]>`
+      SELECT DISTINCT ON (batch_id) batch_id AS "batchId", rate FROM (
+        SELECT i.batch_id, i.unit_price AS rate, p.purchase_date AS date, p.created_at, i.line_number AS line
+        FROM purchase_items i JOIN purchases p ON p.tenant_id = i.tenant_id AND p.id = i.purchase_id
+        WHERE i.tenant_id = ${tenantId}::uuid AND i.product_id = ${productId}::uuid
+          AND p.status = 'CONFIRMED' AND i.quantity > 0
+        UNION ALL
+        SELECT batch_id, unit_cost, movement_date, created_at, 0 FROM stock_movements
+        WHERE tenant_id = ${tenantId}::uuid AND product_id = ${productId}::uuid AND movement_type = 'OPENING_STOCK'
+      ) goods
+      ORDER BY batch_id, date DESC, created_at DESC, line DESC`;
+    return new Map(rows.map(({ batchId, rate }) => [batchId, rate]));
   }
 
   /** The history of one product, the latest first. */
@@ -342,6 +474,29 @@ async function count(tx: TenantClient, rows: Prisma.Sql, where: Prisma.Sql): Pro
   return Number(result?.total ?? 0);
 }
 
+// The documents of other modules, only for their number and ID, and whom they are about (AD-37).
+const PURCHASE_ITEM = {
+  select: { id: true, purchase: { select: { id: true, purchaseNumber: true, supplierName: true } } },
+} satisfies Prisma.StockMovement$purchaseItemArgs;
+const DOCUMENTS = {
+  purchaseItem: PURCHASE_ITEM,
+  purchaseCorrectionLine: { select: { purchaseItem: PURCHASE_ITEM } },
+  purchaseReturnItem: {
+    select: {
+      id: true,
+      purchaseReturn: { select: { id: true, returnNumber: true, purchase: { select: { supplierName: true } } } },
+    },
+  },
+  saleItem: { select: { id: true, sale: { select: { id: true, invoiceNumber: true, customerName: true } } } },
+  salesReturnItem: {
+    select: {
+      id: true,
+      salesReturn: { select: { id: true, returnNumber: true, sale: { select: { customerName: true } } } },
+    },
+  },
+  stockAdjustment: { select: { id: true, adjustmentNumber: true } },
+} satisfies Prisma.StockMovementSelect;
+
 const MOVEMENT = {
   id: true,
   movementType: true,
@@ -353,27 +508,56 @@ const MOVEMENT = {
   reason: true,
   createdAt: true,
   createdById: true,
-  // The documents of other modules, only for their number and ID (AD-37).
-  purchaseItem: { select: { id: true, purchase: { select: { id: true, purchaseNumber: true } } } },
-  purchaseReturnItem: { select: { id: true, purchaseReturn: { select: { id: true, returnNumber: true } } } },
-  stockAdjustment: { select: { id: true, adjustmentNumber: true } },
+  ...DOCUMENTS,
+  reversesMovement: { select: DOCUMENTS },
 } satisfies Prisma.StockMovementSelect;
 
+type DocumentRow = Prisma.StockMovementGetPayload<{ select: typeof DOCUMENTS }>;
 type MovementRow = Prisma.StockMovementGetPayload<{ select: typeof MOVEMENT }> &
   Pick<Movement, "unitCost" | "averageCost">;
 
 function viewMovement(row: MovementRow): Movement {
-  const { purchaseItem, purchaseReturnItem, stockAdjustment, movementDate, ...movement } = row;
-  let source: Movement["source"] = null;
+  const { purchaseItem, purchaseCorrectionLine, purchaseReturnItem, saleItem, salesReturnItem, ...rest } = row;
+  const { stockAdjustment, movementDate, reversesMovement, ...movement } = rest;
+  const purchased = { purchaseItem, purchaseCorrectionLine, purchaseReturnItem };
+  const own = { ...purchased, saleItem, salesReturnItem, stockAdjustment };
+  const { source, party } = documentOf(reversesMovement ?? own);
+  const visible = party && PARTY_VIEWERS[party.kind].some((code) => requireTenant().permissions.has(code));
+  return { ...movement, movementDate: fromDate(movementDate), source, party: visible ? party : null };
+}
+
+/** Whoever sees the records or the documents of these parties also sees their names. */
+const PARTY_VIEWERS: Record<MovementParty["kind"], readonly PermissionCode[]> = {
+  supplier: ["suppliers:view", "purchases:view"],
+  customer: ["customers:view", "sales:view"],
+};
+
+function documentOf(row: DocumentRow): Pick<Movement, "source" | "party"> {
+  const { purchaseReturnItem, saleItem, salesReturnItem, stockAdjustment } = row;
+  const purchaseItem = row.purchaseItem ?? row.purchaseCorrectionLine?.purchaseItem;
   if (purchaseItem) {
-    const { id, purchaseNumber } = purchaseItem.purchase;
-    source = { type: "purchase", id, number: purchaseNumber, itemId: purchaseItem.id };
-  } else if (purchaseReturnItem) {
-    const { id, returnNumber } = purchaseReturnItem.purchaseReturn;
-    source = { type: "purchase_return", id, number: returnNumber, itemId: purchaseReturnItem.id };
-  } else if (stockAdjustment) {
-    const { id, adjustmentNumber } = stockAdjustment;
-    source = { type: "stock_adjustment", id, number: adjustmentNumber, itemId: id };
+    const { id, purchaseNumber: number, supplierName: name } = purchaseItem.purchase;
+    return { source: { type: "purchase", id, number, itemId: purchaseItem.id }, party: { kind: "supplier", name } };
   }
-  return { ...movement, movementDate: fromDate(movementDate), source };
+  if (purchaseReturnItem) {
+    const { id, returnNumber: number, purchase } = purchaseReturnItem.purchaseReturn;
+    return {
+      source: { type: "purchase_return", id, number, itemId: purchaseReturnItem.id },
+      party: { kind: "supplier", name: purchase.supplierName },
+    };
+  }
+  if (saleItem) {
+    const { id, invoiceNumber: number, customerName: name } = saleItem.sale;
+    return { source: { type: "sale", id, number, itemId: saleItem.id }, party: { kind: "customer", name } };
+  }
+  if (salesReturnItem) {
+    const { id, returnNumber: number, sale } = salesReturnItem.salesReturn;
+    return {
+      source: { type: "sales_return", id, number, itemId: salesReturnItem.id },
+      party: { kind: "customer", name: sale.customerName },
+    };
+  }
+  if (!stockAdjustment) return { source: null, party: null };
+  const { id, adjustmentNumber: number } = stockAdjustment;
+  return { source: { type: "stock_adjustment", id, number, itemId: id }, party: null };
 }

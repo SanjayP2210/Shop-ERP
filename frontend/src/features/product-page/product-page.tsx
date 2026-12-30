@@ -113,7 +113,7 @@ function Bills({
 const Sales = ({ productId }: { productId: string }) => (
   <Bills
     title="Recent sales"
-    party="Customer"
+    party="Debtor"
     list="/sales-bills"
     empty="Not sold yet."
     query={useBillsWith("/sales", saleSchema, productId, "invoiceDate")}
@@ -122,7 +122,7 @@ const Sales = ({ productId }: { productId: string }) => (
 const Purchases = ({ productId }: { productId: string }) => (
   <Bills
     title="Recent purchases"
-    party="Supplier"
+    party="Creditor"
     list="/purchase-bills"
     empty="Not purchased yet."
     query={useBillsWith("/purchase-bills", purchaseSchema, productId, "purchaseDate")}

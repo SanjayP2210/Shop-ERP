@@ -1,1 +1,1 @@
-export const SUPPLIERS_CRUMB = { label: "Supplier list", to: "/suppliers" };
+export const SUPPLIERS_CRUMB = { label: "Creditor list", to: "/suppliers" };

@@ -94,7 +94,11 @@ export function RecordingPage({
   const [isLocked, setIsLocked] = useState(false);
   return (
     <>
-      <PageHeader title={`New ${kind} ${noun}`} description={description} parents={[{ label: title, to: list }]} />
+      <PageHeader
+        title={`New ${PARTIES[kind].noun} ${noun}`}
+        description={description}
+        parents={[{ label: title, to: list }]}
+      />
       {recorded ? (
         <Recorded
           payment={recorded}
@@ -277,7 +281,7 @@ function MoneyForm({
 
 export function NewCustomerReceiptPage() {
   return (
-    <RecordingPage type="CUSTOMER_RECEIPT" description="Money that a customer has paid.">
+    <RecordingPage type="CUSTOMER_RECEIPT" description="Money that a debtor has paid.">
       {(props) => <MoneyForm type="CUSTOMER_RECEIPT" {...props} />}
     </RecordingPage>
   );
@@ -285,7 +289,7 @@ export function NewCustomerReceiptPage() {
 
 export function NewSupplierPaymentPage() {
   return (
-    <RecordingPage type="SUPPLIER_PAYMENT" description="Money that was paid to a supplier.">
+    <RecordingPage type="SUPPLIER_PAYMENT" description="Money that was paid to a creditor.">
       {(props) => <MoneyForm type="SUPPLIER_PAYMENT" {...props} />}
     </RecordingPage>
   );

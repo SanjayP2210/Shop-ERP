@@ -2,7 +2,7 @@ import { RecordSelect } from "@/components/shared/record-select";
 import { customers } from "@/features/customers";
 import { suppliers } from "@/features/suppliers";
 import type { PartyKind } from "./api";
-import { PARTIES } from "./parties";
+import { PARTIES, partyDetail } from "./parties";
 
 /** Chooses a customer or a supplier, active or not: money of an inactive one can still be settled. */
 export function PartySelect({
@@ -21,10 +21,10 @@ export function PartySelect({
   "aria-describedby"?: string;
 }) {
   const label = PARTIES[kind].label;
-  const common = { label, placeholder: `Choose a ${kind}…`, ...props };
+  const common = { label, placeholder: `Choose a ${PARTIES[kind].noun}…`, ...props };
   return kind === "customer" ? (
-    <RecordSelect resource={customers} describe={({ customerCode }) => customerCode} {...common} />
+    <RecordSelect resource={customers} describe={partyDetail} {...common} />
   ) : (
-    <RecordSelect resource={suppliers} describe={({ supplierCode }) => supplierCode} {...common} />
+    <RecordSelect resource={suppliers} describe={partyDetail} {...common} />
   );
 }

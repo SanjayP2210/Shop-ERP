@@ -15,16 +15,16 @@ interface Kind {
 
 export const PARTIES: Record<PartyKind, Kind> = {
   customer: {
-    label: "Customer",
-    noun: "customer",
+    label: "Debtor",
+    noun: "debtor",
     view: "customers:view",
     ledger: ["customer-ledgers:view"],
     outstandingList: ["reports:view-operational"],
     amounts: [],
   },
   supplier: {
-    label: "Supplier",
-    noun: "supplier",
+    label: "Creditor",
+    noun: "creditor",
     view: "suppliers:view",
     ledger: ["supplier-ledgers:view", "inventory:view-cost"],
     outstandingList: ["reports:view-financial", "inventory:view-cost"],
@@ -73,7 +73,7 @@ export const MONEY: Record<PaymentType, Money> = {
     "customer",
     false,
     "receipt",
-    "customer receipts",
+    "debtor receipts",
     "customer-receipts",
     "customer-receipts:create",
   ),
@@ -81,12 +81,12 @@ export const MONEY: Record<PaymentType, Money> = {
     "supplier",
     false,
     "payment",
-    "supplier payments",
+    "creditor payments",
     "supplier-payments",
     "supplier-payments:create",
   ),
-  CUSTOMER_REFUND: money("customer", true, "refund", "customer refunds", "customer-refunds", "refunds:create"),
-  SUPPLIER_REFUND: money("supplier", true, "refund", "supplier refunds", "supplier-refunds", "refunds:create"),
+  CUSTOMER_REFUND: money("customer", true, "refund", "debtor refunds", "customer-refunds", "refunds:create"),
+  SUPPLIER_REFUND: money("supplier", true, "refund", "creditor refunds", "supplier-refunds", "refunds:create"),
 };
 
 /** Either permission opens the opening balances. */
@@ -114,3 +114,14 @@ export function recordName(type: RecordType, number: string | null, asTarget = f
   const name = type === "PAYMENT" ? (asTarget ? "Refund" : "Advance") : RECORDS[type].name;
   return number === null ? name : `${name} ${number}`;
 }
+
+/** What tells apart parties with the same name. */
+export const partyDetail = ({
+  phone,
+  city,
+  gstin,
+}: {
+  phone: string | null;
+  city: string | null;
+  gstin: string | null;
+}) => [phone, city, gstin].filter(Boolean).join(" · ");

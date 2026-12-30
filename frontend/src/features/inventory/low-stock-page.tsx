@@ -61,7 +61,7 @@ export function LowStockPage() {
       />
       <ResourceList
         label="Low stock"
-        searchLabel="Search by name, code or barcode"
+        searchLabel="Search by name or code"
         params={params}
         query={query}
         columns={COLUMNS}
@@ -70,7 +70,7 @@ export function LowStockPage() {
         }
         empty={
           <EmptyState title="No product is low">
-            Only products with a minimum stock level can appear here. Set it on the product.
+            Only products that already have a minimum stock level can appear here.
           </EmptyState>
         }
       />

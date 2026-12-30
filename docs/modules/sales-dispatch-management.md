@@ -25,6 +25,7 @@ All are under `/api/v1`, act on the business of the session and use the [usual e
 | `GET /sales`, `GET /sales/:id` | `sales:view` | List and read invoices |
 | `GET /sales/:id/bank-details` | `sales:view` | Where the customer pays, for the [printed invoice](business-profile-and-invoice.md#bank-details-and-qr-code) |
 | `POST /sales` | `sales:create` | Create a draft |
+| `POST /sales/counter` | `sales:create` and `customers:create` | Create a draft for a [customer at the counter](business-owner-requirements.md#sales) |
 | `PATCH /sales/:id` | `sales:update` | Change a draft. `items` replaces all lines |
 | `DELETE /sales/:id` | `sales:delete-draft` | Delete a draft |
 | `POST /sales/:id/confirm` | `sales:confirm` | Issue the invoice, with the [version that was reviewed](#confirming-the-version-that-was-reviewed). Above 5 percent discount also `sales:authorize-discount` |
@@ -58,7 +59,7 @@ Lists are paged (`page`, `pageSize` up to 100, default 50) and sorted by an allo
 }
 ```
 
-`unitPrice` defaults to the selling price of the product. Tax rate, totals and the price basis are never accepted. A save returns `meta.warnings` for what would stop or deserves a second look at confirmation: missing stock, an exceptional discount, GST that the business may not charge, and [details that the GST rules ask for](business-profile-and-invoice.md#details-that-the-rules-ask-for).
+`unitPrice` defaults to the selling price of the product, and `gstRate` to its rate. [Another rate](business-owner-requirements.md#sales) needs `products:update-prices`. Totals, tax amounts and the price basis are never accepted. A save returns `meta.warnings` for what would stop or deserves a second look at confirmation: missing stock, an exceptional discount, GST that the business may not charge, and [details that the GST rules ask for](business-profile-and-invoice.md#details-that-the-rules-ask-for).
 
 ## Permissions
 
@@ -117,7 +118,7 @@ The version covers the draft itself, with its customer, date, lines, prices and 
 - **Price basis.** Prices include GST unless the business setting `salesPricesIncludeTax` is off. A sale keeps the basis it was created with, also through later changes of the draft. After the setting changes, the selling price of a product is converted to the basis of the draft, for the list price of a line and as its default unit price.
 - **Which tax.** Customer's state equal to the business's: CGST and SGST. Otherwise IGST. Every customer has a state, because the database requires it. The business needs one too (`BUSINESS_STATE_REQUIRED`).
 - **MRP.** The unit price including GST, before any discount, may not exceed the MRP of the batch, or else of the product.
-- **Rate.** That of the product. A rate of 0 gives a sale without GST.
+- **Rate.** That of the product, unless [another was entered](business-owner-requirements.md#sales). A rate of 0 gives a sale without GST.
 
 For each line, with `rate` in percent:
 
@@ -143,7 +144,7 @@ list value = sum of quantity x list price, without GST
 sold value = sum of the lines after line and invoice discounts, without GST
 ```
 
-The list price is the selling price of the product on the price basis of the invoice, as it is when the draft is saved or confirmed. Both values take the GST out without rounding it, so that exactly 5 percent stays 5. A lowered unit price counts like a discount. The measure is over the whole invoice, so a line sold above its list price lowers the result.
+The list price is the selling price of the product on the price basis of the invoice, as it is when the draft is saved or confirmed. Both values take the GST out without rounding it, so that exactly 5 percent stays 5: the list price at the rate of the product, the sold value at that of the line, which [can be another](business-owner-requirements.md#sales). A lowered unit price counts like a discount. The measure is over the whole invoice, so a line sold above its list price lowers the result.
 
 Goods without a list price (selling price 0) cannot be measured. Their lines are left out of both values, and the whole invoice discount counts against the other lines.
 
@@ -275,7 +276,7 @@ npm run db:seed          # adds the dispatch permissions to existing roles
 - The rupee round-off can put the total up to 0.50 above the sum of MRP prices. To confirm with the accountant.
 - Only sales are confirmed by version. If an owner confirms a sales return dated more than 7 days back, its draft may have been changed after they opened it. By default, only owners and admins can change it.
 - A sales return has no cancellation, though the permission `sales-returns:cancel` exists.
-- No printable invoice or credit note. The screens are described in [Sales and dispatch screens](sales-dispatch-screens.md).
+- No approved layout of an invoice, and no printable credit note. Bills have a [plain print](business-owner-requirements.md#printing). The screens are described in [Sales and dispatch screens](sales-dispatch-screens.md).
 
 ## To confirm
 

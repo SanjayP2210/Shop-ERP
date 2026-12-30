@@ -16,7 +16,7 @@ const contentOf = (bill: BillDetails, businessName: string): BillContent => ({
   title: "Purchase bill",
   number: bill.purchaseNumber ?? "",
   issuer: {
-    role: "Supplier",
+    role: "Creditor",
     name: bill.supplierName,
     details: [bill.supplierAddress, bill.supplierGstin && `GSTIN ${bill.supplierGstin}`],
   },
@@ -24,8 +24,9 @@ const contentOf = (bill: BillDetails, businessName: string): BillContent => ({
   recipient: { role: "Purchased by", name: businessName, details: [] },
   facts: [
     { label: "Bill number", value: bill.purchaseNumber },
-    { label: "Supplier invoice", value: bill.supplierInvoiceNumber },
-    { label: "Invoice date", value: formatDate(bill.invoiceDate) },
+    { label: "Creditor invoice number", value: bill.supplierInvoiceNumber },
+    { label: "Bill date", value: formatDate(bill.invoiceDate) },
+    { label: "Modified bill date", value: bill.modifiedBillDate && formatDate(bill.modifiedBillDate) },
     { label: "Purchase date", value: formatDate(bill.purchaseDate) },
   ],
   priceNote: "Prices are without GST.",

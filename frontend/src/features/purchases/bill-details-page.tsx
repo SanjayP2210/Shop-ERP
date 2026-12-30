@@ -1,4 +1,4 @@
-import { Undo2 } from "lucide-react";
+import { Pencil, Printer, Undo2 } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { type Column, DataTable } from "@/components/shared/data-table";
 import { Detail, DetailsCard, DetailsList } from "@/components/shared/details";
@@ -6,20 +6,25 @@ import { DocumentRecord } from "@/components/shared/document-record";
 import { AmountSummary, Row } from "@/components/shared/amounts";
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionGuard } from "@/components/shared/permission-guard";
+import { PrintedBill } from "@/components/shared/printed-bill";
 import { RowLink } from "@/components/shared/row-link";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { useDraftActions } from "@/components/shared/use-draft-actions";
+import { usePrintout } from "@/components/shared/use-printout";
 import { AllocationsCard } from "@/features/accounting";
 import { Button } from "@/components/ui/button";
 import { NO_NUMBER } from "@/lib/documents";
+import { useBusinessIdentity } from "@/lib/business";
 import { NO_VALUE, formatAmount, formatDate, formatPercent, formatQuantity, formatUnitPrice } from "@/lib/format";
 import { stateLabel } from "@/lib/gst-states";
-import { useCan } from "@/lib/permissions";
+import { useAllowed, useCan } from "@/lib/permissions";
 import { type BillDetails, type BillItem, bills, returns } from "./api";
 import { returnable } from "./calculation";
+import { CorrectionHistory } from "./correction-history";
 import { BILLS_CRUMB } from "./crumbs";
-import { ENTER_RETURNS } from "./permissions";
+import { AMEND_BILLS, ENTER_RETURNS } from "./permissions";
+import { printedBill } from "./print-bill";
 
 function Lines({ bill }: { bill: BillDetails }) {
   const canViewCost = useCan()("inventory:view-cost");
@@ -163,12 +168,24 @@ function ReturnsOfBill({ bill }: { bill: BillDetails }) {
   );
 }
 
+const WINDOW_CLOSED = "It was entered more than 30 days ago, so it can no longer be edited.";
+/** Why a confirmed bill cannot be corrected, for users who otherwise could. */
+const NOT_AMENDABLE: Record<NonNullable<BillDetails["editBlockedBy"]>, string | undefined> = {
+  CANCELLED: undefined,
+  WINDOW_CLOSED,
+  RETURNS: "It cannot be edited because it has a return. A draft return can be deleted.",
+  PAYMENTS: "It cannot be edited while payments or credits are allocated to it. Release them first.",
+};
+
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 export function PurchaseBillDetailsPage() {
   const { id = "" } = useParams();
   const { data: bill, error, refetch } = bills.useDetails(id, { fresh: true });
   const canViewCost = useCan()("inventory:view-cost");
+  const mayAmend = useAllowed(AMEND_BILLS);
+  const business = useBusinessIdentity();
+  const { print, printout } = usePrintout();
   const { buttons, notice, dialogs } = useDraftActions({
     noun: "purchase bill",
     document: bill,
@@ -178,11 +195,14 @@ export function PurchaseBillDetailsPage() {
     may: { edit: "purchases:update", remove: "purchases:delete-draft", confirm: "purchases:confirm" },
     listPath: "/purchase-bills",
     explanation: "This is a draft. It has changed no stock yet.",
-    advice: "Compare it with the supplier's invoice, then confirm it.",
+    advice: "Compare it with the creditor's invoice, then confirm it.",
     summary: ({ supplierName, supplierInvoiceNumber, items, grandTotal }) =>
       `${supplierName}, invoice ${supplierInvoiceNumber}, ${plural(items.length, "product line")}` +
       (grandTotal === undefined ? "" : `, ${formatAmount(grandTotal)}`),
-    consequence: "The goods come into stock, and the total is owed to the supplier.",
+    consequence: "The goods come into stock, and the total is owed to the creditor.",
+    editBlocked: bill?.editBlockedBy === "WINDOW_CLOSED" ? WINDOW_CLOSED : undefined,
+    finality:
+      "It can be corrected for 30 days after it was entered, with its number and history, and is never deleted.",
   });
 
   if (error && !bill) return <ErrorState error={error} onRetry={() => void refetch()} />;
@@ -200,6 +220,16 @@ export function PurchaseBillDetailsPage() {
         actions={
           <>
             {buttons}
+            <Button variant="outline" onClick={() => print(<PrintedBill {...printedBill(bill, business)} />)}>
+              <Printer /> Print
+            </Button>
+            {isConfirmed && mayAmend && bill.editBlockedBy === null && (
+              <Button variant="outline" asChild>
+                <Link to={`/purchase-bills/${bill.id}/edit`}>
+                  <Pencil /> Edit bill
+                </Link>
+              </Button>
+            )}
             {canReturn && (
               <PermissionGuard require={ENTER_RETURNS}>
                 <Button variant="outline" asChild>
@@ -213,8 +243,15 @@ export function PurchaseBillDetailsPage() {
         }
       />
       {notice}
+      {isConfirmed && mayAmend && (
+        <p className="mb-4 text-sm text-muted-foreground">
+          {bill.editBlockedBy === null
+            ? `This bill can be edited until ${formatDate(bill.editableUntil)}.`
+            : NOT_AMENDABLE[bill.editBlockedBy]}
+        </p>
+      )}
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <DetailsCard title="Supplier">
+        <DetailsCard title="Creditor">
           <DetailsList>
             <Detail label="Name">
               <PermissionGuard require={["suppliers:view"]} fallback={bill.supplierName}>
@@ -230,8 +267,9 @@ export function PurchaseBillDetailsPage() {
         </DetailsCard>
         <DetailsCard title="Bill">
           <DetailsList>
-            <Detail label="Supplier invoice number">{bill.supplierInvoiceNumber}</Detail>
-            <Detail label="Invoice date">{formatDate(bill.invoiceDate)}</Detail>
+            <Detail label="Creditor invoice number">{bill.supplierInvoiceNumber}</Detail>
+            <Detail label="Bill date">{formatDate(bill.invoiceDate)}</Detail>
+            {bill.modifiedBillDate && <Detail label="Modified bill date">{formatDate(bill.modifiedBillDate)}</Detail>}
             <Detail label="Purchase date">{formatDate(bill.purchaseDate)}</Detail>
             <Detail label="Financial year">{bill.financialYear?.name}</Detail>
           </DetailsList>
@@ -263,7 +301,13 @@ export function PurchaseBillDetailsPage() {
           <p className="text-sm text-muted-foreground">Your role does not show purchase prices and amounts.</p>
         )}
       </div>
+      {bill.revision > 0 && (
+        <div className="mt-4">
+          <CorrectionHistory billId={bill.id} revision={bill.revision} supplierId={bill.supplierId} />
+        </div>
+      )}
       {dialogs}
+      {printout}
     </>
   );
 }

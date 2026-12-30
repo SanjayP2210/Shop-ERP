@@ -198,10 +198,10 @@ describe("statement", () => {
   it("shows everything that moved money once, and leads to its document", async () => {
     const entries = [
       ["OPENING_BALANCE", "CBA/1", "ACCOUNT_ADJUSTMENT", "/account-adjustments/id-0", "Opening balance"],
-      ["CUSTOMER_RECEIPT", "RCT/1", "PAYMENT", "/payments/id-1", "Customer receipt"],
-      ["SUPPLIER_PAYMENT", "PAY/1", "PAYMENT", "/payments/id-2", "Supplier payment"],
-      ["CUSTOMER_REFUND", "CRF/1", "PAYMENT", "/payments/id-3", "Customer refund"],
-      ["SUPPLIER_REFUND", "SRF/1", "PAYMENT", "/payments/id-4", "Supplier refund"],
+      ["CUSTOMER_RECEIPT", "RCT/1", "PAYMENT", "/payments/id-1", "Debtor receipt"],
+      ["SUPPLIER_PAYMENT", "PAY/1", "PAYMENT", "/payments/id-2", "Creditor payment"],
+      ["CUSTOMER_REFUND", "CRF/1", "PAYMENT", "/payments/id-3", "Debtor refund"],
+      ["SUPPLIER_REFUND", "SRF/1", "PAYMENT", "/payments/id-4", "Creditor refund"],
       ["EXPENSE", "EXP/1", "EXPENSE", "/expenses/id-5", "Expense"],
       ["TRANSFER", "TRF/1", "ACCOUNT_TRANSFER", "/account-transfers/id-6", "Transfer"],
       ["OWNER_WITHDRAWAL", "CBA/2", "ACCOUNT_ADJUSTMENT", "/account-adjustments/id-7", "Owner withdrawal"],

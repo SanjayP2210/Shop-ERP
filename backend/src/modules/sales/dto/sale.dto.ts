@@ -1,18 +1,29 @@
 import { Type } from "class-transformer";
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsOptional, IsUUID, ValidateNested } from "class-validator";
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsIn,
+  IsObject,
+  IsOptional,
+  IsUUID,
+  ValidateNested,
+} from "class-validator";
 import {
   IsBusinessDate,
   IsDecimalString,
   IsId,
   IsLine,
   IsOmittable,
+  IsPercentage,
   IsPositiveDecimalString,
   IsSearchText,
   IsText,
   IsTimestamp,
 } from "../../../common/decorators/validation.decorators.ts";
 import { DocumentQueryDto } from "../../../common/dto/document-query.dto.ts";
-import { PaymentStatus } from "../../../generated/prisma/enums.ts";
+import { GstTreatment, PaymentStatus } from "../../../generated/prisma/enums.ts";
+import { IsMobile } from "../../parties/index.ts";
 import { DISPATCH_STATUSES, type DispatchState } from "../dispatch-status.ts";
 
 /** One product from one batch. Goods of two batches are two lines. */
@@ -37,9 +48,22 @@ export class SaleItemDto {
   @IsOmittable()
   @IsDecimalString(18, 2)
   discountAmount?: string;
+
+  /** That of the product if left out. Another one needs `products:update-prices`. */
+  @IsOmittable()
+  @IsPercentage()
+  gstRate?: string;
+
+  /**
+   * Why there is no GST, if the rate is 0. Only counts if the product does not say it. Entering it needs
+   * `products:update-prices`, like a rate.
+   */
+  @IsOptional()
+  @IsIn(Object.values(GstTreatment))
+  gstTreatment?: GstTreatment | null;
 }
 
-/** Tax, totals and whether prices include GST are decided by the server, never accepted. */
+/** Tax amounts, totals and whether prices include GST are decided by the server, never accepted. */
 abstract class OptionalSaleFields {
   @IsOptional()
   @IsText(2000)
@@ -54,6 +78,41 @@ abstract class OptionalSaleFields {
 export class CreateSaleDto extends OptionalSaleFields {
   @IsId()
   customerId!: string;
+
+  @IsBusinessDate()
+  invoiceDate!: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => SaleItemDto)
+  items!: SaleItemDto[];
+}
+
+/** What a customer at the counter is always asked for. The business wants all of it, whatever the amount. */
+export class CounterCustomerDto {
+  @IsLine(200)
+  name!: string;
+
+  @IsMobile()
+  phone!: string;
+
+  @IsText(1000)
+  billingAddress!: string;
+}
+
+/** A sale at the counter, either to somebody who is entered now, or to a known customer who has all details. */
+export class CreateCounterSaleDto extends OptionalSaleFields {
+  @IsOmittable()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => CounterCustomerDto)
+  customer?: CounterCustomerDto;
+
+  @IsOmittable()
+  @IsId()
+  customerId?: string;
 
   @IsBusinessDate()
   invoiceDate!: string;

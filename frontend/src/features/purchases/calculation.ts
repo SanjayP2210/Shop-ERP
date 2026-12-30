@@ -23,6 +23,14 @@ export interface Preview {
   totalTax: string;
   roundOff: string;
   grandTotal: string;
+  /** In the order of the bill. */
+  lines: PreviewLine[];
+}
+
+export interface PreviewLine {
+  taxableAmount: string;
+  taxAmount: string;
+  total: string;
 }
 
 /** Quantity times price, less the discount of the line. Undefined while something is missing or wrong. */
@@ -84,6 +92,10 @@ export function previewBill(
     totalTax: text(totalTax),
     roundOff: text(roundOff),
     grandTotal: text(taxable.plus(totalTax).plus(roundOff)),
+    lines: taxed.map((line) => {
+      const tax = line.half.times(2).plus(line.igst);
+      return { taxableAmount: text(line.taxable), taxAmount: text(tax), total: text(line.taxable.plus(tax)) };
+    }),
   };
 }
 

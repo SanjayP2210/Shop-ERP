@@ -7,7 +7,7 @@
 | Section | Groups |
 | --- | --- |
 | Overview | Dashboard, Recently visited |
-| Business operations | Sales, Purchases, Customers, Suppliers |
+| Business operations | Sales, Purchases, Debtors, Creditors |
 | Products and inventory | Products & catalogue, Inventory |
 | Financial management | Accounting, Cash & bank, Expenses |
 | Reporting | Reports |
@@ -21,18 +21,18 @@
 
 | Before | After |
 | --- | --- |
-| Counter Sell | New sales bill (found by "counter sell") |
+| Counter Sell | Counter sale (found by "counter sell") |
 | Sale Bill | Sales bills |
 | Purchase Bill | Purchase bills |
 | Product Master | Products |
-| Masters | Products & catalogue, Customers, Suppliers |
-| Customers, Suppliers | Customer list, Supplier list |
+| Masters | Products & catalogue, Debtors, Creditors |
+| Debtors, Creditors | Debtor list, Creditor list |
 | Stock | Available stock |
 | Stock Movements | Stock history |
 | Transfers, Adjustments | Account transfers, Account adjustments |
 | Reports Menu | All reports |
 
-Accounting and tax terms are unchanged. Web addresses are unchanged.
+Debtor and Creditor are the names of PR #46; the search still finds the pages by "customer" and "supplier". Accounting and tax terms are unchanged. Web addresses are unchanged.
 
 ## Favourites and recent pages
 
@@ -44,4 +44,4 @@ Accounting and tax terms are unchanged. Web addresses are unchanged.
 
 ## Search (Ctrl K or ⌘ K)
 
-Finds pages, actions, and up to four each of products (with available stock), customers, suppliers, sales bills and purchase bills. It asks the list endpoints of the modules, only those the user may see, so tenant isolation and authorization are those of the lists. Recent searches last until the page is closed. No backend change.
+Finds pages, actions, and up to four each of products (with available stock), debtors, creditors, sales bills and purchase bills. It asks the list endpoints of the modules, only those the user may see, so tenant isolation and authorization are those of the lists. Recent searches last until the page is closed. No backend change.

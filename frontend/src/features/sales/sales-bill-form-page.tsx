@@ -1,30 +1,37 @@
-import { ExternalLink, Plus } from "lucide-react";
+import { ExternalLink, Plus, Printer } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { type Control, Controller, useWatch } from "react-hook-form";
 import { Link, Navigate, useParams } from "react-router";
 import { cn } from "cn";
+import { toast } from "sonner";
 import { AmountSummary, Row } from "@/components/shared/amounts";
 import { DateField, DecimalField, FormField, FormSection, TextAreaField } from "@/components/shared/form-fields";
 import { FormPage } from "@/components/shared/form-page";
 import { PageHeader } from "@/components/shared/page-header";
+import { PrintedBill } from "@/components/shared/printed-bill";
 import { RecordSelect } from "@/components/shared/record-select";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
+import { usePrintout } from "@/components/shared/use-printout";
 import { useUnsavedChanges } from "@/components/shared/use-unsaved-changes";
 import { Button } from "@/components/ui/button";
 import { type Customer, NewCustomerDialog, customers } from "@/features/customers";
 import { useCustomerOutstanding } from "@/features/ledger";
 import { SUBTOTAL_WITH_GST } from "@/lib/amount-rows";
 import { isPositive } from "@/lib/amounts";
-import { useBusinessState, usePricesIncludeTax, useToday } from "@/lib/business";
+import { useBusinessIdentity, useBusinessState, usePricesIncludeTax, useToday } from "@/lib/business";
 import { isUncertain } from "@/lib/form-errors";
 import { formatMoney, formatPercent } from "@/lib/format";
 import { stateLabel } from "@/lib/gst-states";
+import { reasonOf } from "@/lib/gst-treatment";
+import { isMobileNumber } from "@/lib/validation";
 import { useCan } from "@/lib/permissions";
 import { useRecordForm } from "@/lib/use-record-form";
-import { type SaleDetails, type SupplyType, sales } from "./api";
+import { type SaleDetails, type SupplyType, sales, useCreateCounterSale } from "./api";
 import { isExceptionalDiscount, previewSale } from "./calculation";
+import { CounterCustomerFields } from "./counter-customer-fields";
 import { SALES_CRUMB } from "./crumbs";
-import { type SaleForm, type SaleInput, saleSchema } from "./schemas";
+import { printedSaleForm } from "./print-bill";
+import { type SaleForm, type SaleInput, type SaleValues, saleSchema } from "./schemas";
 import { type PriceBasis, SalesLines } from "./sales-lines";
 
 /** A saved 0 is shown as an empty field. */
@@ -32,6 +39,7 @@ const unlessZero = (value: string | undefined) => (value && /[1-9]/.test(value) 
 
 const initialValues = (today: string, sale?: SaleDetails): SaleForm => ({
   customerId: sale?.customerId ?? "",
+  customer: { name: "", phone: "", billingAddress: "" },
   invoiceDate: sale?.invoiceDate ?? today,
   invoiceDiscountAmount: unlessZero(sale?.invoiceDiscountAmount),
   notes: sale?.notes ?? "",
@@ -45,10 +53,18 @@ const initialValues = (today: string, sale?: SaleDetails): SaleForm => ({
         // That of a line with a batch can be the MRP of the batch.
         mrp: item.batchId ? "" : (item.mrp ?? ""),
         isSaved: true,
+        hsnCode: item.hsnCode,
+        batchNumber: item.batchNumber,
+        expiryDate: item.expiryDate,
+        gstRate: item.listGstRate ?? item.gstRate,
+        // A reason that the line copied from the product is that of the product.
+        noGstReason: item.gstRate === item.listGstRate ? reasonOf(item.listGstTreatment) : "",
       },
       batchId: item.batchId ?? "",
       mrp: item.mrp ?? "",
       gstRate: item.gstRate,
+      // Only what was entered on the line is sent again. The API takes the rest from the product of today.
+      gstTreatment: item.gstTreatment === item.listGstTreatment ? "" : reasonOf(item.gstTreatment),
       listPrice: item.listPrice,
       quantity: item.quantity,
       unitPrice: item.unitPrice,
@@ -60,7 +76,7 @@ const basisText = (pricesIncludeTax: boolean | undefined) =>
   pricesIncludeTax === undefined ? "" : pricesIncludeTax ? "Prices include GST. " : "GST is added to the prices. ";
 
 interface TotalsProps {
-  control: Control<SaleForm, unknown, SaleInput>;
+  control: Control<SaleForm, unknown, SaleValues>;
   pricesIncludeTax: boolean | undefined;
   supplyType: SupplyType | undefined;
 }
@@ -147,6 +163,20 @@ function Totals({ children, ...props }: TotalsProps & { children: ReactNode }) {
   );
 }
 
+const addressOf = ({ billingAddress, city, postalCode }: Customer) =>
+  [billingAddress, [city, postalCode].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+
+/** What the shop asks every customer at the counter for, and this debtor does not have. */
+function missingAtCounter(customer: Customer): string | undefined {
+  // A city or PIN code alone is no address.
+  const missing = [
+    !(customer.phone && isMobileNumber(customer.phone)) && "mobile number",
+    !customer.billingAddress && "address",
+  ].filter(Boolean);
+  if (missing.length === 0) return undefined;
+  return `A counter sale needs the ${missing.join(" and ")} of the debtor. Add ${missing.length > 1 ? "them" : "it"} to the debtor first`;
+}
+
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
@@ -160,14 +190,13 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 function CustomerNote({ customer, businessState }: { customer: Customer; businessState: string | undefined }) {
   const can = useCan();
   const { data: outstanding } = useCustomerOutstanding(customer.id);
-  const { id, customerCode, gstin, stateCode, phone, billingAddress, city, postalCode, shippingAddresses } = customer;
+  const { id, gstin, stateCode, phone, shippingAddresses } = customer;
   const delivery = shippingAddresses.find(({ isDefault }) => isDefault);
-  const billing = [billingAddress, [city, postalCode].filter(Boolean).join(" ")].filter(Boolean).join(", ");
   return (
     <div className="space-y-3 rounded-md bg-muted/70 p-4 text-sm sm:col-span-2 lg:col-span-3">
       <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
-        <Fact label="Customer">
-          {[customerCode, phone].filter(Boolean).join(" · ")}
+        <Fact label="Debtor">
+          {phone}
           {outstanding && (
             <span className="block">
               Unpaid:{" "}
@@ -186,16 +215,16 @@ function CustomerNote({ customer, businessState }: { customer: Customer; busines
           </span>
         </Fact>
         <Fact label="Addresses">
-          Billing: {billing || "none"}
+          Billing: {addressOf(customer) || "none"}
           <span className="block">
             Delivery: {delivery ? `${delivery.label}, ${delivery.address}` : "the billing address"}
-            {shippingAddresses.length > 1 && ". The bill takes the default address of the customer"}
+            {shippingAddresses.length > 1 && ". The bill takes the default address of the debtor"}
           </span>
         </Fact>
       </dl>
       <p className="flex flex-wrap gap-x-4 text-muted-foreground">
         <Link to={`/customers/${id}`} target="_blank" className="inline-flex items-center gap-1 hover:underline">
-          Open customer <ExternalLink className="size-3" aria-hidden />
+          Open debtor <ExternalLink className="size-3" aria-hidden />
         </Link>
         {can("customer-ledgers:view") && (
           <Link
@@ -211,16 +240,35 @@ function CustomerNote({ customer, businessState }: { customer: Customer; busines
   );
 }
 
-function SaleBillForm({ sale, today }: { sale?: SaleDetails; today: string }) {
+function omitCustomer(changes: Partial<SaleValues>): Partial<SaleInput> {
+  const { customerId, invoiceDate, invoiceDiscountAmount, notes, items } = changes;
+  const kept = { customerId, invoiceDate, invoiceDiscountAmount, notes, items };
+  return Object.fromEntries(Object.entries(kept).filter(([, value]) => value !== undefined));
+}
+
+/** @param isCounter For a customer at the counter, who can be entered instead of chosen. */
+function SaleBillForm({ sale, today, isCounter = false }: { sale?: SaleDetails; today: string; isCounter?: boolean }) {
   const can = useCan();
-  const create = sales.useCreate();
+  const createSale = sales.useCreate();
+  const createCounterSale = useCreateCounterSale();
+  const [isNewCustomer, setIsNewCustomer] = useState(isCounter);
+  const create = isCounter ? createCounterSale : createSale;
+  const update = sales.useUpdate();
   const initial = initialValues(today, sale);
-  const { form, submit, isPending, error } = useRecordForm<SaleForm, SaleInput, SaleDetails>({
-    schema: saleSchema(today, (): SaleForm["items"] => form.getValues("items")),
+  const { form, submit, isPending, error } = useRecordForm<SaleForm, SaleValues, SaleDetails>({
+    schema: saleSchema(
+      today,
+      (): SaleForm["items"] => form.getValues("items"),
+      () => isNewCustomer,
+    ),
     initial,
     id: sale?.id,
-    create: create.mutateAsync,
-    update: sales.useUpdate().mutateAsync,
+    create: ({ customer, customerId, ...values }) =>
+      isCounter
+        ? createCounterSale.mutateAsync({ ...values, ...(isNewCustomer ? { customer } : { customerId }) })
+        : createSale.mutateAsync({ ...values, customerId }),
+    // The debtor of a saved bill is always chosen, so nothing was entered in `customer`.
+    update: ({ id, changes }) => update.mutateAsync({ id, changes: omitCustomer(changes) }),
     // The API calculates the draft again, with the taxes and prices of now.
     saveUnchanged: true,
   });
@@ -229,9 +277,11 @@ function SaleBillForm({ sale, today }: { sale?: SaleDetails; today: string }) {
   const { leave, dialog } = useUnsavedChanges(formState.isDirty);
   const [isAddingCustomer, setIsAddingCustomer] = useState(false);
 
-  const customerId = useWatch({ control, name: "customerId" });
+  const chosenId = useWatch({ control, name: "customerId" });
+  const customerId = isNewCustomer ? "" : chosenId;
   // Fresh, because a draft can be outdated for the very reason that the customer was changed.
   const { data: customer } = customers.useDetails(customerId, { fresh: true, enabled: customerId !== "" });
+  const missingDetails = (isCounter || sale?.isCounterSale) && customer ? missingAtCounter(customer) : undefined;
   const businessState = useBusinessState();
   const productPricesIncludeTax = usePricesIncludeTax();
   const basis: PriceBasis = {
@@ -239,9 +289,11 @@ function SaleBillForm({ sale, today }: { sale?: SaleDetails; today: string }) {
     productPricesIncludeTax,
     isDraft: sale !== undefined,
   };
+  // Goods for a new debtor are handed over in the shop, so the API gives them the state of the business.
+  const placeOfSupply = isNewCustomer ? businessState : customer?.stateCode;
   const supplyType =
-    customer && businessState
-      ? customer.stateCode === businessState
+    placeOfSupply && businessState
+      ? placeOfSupply === businessState
         ? "INTRA_STATE"
         : "INTER_STATE"
       : sale?.customerId === customerId
@@ -249,6 +301,35 @@ function SaleBillForm({ sale, today }: { sale?: SaleDetails; today: string }) {
         : undefined;
 
   const totals = { control, pricesIncludeTax: basis.pricesIncludeTax, supplyType };
+
+  const business = useBusinessIdentity();
+  const { print, printout } = usePrintout();
+  const printForm = form.handleSubmit(() => {
+    const values = form.getValues();
+    const { pricesIncludeTax } = basis;
+    const preview = previewSale(values.items, values.invoiceDiscountAmount, pricesIncludeTax, supplyType);
+    const { name, phone, billingAddress } = values.customer;
+    const recipient = isNewCustomer
+      ? { name, details: [billingAddress, phone] }
+      : customer && {
+          name: customer.name,
+          details: [
+            [customer.billingAddress, [customer.city, customer.postalCode].filter(Boolean).join(" ")]
+              .filter(Boolean)
+              .join("\n"),
+            customer.phone,
+            customer.gstin && `GSTIN ${customer.gstin}`,
+          ],
+        };
+    if (!recipient || pricesIncludeTax === undefined || preview?.grandTotal === undefined) {
+      return void toast.error("The bill cannot be printed yet. Save it as a draft, and print it then.");
+    }
+    const content = printedSaleForm({
+      ...{ form: values, preview, pricesIncludeTax, supplyType, business, placeOfSupply },
+      customer: recipient,
+    });
+    print(<PrintedBill {...content} />);
+  });
 
   return (
     <>
@@ -261,7 +342,11 @@ function SaleBillForm({ sale, today }: { sale?: SaleDetails; today: string }) {
             : error
         }
         isPending={isPending}
-        onSubmit={() => submit((id) => leave(`/sales-bills/${id}`))}
+        actions={
+          <Button type="button" variant="outline" disabled={isPending} onClick={() => void printForm()}>
+            <Printer /> Print
+          </Button>
+        }
         summary={<TotalLine {...totals} />}
         aside={
           <Totals {...totals}>
@@ -280,37 +365,77 @@ function SaleBillForm({ sale, today }: { sale?: SaleDetails; today: string }) {
             />
           </Totals>
         }
+        onSubmit={() => {
+          if (missingDetails) return form.setFocus("customerId");
+          submit((id) => leave(`/sales-bills/${id}`));
+        }}
       >
-        <FormSection title="Customer and date">
-          <FormField
-            label="Customer"
-            required
-            error={errors.customerId?.message}
-            className="sm:col-span-2 lg:col-span-1"
-          >
-            {(props) => (
-              <Controller
-                control={control}
-                name="customerId"
-                render={({ field }) => (
-                  <RecordSelect
-                    {...props}
-                    resource={customers}
-                    status="ACTIVE"
-                    label="Customer"
-                    placeholder="Search customers…"
-                    describe={({ customerCode, phone, city }) =>
-                      [customerCode, phone, city].filter(Boolean).join(" · ")
-                    }
-                    value={field.value}
-                    selectedLabel={sale?.customerId === field.value ? sale.customerName : undefined}
-                    onChange={field.onChange}
-                    triggerRef={field.ref}
-                  />
-                )}
-              />
-            )}
-          </FormField>
+        <FormSection
+          title="Debtor and date"
+          description={
+            isCounter && isNewCustomer
+              ? "The name, mobile number and address are needed for every counter sale. The customer is saved as a debtor, for later bills and receipts."
+              : undefined
+          }
+        >
+          {isCounter && (
+            <div role="group" aria-label="Debtor" className="flex gap-2 sm:col-span-2 lg:col-span-3">
+              {[true, false].map((isNew) => (
+                <Button
+                  key={String(isNew)}
+                  type="button"
+                  size="sm"
+                  variant={isNew === isNewCustomer ? "default" : "outline"}
+                  aria-pressed={isNew === isNewCustomer}
+                  onClick={() => {
+                    setIsNewCustomer(isNew);
+                    // What was half entered for a new debtor must not block the save, out of sight.
+                    if (!isNew) form.resetField("customer");
+                  }}
+                >
+                  {isNew ? "New debtor" : "Existing debtor"}
+                </Button>
+              ))}
+            </div>
+          )}
+          {isNewCustomer ? (
+            <CounterCustomerFields
+              form={form}
+              onChoose={(id) => {
+                form.setValue("customerId", id, { shouldDirty: true, shouldValidate: true });
+                setIsNewCustomer(false);
+                form.resetField("customer");
+              }}
+            />
+          ) : (
+            <FormField
+              label="Debtor"
+              required
+              error={errors.customerId?.message ?? missingDetails}
+              className="sm:col-span-2 lg:col-span-1"
+            >
+              {(props) => (
+                <Controller
+                  control={control}
+                  name="customerId"
+                  render={({ field }) => (
+                    <RecordSelect
+                      {...props}
+                      resource={customers}
+                      status="ACTIVE"
+                      label="Debtor"
+                      placeholder="Search debtors…"
+                      describe={({ phone, city, gstin }) => [phone, city, gstin].filter(Boolean).join(" · ")}
+                      value={field.value}
+                      selectedLabel={sale?.customerId === field.value ? sale.customerName : undefined}
+                      onChange={field.onChange}
+                      triggerRef={field.ref}
+                    />
+                  )}
+                />
+              )}
+            </FormField>
+          )}
           <DateField
             label="Bill date"
             required
@@ -318,14 +443,14 @@ function SaleBillForm({ sale, today }: { sale?: SaleDetails; today: string }) {
             error={errors.invoiceDate?.message}
             {...register("invoiceDate")}
           />
-          {can("customers:create") && (
+          {can("customers:create") && !isCounter && (
             <Button
               type="button"
               variant="outline"
               className="self-end justify-self-start"
               onClick={() => setIsAddingCustomer(true)}
             >
-              <Plus /> New customer
+              <Plus /> New debtor
             </Button>
           )}
           {customer && <CustomerNote customer={customer} businessState={businessState} />}
@@ -347,6 +472,22 @@ function SaleBillForm({ sale, today }: { sale?: SaleDetails; today: string }) {
         />
       )}
       {dialog}
+      {printout}
+    </>
+  );
+}
+
+/** A sale to somebody at the counter. It is a sales bill like any other once it is saved. */
+export function CounterSalePage() {
+  const today = useToday();
+  return (
+    <>
+      <PageHeader
+        title="Counter sale"
+        description="For customers in the shop. GST and the invoice are those of every sale, and a GSTIN is not needed."
+        parents={[SALES_CRUMB]}
+      />
+      {today ? <SaleBillForm today={today} isCounter /> : <LoadingSkeleton lines={8} />}
     </>
   );
 }
@@ -358,7 +499,7 @@ export function NewSalesBillPage() {
     <>
       <PageHeader
         title="New sales bill"
-        description="Choose the customer, add the products, and save a draft. The goods leave the stock when the draft is confirmed."
+        description="Choose the debtor, add the products, and save a draft. The goods leave the stock when the draft is confirmed."
         parents={[SALES_CRUMB]}
       />
       {today ? <SaleBillForm today={today} /> : <LoadingSkeleton lines={8} />}

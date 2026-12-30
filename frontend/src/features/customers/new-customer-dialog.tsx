@@ -19,8 +19,8 @@ export function NewCustomerDialog({ onCreated, onClose }: { onCreated: (id: stri
   return (
     <FormProvider {...form}>
       <FormDialog
-        title="New customer"
-        submitLabel="Add customer"
+        title="New debtor"
+        submitLabel="Create debtor"
         className="sm:max-w-4xl"
         {...{ error, isPending }}
         onSubmit={() => submit(onCreated)}
@@ -30,13 +30,13 @@ export function NewCustomerDialog({ onCreated, onClose }: { onCreated: (id: stri
       </FormDialog>
       <ConfirmDialog
         open={isDiscarding}
-        title="Discard the new customer?"
+        title="Discard the new debtor?"
         confirmLabel="Discard"
         cancelLabel="Keep editing"
         onConfirm={onClose}
         onCancel={() => setIsDiscarding(false)}
       >
-        What you entered for this customer has not been saved.
+        What you entered for this debtor has not been saved.
       </ConfirmDialog>
     </FormProvider>
   );

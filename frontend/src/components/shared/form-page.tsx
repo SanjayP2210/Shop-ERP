@@ -13,6 +13,7 @@ export function FormPage({
   cancelTo,
   aside,
   summary,
+  actions,
   children,
 }: {
   submitLabel: string;
@@ -25,6 +26,8 @@ export function FormPage({
   aside?: ReactNode;
   /** One line beside the buttons, which are always in sight, for example the total. */
   summary?: ReactNode;
+  /** Buttons before those that leave or save the form. */
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   const navigate = useNavigate();
@@ -51,6 +54,7 @@ export function FormPage({
         <FormError message={error} />
         <div className="flex flex-wrap items-center justify-end gap-2">
           {summary && <div className="mr-auto min-w-0">{summary}</div>}
+          {actions}
           <Button type="button" variant="outline" disabled={isPending} onClick={() => void navigate(cancelTo)}>
             Cancel
           </Button>

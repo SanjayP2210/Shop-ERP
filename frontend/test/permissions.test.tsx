@@ -118,8 +118,8 @@ describe("navigation", () => {
     await user.click(await screen.findByRole("button", { name: "Search" }));
     await user.type(screen.getByPlaceholderText(/Search pages/), "city & co");
     expect(screen.queryByText(/^Products:/)).not.toBeInTheDocument();
-    await user.click(await screen.findByText(/^Customers:/));
-    expect(await screen.findByRole("heading", { name: "Customer list" })).toBeInTheDocument();
+    await user.click(await screen.findByText(/^Debtors:/));
+    expect(await screen.findByRole("heading", { name: "Debtor list" })).toBeInTheDocument();
     expect(location()).toBe("/customers?search=city+%26+co");
   });
 });

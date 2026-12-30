@@ -85,6 +85,13 @@ export class ExpiringStockQueryDto extends ExpiryQueryDto {
   productId?: string;
 }
 
+export class StockDetailsQueryDto {
+  /** Only this batch, also without stock. All batches with stock if left out. */
+  @IsOptional()
+  @IsUUID()
+  batchId?: string;
+}
+
 export class MovementQueryDto extends PageQueryDto {
   @IsOptional()
   @IsUUID()

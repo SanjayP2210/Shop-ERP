@@ -92,7 +92,6 @@ export function MoneyDetailsPage() {
               ) : (
                 party.name
               )}{" "}
-              ({party.code})
             </Detail>
             <Detail label="Date">{formatDate(payment.paymentDate)}</Detail>
             <Detail label="Payment method">{payment.paymentMethod.name}</Detail>
@@ -113,7 +112,7 @@ export function MoneyDetailsPage() {
         </DetailsCard>
         <DetailsCard title="Amounts">
           {amount === undefined ? (
-            <p className="text-sm text-muted-foreground">Your role does not show what suppliers are paid.</p>
+            <p className="text-sm text-muted-foreground">Your role does not show what creditors are paid.</p>
           ) : (
             <dl className="space-y-1.5 text-sm">
               <Row label="Amount" value={formatAmount(amount)} />

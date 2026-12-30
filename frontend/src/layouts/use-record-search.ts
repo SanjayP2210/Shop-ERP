@@ -59,12 +59,12 @@ const KINDS: readonly Kind[] = [
     }),
   ),
   kind(
-    { heading: "Customers", icon: Users, path: "/customers", list: "/customers", require: ["customers:view"] },
+    { heading: "Debtors", icon: Users, path: "/customers", list: "/customers", require: ["customers:view"] },
     z.object({ ...party, customerCode: z.string() }),
     ({ name, customerCode, phone, city }) => ({ title: name, detail: join(customerCode, phone, city) }),
   ),
   kind(
-    { heading: "Suppliers", icon: Truck, path: "/suppliers", list: "/suppliers", require: ["suppliers:view"] },
+    { heading: "Creditors", icon: Truck, path: "/suppliers", list: "/suppliers", require: ["suppliers:view"] },
     z.object({ ...party, supplierCode: z.string() }),
     ({ name, supplierCode, phone, city }) => ({ title: name, detail: join(supplierCode, phone, city) }),
   ),

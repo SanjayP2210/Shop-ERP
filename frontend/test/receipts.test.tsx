@@ -128,7 +128,7 @@ describe("new receipt", () => {
     expect(await screen.findByText("This receipt may already be recorded")).toBeInTheDocument();
     expect(screen.getByLabelText(/^Amount/)).toBeDisabled();
     expect(screen.getByRole("button", { name: "Review receipt" })).toBeDisabled();
-    expect(screen.getByRole("combobox", { name: /^Customer/ })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: /^Debtor/ })).toBeDisabled();
     expect(screen.getByRole("link", { name: "Look in the list" })).toHaveAttribute("target", "_blank");
     expect(posted(api)).toHaveLength(1);
 
@@ -206,7 +206,7 @@ describe("new receipt", () => {
     await record(user);
     await screen.findByText("RCT/26-27/00001 is recorded");
     expect(screen.queryByRole("link", { name: "Open the receipt" })).not.toBeInTheDocument();
-    expect(within(screen.getByRole("main")).getByRole("link", { name: "Customer ledger" })).toBeInTheDocument();
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "Debtor ledger" })).toBeInTheDocument();
     expect(api.to("GET /payments/receipt-1")).toHaveLength(0);
   });
 });

@@ -27,10 +27,10 @@ export const formatChange = ({ adjustmentType, ...change }: Change & { adjustmen
 /** Entries of a statement. */
 export const ENTRY_TYPES: Record<string, string> = {
   OPENING_BALANCE: "Opening balance",
-  CUSTOMER_RECEIPT: "Customer receipt",
-  SUPPLIER_PAYMENT: "Supplier payment",
-  CUSTOMER_REFUND: "Customer refund",
-  SUPPLIER_REFUND: "Supplier refund",
+  CUSTOMER_RECEIPT: "Debtor receipt",
+  SUPPLIER_PAYMENT: "Creditor payment",
+  CUSTOMER_REFUND: "Debtor refund",
+  SUPPLIER_REFUND: "Creditor refund",
   EXPENSE: "Expense",
   TRANSFER: "Transfer",
   OWNER_CONTRIBUTION: "Owner contribution",

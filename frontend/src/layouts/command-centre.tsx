@@ -274,11 +274,11 @@ export function CommandCentre() {
         >
           <DialogTitle className="sr-only">Search</DialogTitle>
           <DialogDescription className="sr-only">
-            Find a page, an action, a product, a customer, a supplier or a bill
+            Find a page, an action, a product, a debtor, a creditor or a bill
           </DialogDescription>
           <Command shouldFilter={false} label="Search" className="min-h-0">
             <CommandInput
-              placeholder="Search pages, products, customers, suppliers and bills…"
+              placeholder="Search pages, products, debtors, creditors and bills…"
               maxLength={200}
               value={text}
               onValueChange={setText}

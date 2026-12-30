@@ -1,5 +1,15 @@
 import { Type } from "class-transformer";
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsOptional, IsUUID, ValidateNested } from "class-validator";
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsUUID,
+  Min,
+  ValidateNested,
+} from "class-validator";
 import {
   IsBusinessDate,
   IsDecimalString,
@@ -88,6 +98,30 @@ export class CreatePurchaseBillDto extends OptionalPurchaseFields {
   @ValidateNested({ each: true })
   @Type(() => PurchaseItemDto)
   items!: PurchaseItemDto[];
+}
+
+/**
+ * What a confirmed bill should say, and why it is corrected. Its number, supplier and dates cannot be changed, so they
+ * are not accepted.
+ */
+export class AmendPurchaseBillDto extends OptionalPurchaseFields {
+  @IsLine(50)
+  supplierInvoiceNumber!: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => PurchaseItemDto)
+  items!: PurchaseItemDto[];
+
+  @IsLine(500)
+  reason!: string;
+
+  /** Of the bill that the user has seen, so that nobody overwrites a correction that they do not know. */
+  @IsInt()
+  @Min(0)
+  revision!: number;
 }
 
 /** Fields left out stay as they are. `items` replaces all of them. */

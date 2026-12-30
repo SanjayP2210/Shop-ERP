@@ -18,7 +18,7 @@ import { type Credit, useReturnedDocument, usePartyOutstanding } from "./api";
 import { MoneyFields } from "./money-fields";
 import { type RecordingFormProps, RecordingPage } from "./money-form-page";
 import { type MoneyValues, moneyShape, moneyValues } from "./money-options";
-import { MONEY } from "./parties";
+import { MONEY, PARTIES } from "./parties";
 import { RecordLink } from "./record-link";
 import { useMoneyRecording } from "./use-money-recording";
 
@@ -146,8 +146,8 @@ function RefundForm({
     return (
       <FormSection title="Nothing to refund" isGrid={false}>
         <p className="text-sm text-muted-foreground">
-          This {kind} has no unused advance or credit. A refund pays out one of them, so a return has to be confirmed
-          first.
+          This {PARTIES[kind].noun} has no unused advance or credit. A refund pays out one of them, so a return has to
+          be confirmed first.
         </p>
       </FormSection>
     );
@@ -181,8 +181,8 @@ function RefundForm({
       },
       <>
         <span className="block font-medium text-foreground">
-          {formatMoney(total)} {kind === "customer" ? "paid back to the customer" : "received back from the supplier"}{" "}
-          on {formatDate(values.paymentDate)} by {method?.name}, {account.name}
+          {formatMoney(total)} {kind === "customer" ? "paid back to the debtor" : "received back from the creditor"} on{" "}
+          {formatDate(values.paymentDate)} by {method?.name}, {account.name}
           {values.referenceNumber && `, reference ${values.referenceNumber}`}
         </span>
         <span className="block">
@@ -239,10 +239,7 @@ function RefundForm({
 
 export function NewCustomerRefundPage() {
   return (
-    <RecordingPage
-      type="CUSTOMER_REFUND"
-      description="Money paid back to a customer, from an advance or a credit note."
-    >
+    <RecordingPage type="CUSTOMER_REFUND" description="Money paid back to a debtor, from an advance or a credit note.">
       {(props) => <RefundForm type="CUSTOMER_REFUND" {...props} />}
     </RecordingPage>
   );
@@ -250,7 +247,7 @@ export function NewCustomerRefundPage() {
 
 export function NewSupplierRefundPage() {
   return (
-    <RecordingPage type="SUPPLIER_REFUND" description="Money that a supplier paid back, from an advance or a return.">
+    <RecordingPage type="SUPPLIER_REFUND" description="Money that a creditor paid back, from an advance or a return.">
       {(props) => <RefundForm type="SUPPLIER_REFUND" {...props} />}
     </RecordingPage>
   );

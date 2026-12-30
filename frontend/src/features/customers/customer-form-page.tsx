@@ -22,7 +22,7 @@ function CustomerForm({ customer }: { customer?: Customer }) {
   return (
     <FormProvider {...form}>
       <FormPage
-        submitLabel={customer ? "Save changes" : "Add customer"}
+        submitLabel={customer ? "Save changes" : "Create debtor"}
         cancelTo={customer ? `/customers/${customer.id}` : "/customers"}
         {...{ error, isPending }}
         onSubmit={() => submit((id) => leave(`/customers/${id}`))}
@@ -37,7 +37,7 @@ function CustomerForm({ customer }: { customer?: Customer }) {
 export function NewCustomerPage() {
   return (
     <>
-      <PageHeader title="Add customer" parents={[CUSTOMERS_CRUMB]} />
+      <PageHeader title="Create debtor" parents={[CUSTOMERS_CRUMB]} />
       <CustomerForm />
     </>
   );

@@ -45,14 +45,13 @@ function Parties({ kind, view, params }: { kind: PartyKind; view: View; params: 
       id: "party",
       header: PARTIES[kind].label,
       isFlexible: true,
-      cell: ({ id, code, name }) => (
+      cell: ({ id, name }) => (
         <>
           {canOpen ? (
             <RowLink to={`?${kind}Id=${id}`}>{name}</RowLink>
           ) : (
             <span className="block truncate font-medium">{name}</span>
           )}
-          <span className="block truncate text-xs text-muted-foreground">{code}</span>
         </>
       ),
     },
@@ -81,13 +80,13 @@ function Parties({ kind, view, params }: { kind: PartyKind; view: View; params: 
   return (
     <ResourceList
       label={`${PARTIES[kind].label}s with something open`}
-      searchLabel={`Search by ${kind} name or code`}
+      searchLabel={`Search by ${PARTIES[kind].noun} name`}
       params={params}
       query={query}
       columns={columns}
       empty={
         <EmptyState title="Nothing is open">
-          No {kind} has an unpaid document or an unused advance or credit.
+          No {PARTIES[kind].noun} has an unpaid document or an unused advance or credit.
         </EmptyState>
       }
     />
@@ -291,8 +290,8 @@ function OpenItemsPage({ kind, view }: { kind: PartyKind; view: View }) {
         description={
           view === "outstanding"
             ? kind === "customer"
-              ? "What customers have not paid yet."
-              : "What is not paid to suppliers yet."
+              ? "What debtors have not paid yet."
+              : "What is not paid to creditors yet."
             : `Money and credits of ${noun}s that no document has used yet.`
         }
       />

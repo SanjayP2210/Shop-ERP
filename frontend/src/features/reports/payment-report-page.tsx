@@ -127,7 +127,7 @@ function Payments({
   ];
   return (
     <>
-      {!mayViewCost && <Notice>Your role does not show what suppliers are paid, so those amounts are missing.</Notice>}
+      {!mayViewCost && <Notice>Your role does not show what creditors are paid, so those amounts are missing.</Notice>}
       <Figures>
         {PAYMENT_TYPES.map((type) => (
           <Figure
@@ -141,7 +141,7 @@ function Payments({
       </Figures>
       {(view === "day" || view === "month") && (
         <ColumnChart
-          title={`Customer receipts ${title.toLowerCase()}`}
+          title={`Debtor receipts ${title.toLowerCase()}`}
           interval={view}
           period={period}
           valueOf={(key) => byKey.get(key)?.CUSTOMER_RECEIPT.amount ?? ZERO}
@@ -153,7 +153,7 @@ function Payments({
         rows={groups}
         rowKey={({ key }) => key}
         params={params}
-        empty="No money of a customer or supplier was recorded in this period."
+        empty="No money of a debtor or creditor was recorded in this period."
         file={{ name: fileName(["payment-report", title], period), columns: csv }}
       />
     </>
@@ -175,7 +175,7 @@ export function PaymentReportPage() {
   return (
     <PeriodPage
       title={REPORT_PAGES.payments.label}
-      description="Money of customers and suppliers. Reversed payments do not count, and expenses have their own report."
+      description="Money of debtors and creditors. Reversed payments do not count, and expenses have their own report."
       params={params}
       views={[
         { value: "method", label: "By payment method" },

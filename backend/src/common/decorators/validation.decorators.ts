@@ -49,6 +49,10 @@ export const IsPan = () =>
     }),
   );
 
+/** An FSSAI licence or registration number. */
+export const IsFoodLicenceNumber = () =>
+  applyDecorators(Trim(), Matches(/^[0-9]{14}$/, { message: "$property must be 14 digits" }));
+
 /**
  * One or more drug licence numbers in one text, separated by commas. Spaces around them, empty parts and repeated
  * numbers are dropped, so that the same licences are always stored as the same text.

@@ -99,7 +99,7 @@ test/
 
 ## Navigation
 
-`src/navigation/pages.ts` has every page of the menu, with the permissions that it needs. The menu, breadcrumbs, search and favourites read it. See [Navigation architecture](../docs/ux-redesign/NAVIGATION-ARCHITECTURE.md) and the [design system](../docs/ux-redesign/DESIGN-SYSTEM.md).
+`src/navigation/pages.ts` has every page of the menu, with the permissions that it needs. The menu, breadcrumbs, search and favourites read it. "Counter sale" opens the [counter sale](../docs/modules/business-owner-requirements.md#sales); bills for debtors who are chosen from the list start at "New sales bill". See [Navigation architecture](../docs/ux-redesign/NAVIGATION-ARCHITECTURE.md) and the [design system](../docs/ux-redesign/DESIGN-SYSTEM.md).
 
 ## Demo data
 

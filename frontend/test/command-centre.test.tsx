@@ -42,8 +42,8 @@ describe("command centre", () => {
   });
 
   it.each([
-    ["receive payment", "Receive customer payment"],
-    ["counter sell", "New sales bill"],
+    ["receive payment", "Receive debtor payment"],
+    ["counter sell", "Counter sale"],
     ["stock movements", "Stock history"],
   ])("understands “%s”", async (text, name) => {
     await search(undefined, text);
@@ -88,7 +88,7 @@ describe("command centre", () => {
 
   it("does not claim that nothing exists while a list is broken", async () => {
     await search(undefined, "zzzz", { "GET /customers": () => fail(500, "ERROR", "Broken") });
-    expect(await screen.findByText("Could not search: Customers.")).toBeInTheDocument();
+    expect(await screen.findByText("Could not search: Debtors.")).toBeInTheDocument();
     expect(screen.queryByText(/Nothing found/)).not.toBeInTheDocument();
   });
 });

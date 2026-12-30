@@ -33,7 +33,7 @@ const MAY_HOLD_COSTS: [string, string[]][] = [
   ["product", [...masterData("product"), "product.update-prices"]],
   ["sale", ["stock.post"]],
   ["sales_return", ["stock.post"]],
-  ["purchase", [...draft("purchase"), "stock.post"]],
+  ["purchase", [...draft("purchase"), "purchase.amend", "stock.post"]],
   ["purchase_return", [...draft("purchase-return"), "stock.post", "payment-allocation.create"]],
   ["stock_adjustment", [...draft("stock-adjustment"), "stock.post"]],
   [
@@ -60,9 +60,9 @@ const record = (
 ) => ({ entityType, action, before, after });
 
 describe("mayShowValues", () => {
-  it("knows all 92 actions on 24 entity types", () => {
+  it("knows all 93 actions on 24 entity types", () => {
     const all = [...events(COST_FREE), ...events(MAY_HOLD_COSTS)];
-    expect(new Set(all.map(([, action]) => action)).size).toBe(92);
+    expect(new Set(all.map(([, action]) => action)).size).toBe(93);
     expect(new Set(all.map(([entityType]) => entityType)).size).toBe(24);
   });
 

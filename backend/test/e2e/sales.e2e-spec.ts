@@ -111,14 +111,16 @@ describe("sales, dispatches and sales returns", () => {
       expect(await audits(id)).toEqual(["sale.create", "sale.update", "sale.delete-draft"]);
     });
 
-    it("refuses totals, tax rates and businesses from the request", async () => {
+    it("refuses totals, tax amounts and businesses from the request, and another GST rate from staff", async () => {
       const productId = await stocked();
       for (const extra of [{ grandTotal: "1" }, { tenantId: p.otherShop.tenantId }, { pricesIncludeTax: false }]) {
         const response = await p.staff.post(SALES, body([{ productId, quantity: "1" }], extra));
         expect(response.status).toBe(400);
       }
-      const response = await p.staff.post(SALES, body([{ productId, quantity: "1", gstRate: "0" }]));
-      expect(response.status).toBe(400);
+      const taxed = await p.staff.post(SALES, body([{ productId, quantity: "1", cgstAmount: "0" }]));
+      expect(taxed.status).toBe(400);
+      const rated = () => p.staff.post(SALES, body([{ productId, quantity: "1", gstRate: "0" }]));
+      await p.refused(rated, 403, "GST_RATE_NOT_ALLOWED", "items.0.gstRate");
     });
 
     it("keeps its price basis when the setting of the business changes", async () => {
@@ -674,7 +676,7 @@ describe("sales, dispatches and sales returns", () => {
     });
 
     it("credit exactly what a rounded invoice charged, once all of it is back", async () => {
-      const productId = await stocked("10", { gst_rate: "0", selling_price: "33.20" });
+      const productId = await stocked("10", { gst_rate: "0", gst_treatment: "EXEMPT", selling_price: "33.20" });
       const invoice = await confirmed([{ productId, quantity: "3" }]);
       expect(invoice.grandTotal).toBe("100");
       const saleItemId = invoice.items[0].id;

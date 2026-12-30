@@ -46,19 +46,19 @@ import { PartySelect } from "./party-select";
 const PATH = "/opening-balances";
 const CRUMB = { label: "Opening balances", to: PATH };
 const PARTY_OPTIONS = [
-  { value: "customer", label: "Customer" },
-  { value: "supplier", label: "Supplier" },
+  { value: "customer", label: "Debtor" },
+  { value: "supplier", label: "Creditor" },
 ];
 
 /** What the amount means, seen from the business. */
 const kindLabel = (party: PartyKind, kind: "DUE" | "ADVANCE") =>
   party === "customer"
     ? kind === "DUE"
-      ? "The customer owes it"
-      : "The customer paid it in advance"
+      ? "The debtor owes it"
+      : "The debtor paid it in advance"
     : kind === "DUE"
-      ? "It is owed to the supplier"
-      : "It was paid to the supplier in advance";
+      ? "It is owed to the creditor"
+      : "It was paid to the creditor in advance";
 
 const FILTERS = {
   partyKind: PARTY_OPTIONS.map(({ value }) => value),
@@ -72,7 +72,7 @@ export function OpeningBalancesPage() {
   const columns: Column<OpeningBalance>[] = [
     {
       id: "party",
-      header: "Customer or supplier",
+      header: "Debtor or creditor",
       isFlexible: true,
       cell: ({ id, party, balanceDate }) => (
         <>
@@ -107,7 +107,7 @@ export function OpeningBalancesPage() {
     <>
       <PageHeader
         title="Opening balances"
-        description="What was owed or paid in advance before Shop ERP was used. One for each customer and supplier."
+        description="What was owed or paid in advance before Shop ERP was used. One for each debtor and creditor."
         actions={addButton}
       />
       <ResourceList
@@ -118,8 +118,8 @@ export function OpeningBalancesPage() {
         filters={
           <>
             <FilterDropdown
-              label="Customers or suppliers"
-              all="Customers and suppliers"
+              label="Debtors or creditors"
+              all="Debtors and creditors"
               value={filters.partyKind}
               onChange={(value) => params.setFilter("partyKind", value)}
               options={PARTY_OPTIONS}
@@ -321,7 +321,7 @@ export function OpeningBalanceDetailsPage() {
     <>
       <PageHeader
         title={`Opening balance of ${party.name}`}
-        description={`${label} · ${party.code}`}
+        description={label}
         parents={[CRUMB]}
         crumb={party.name}
         badge={<StatusBadge status={balance.status} />}

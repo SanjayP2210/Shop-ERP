@@ -55,7 +55,7 @@ export function PurchaseBillsPage() {
   const columns: Column<Bill, (typeof SORTABLE)[number]>[] = [
     {
       id: "supplier",
-      header: "Supplier",
+      header: "Creditor",
       isFlexible: true,
       cell: ({ id, supplierName, purchaseNumber, purchaseDate }) => (
         <>
@@ -66,16 +66,23 @@ export function PurchaseBillsPage() {
     },
     {
       id: "invoice",
-      header: "Supplier invoice",
+      header: "Creditor invoice",
       hideBelow: "3xl",
       cell: ({ supplierInvoiceNumber }) => <span className="block max-w-40 truncate">{supplierInvoiceNumber}</span>,
     },
     {
       id: "invoiceDate",
-      header: "Invoice date",
+      header: "Bill date",
       sort: "invoiceDate",
       hideBelow: "6xl",
-      cell: ({ invoiceDate }) => formatDate(invoiceDate),
+      cell: ({ invoiceDate, modifiedBillDate }) => (
+        <>
+          {formatDate(invoiceDate)}
+          {modifiedBillDate && (
+            <span className="block text-xs text-muted-foreground">Modified {formatDate(modifiedBillDate)}</span>
+          )}
+        </>
+      ),
     },
     {
       id: "purchaseDate",
@@ -169,7 +176,7 @@ export function PurchaseBillsPage() {
     <>
       <PageHeader
         title="Purchase bills"
-        description="Invoices of suppliers. Confirming one brings its goods into stock."
+        description="Invoices of creditors. Confirming one brings its goods into stock."
         actions={addButton}
       />
       <SummaryFilters label="Purchase bills by state">
@@ -193,7 +200,7 @@ export function PurchaseBillsPage() {
       </SummaryFilters>
       <ResourceList
         label="Purchase bills"
-        searchLabel="Search by number, invoice or supplier"
+        searchLabel="Search by number, invoice or creditor"
         params={params}
         query={query}
         columns={columns}
@@ -222,9 +229,9 @@ export function PurchaseBillsPage() {
               <PermissionGuard require={["suppliers:view"]}>
                 <RecordSelect
                   resource={suppliers}
-                  label="Supplier"
-                  noneLabel="All suppliers"
-                  placeholder="All suppliers"
+                  label="Creditor"
+                  noneLabel="All creditors"
+                  placeholder="All creditors"
                   value={supplierId ?? ""}
                   onChange={(id) => params.setFilter("supplierId", id)}
                   className="w-48"
@@ -236,7 +243,7 @@ export function PurchaseBillsPage() {
         }}
         empty={
           <EmptyState title="No purchase bills yet" action={addButton}>
-            Enter the invoice of a supplier to bring goods into stock.
+            Enter the invoice of a creditor to bring goods into stock.
           </EmptyState>
         }
       />
