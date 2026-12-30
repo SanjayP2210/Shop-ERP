@@ -79,7 +79,7 @@ CREATE TABLE "purchase_correction_lines" (
     "cost_difference" DECIMAL(18,2) NOT NULL,
     "stock_adjustment" DECIMAL(18,2) NOT NULL,
     -- Where the correction stands among the stock movements: those with a higher posting_seq came after it.
-    "stock_position" BIGINT NOT NULL DEFAULT nextval('stock_movements_posting_seq_seq'),
+    "stock_position" BIGINT NOT NULL DEFAULT 0,
 
     CONSTRAINT "purchase_correction_lines_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "purchase_correction_lines_quantity_check" CHECK (
@@ -304,6 +304,7 @@ BEGIN
     RAISE EXCEPTION 'purchase correction % is complete, or has no such line', NEW.correction_id
       USING ERRCODE = 'check_violation';
   END IF;
+  NEW.stock_position := nextval('stock_movements_posting_seq_seq');
   RETURN NEW;
 END
 $$;

@@ -139,7 +139,7 @@ model PurchaseCorrectionLine {
   costDifference    Decimal            @map("cost_difference") @db.Decimal(18, 2)
   stockAdjustment   Decimal            @map("stock_adjustment") @db.Decimal(18, 2)
   /// Where the correction stands among the stock movements: those with a higher posting_seq came after it.
-  stockPosition     BigInt             @default(dbgenerated("nextval('stock_movements_posting_seq_seq'::regclass)")) @map("stock_position")
+  stockPosition     BigInt             @default(0) @map("stock_position")
 
   // Relations from other models
   stockMovement StockMovement?
