@@ -157,10 +157,12 @@ ALTER TABLE "purchase_items"
 -- 3. A confirmed bill changes only together with its history
 -- ============================================================================
 
--- Marks the transaction, so that nothing can be changed later with an old correction as the excuse.
+-- Marks the transaction, so that nothing can be changed later with an old correction as the excuse. The time counts too,
+-- because a server that was restored from a dump counts its transactions from the start again.
 CREATE FUNCTION stamp_purchase_correction() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   NEW.transaction_id := pg_current_xact_id()::text::bigint;
+  NEW.created_at := transaction_timestamp();
   RETURN NEW;
 END
 $$;
@@ -172,6 +174,7 @@ CREATE FUNCTION is_correcting_purchase(purchase uuid, wanted integer) RETURNS bo
   SELECT EXISTS (
     SELECT FROM purchase_corrections
     WHERE purchase_id = purchase AND revision = wanted AND transaction_id = pg_current_xact_id()::text::bigint
+      AND created_at = transaction_timestamp()::timestamptz(3)
   )
 $$;
 
@@ -227,6 +230,10 @@ BEGIN
   END IF;
 
   IF OLD.status = 'CONFIRMED' THEN
+    -- The business never cancels a purchase bill. It is corrected instead.
+    IF TG_TABLE_NAME = 'purchases' AND NEW.status = 'CANCELLED' THEN
+      RAISE EXCEPTION 'a confirmed purchase is corrected, not cancelled' USING ERRCODE = 'check_violation';
+    END IF;
     IF NEW.status = 'DRAFT' THEN
       RAISE EXCEPTION '% % cannot return to draft', TG_TABLE_NAME, OLD.id USING ERRCODE = 'check_violation';
     END IF;
@@ -291,6 +298,7 @@ BEGIN
     SELECT FROM purchase_corrections c
     JOIN purchase_items i ON i.tenant_id = c.tenant_id AND i.purchase_id = c.purchase_id
     WHERE c.id = NEW.correction_id AND c.transaction_id = pg_current_xact_id()::text::bigint
+      AND c.created_at = transaction_timestamp()::timestamptz(3)
       AND i.id = NEW.purchase_item_id AND i.product_id = NEW.product_id AND i.batch_id IS NOT DISTINCT FROM NEW.batch_id
   ) THEN
     RAISE EXCEPTION 'purchase correction % is complete, or has no such line', NEW.correction_id
@@ -303,18 +311,18 @@ CREATE TRIGGER "purchase_correction_lines_guard" BEFORE INSERT ON "purchase_corr
   FOR EACH ROW EXECUTE FUNCTION guard_purchase_correction_line();
 
 -- Runs at commit: the bill, its lines, its stock and what is owed say the same, and the history is complete.
-CREATE FUNCTION check_purchase_corrected() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION assert_purchase_corrected(tenant uuid, correction uuid) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
   bill purchases%ROWTYPE;
   history purchase_corrections%ROWTYPE;
   problem text;
 BEGIN
-  SELECT * INTO bill FROM purchases WHERE tenant_id = NEW.tenant_id AND id = NEW.purchase_id;
-  SELECT * INTO history FROM purchase_corrections WHERE tenant_id = NEW.tenant_id AND id = NEW.id;
+  SELECT * INTO history FROM purchase_corrections WHERE tenant_id = tenant AND id = correction;
+  SELECT * INTO bill FROM purchases WHERE tenant_id = tenant AND id = history.purchase_id;
   IF bill.revision < history.revision THEN
     problem := 'the bill was not changed';
   ELSIF bill.revision > history.revision THEN
-    RETURN NULL; -- Corrected again in the same transaction, which checks the result.
+    RETURN; -- Corrected again in the same transaction, which checks the result.
   ELSIF (bill.purchase_number, bill.invoice_date, bill.modified_bill_date) IS DISTINCT FROM
         (history.purchase_number, history.bill_date, history.modified_bill_date) THEN
     problem := 'the history names another bill or date';
@@ -340,18 +348,41 @@ BEGIN
     problem := 'the stock does not match the lines';
   ELSIF (history.cost_difference, history.stock_adjustment) IS DISTINCT FROM (
     SELECT (coalesce(sum(cost_difference), 0), coalesce(sum(stock_adjustment), 0)) FROM purchase_correction_lines
-    WHERE tenant_id = NEW.tenant_id AND correction_id = NEW.id
+    WHERE tenant_id = tenant AND correction_id = correction
   ) THEN
     problem := 'the history does not add up';
   END IF;
   IF problem IS NOT NULL THEN
-    RAISE EXCEPTION 'correction of purchase %: %', NEW.purchase_id, problem USING ERRCODE = 'check_violation';
+    RAISE EXCEPTION 'correction of purchase %: %', bill.id, problem USING ERRCODE = 'check_violation';
   END IF;
+END
+$$;
+
+CREATE FUNCTION check_purchase_corrected() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM assert_purchase_corrected(NEW.tenant_id, NEW.id);
   RETURN NULL;
 END
 $$;
 CREATE CONSTRAINT TRIGGER "purchase_corrections_complete" AFTER INSERT ON "purchase_corrections"
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_purchase_corrected();
+
+-- Again after a later change of a line, which can come after the check of the history has already run.
+CREATE FUNCTION check_corrected_purchase_line() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  latest uuid;
+BEGIN
+  SELECT c.id INTO latest FROM purchases p
+  JOIN purchase_corrections c ON c.tenant_id = p.tenant_id AND c.purchase_id = p.id AND c.revision = p.revision
+  WHERE p.tenant_id = NEW.tenant_id AND p.id = NEW.purchase_id AND p.status = 'CONFIRMED';
+  IF latest IS NOT NULL THEN
+    PERFORM assert_purchase_corrected(NEW.tenant_id, latest);
+  END IF;
+  RETURN NULL;
+END
+$$;
+CREATE CONSTRAINT TRIGGER "purchase_items_corrected" AFTER INSERT OR UPDATE ON "purchase_items"
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_corrected_purchase_line();
 
 -- ============================================================================
 -- 4. Who may do what

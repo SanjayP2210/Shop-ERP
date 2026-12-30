@@ -90,6 +90,14 @@ describe("purchase correction", () => {
     }), /is complete, or has no such line/);
   });
 
+  it("checks a line that changes after the history was checked", async () => {
+    await assertRejected(run(async (s) => {
+      await correct(s);
+      await s.query("SET CONSTRAINTS ALL IMMEDIATE");
+      await s.update("purchase_items", purchase.itemId, { line_discount_amount: "500.00", taxable_amount: "2000.00", line_total: "2112.52" });
+    }), /the totals do not match the lines/);
+  });
+
   it("keeps what identifies the bill and its lines", async () => {
     const other = await run((s) => s.insert("suppliers", {
       tenant_id: shop.tenantId, supplier_code: "S-9", name: "Other", state_code: "24", updated_at: new Date(),
@@ -97,7 +105,7 @@ describe("purchase correction", () => {
     for (const bill of [
       { purchase_number: "PUR-X" }, { invoice_date: "2026-05-01" }, { purchase_date: "2026-05-01" }, { supplier_id: other },
       { created_at: new Date(0) }, { paid_amount: "1.00", outstanding_amount: "2361.00" }, { status: "CANCELLED" }, { revision: 2 },
-    ]) await assertRejected(run((s) => correct(s, { bill })), /cannot be edited|purchases_/);
+    ]) await assertRejected(run((s) => correct(s, { bill })), /cannot be edited|not cancelled|purchases_/);
     for (const item of [{ product_id: null }, { returned_quantity: "1" }]) {
       await assertRejected(run((s) => correct(s, { item })), /lines of a confirmed document/);
     }
