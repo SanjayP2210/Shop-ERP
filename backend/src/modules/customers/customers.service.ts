@@ -91,6 +91,8 @@ export interface DocumentCustomer {
   gstin: string | null;
   stateCode: string;
   billingAddress: string | null;
+  /** The billing address as recorded, without city and PIN code. */
+  streetAddress: string | null;
   /** The default delivery address, if there is one. */
   shippingAddress: string | null;
 }
@@ -324,6 +326,7 @@ export class CustomersService {
       id,
       ...rest,
       billingAddress: [billingAddress, place].filter(Boolean).join("\n") || null,
+      streetAddress: billingAddress || null,
       shippingAddress: shippingAddresses[0]?.address ?? null,
     };
   }

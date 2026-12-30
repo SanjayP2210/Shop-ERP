@@ -12,6 +12,8 @@ ALTER TABLE "products"
   ADD CONSTRAINT "products_gst_treatment_check" CHECK (("gst_treatment" = 'TAXABLE') = ("gst_rate" > 0));
 ALTER TABLE "sale_items"
   ADD COLUMN "gst_treatment" "GstTreatment",
+  -- What the product said when the line was saved, to tell a reason that was entered on the line from a copied one.
+  ADD COLUMN "list_gst_treatment" "GstTreatment",
   ADD CONSTRAINT "sale_items_gst_treatment_check" CHECK (("gst_treatment" = 'TAXABLE') = ("gst_rate" > 0));
 ALTER TABLE "sales" ADD COLUMN "is_counter_sale" BOOLEAN NOT NULL DEFAULT false;
 

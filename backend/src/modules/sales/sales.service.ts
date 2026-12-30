@@ -100,6 +100,7 @@ const ITEM = {
   gstRate: true,
   gstTreatment: true,
   listGstRate: true,
+  listGstTreatment: true,
   taxableAmount: true,
   cgstAmount: true,
   sgstAmount: true,
@@ -168,6 +169,7 @@ const VALUES = {
       gstRate: true,
       gstTreatment: true,
       listGstRate: true,
+      listGstTreatment: true,
     },
     orderBy: { lineNumber: "asc" },
   },
@@ -295,7 +297,7 @@ export class SalesService {
     isCounterSale = false,
   ): Promise<string> {
     const sale = await this.prepare(tx, tenantId, settings, request, settings.salesPricesIncludeTax, "document");
-    if (isCounterSale) assertCounterDetails(sale.header);
+    if (isCounterSale) assertCounterDetails(sale);
     const { id } = await tx.sale.create({
       data: { ...sale.header, isCounterSale, tenantId, createdById: userId, updatedById: userId },
       select: { id: true },
@@ -312,6 +314,8 @@ export class SalesService {
       const merged = { ...asRequest(draft), ...given(request) };
       // On the price basis that the draft was created with, whatever the setting says now.
       const sale = await this.prepare(tx, tenantId, settings, merged, draft.pricesIncludeTax, "document", draft);
+      // A draft stays a counter sale, also for another debtor.
+      if (draft.isCounterSale && sale.header.customerId !== draft.customerId) assertCounterDetails(sale);
       const [before, after] = differences(snapshot(draft), snapshot(sale));
       if (Object.keys(after).length > 0) {
         const itemIds = await this.removeItems(tx, tenantId, id);
@@ -391,7 +395,7 @@ export class SalesService {
     }
 
     // The customer may have lost a detail since the draft was saved.
-    if (draft.isCounterSale) assertCounterDetails(sale.header);
+    if (draft.isCounterSale) assertCounterDetails(sale);
     const facts = invoiceFacts(settings, sale.header, sale.items);
     const refusal = gstRefusal(settings, sale.header.totalTax) ?? classificationRefusal(facts);
     if (refusal) throw new ConflictException(refusal);
@@ -559,11 +563,12 @@ export class SalesService {
     if (stateCode === null) throw stateRequired();
     const rateKey = (productId: string, rate: Decimal, treatment: GstTreatment | null) =>
       `${productId}/${rate.toFixed()}/${treatment ?? ""}`;
-    const enteredRates = new Set(
-      draft?.items
-        .filter((item) => hasOwnRate(item) || item.gstRate.isZero())
-        .map((item) => rateKey(item.productId, item.gstRate, item.gstTreatment)),
-    );
+    // What the draft already has stays, even if this user could not have entered it.
+    const savedKeys = (isSaved: (item: Values["items"][number]) => boolean) =>
+      new Set(draft?.items.filter(isSaved).map((item) => rateKey(item.productId, item.gstRate, item.gstTreatment)));
+    const enteredRates = savedKeys(hasOwnRate);
+    // A line at 0% excuses only its reason, and only while the product is at 0% too.
+    const zeroRated = savedKeys((item) => item.gstRate.isZero());
     const customer = await this.customers.findActive(tx, tenantId, customerId);
     if (!customer) {
       throw invalid("CUSTOMER_NOT_AVAILABLE", "customerId", "The business has no such active debtor");
@@ -613,6 +618,7 @@ export class SalesService {
       if (
         !(isUsualRate && (!gstRate.isZero() || gstTreatment === product.gstTreatment)) &&
         !enteredRates.has(rateKey(product.id, gstRate, gstTreatment)) &&
+        !(isUsualRate && zeroRated.has(rateKey(product.id, gstRate, gstTreatment))) &&
         !requireTenant().permissions.has(ENTER_GST_RATE)
       ) {
         const message = isUsualRate
@@ -647,6 +653,7 @@ export class SalesService {
         gstRate,
         gstTreatment,
         listGstRate: exact(product.gstRate),
+        listGstTreatment: product.gstRate.isZero() ? product.gstTreatment : null,
       };
     });
 
@@ -682,6 +689,8 @@ export class SalesService {
         ...totals,
       } as const,
       items: details.map((item, index) => ({ ...item, ...lines[index]! })),
+      // The billing address above also has the city and PIN code, which alone are no address.
+      hasStreetAddress: customer.streetAddress !== null,
     };
   }
 
@@ -791,12 +800,13 @@ export class SalesService {
       tenantId,
       sale.items.map(({ productId }) => productId),
     );
-    const lines = sale.items.map(({ productId, productName, hsnCode, gstRate, gstTreatment }) => {
+    const lines = sale.items.map((item) => {
+      const { productId, productName, hsnCode, gstRate } = item;
       const product = products.get(productId);
       const usual = product?.gstRate.isZero() ? product.gstTreatment : null;
       return {
         gstRate,
-        gstTreatment: gstRate.isZero() ? (usual ?? gstTreatment) : "TAXABLE",
+        gstTreatment: gstRate.isZero() ? (usual ?? enteredTreatment(item)) : "TAXABLE",
         hsnCode: product ? product.hsnCode : hsnCode,
         productName: product?.name ?? productName,
       };
@@ -840,6 +850,17 @@ export class SalesService {
 const hasOwnRate = ({ gstRate, listGstRate }: { gstRate: Decimal; listGstRate: Decimal | null }): boolean =>
   listGstRate !== null && !exact(gstRate).equals(listGstRate);
 
+/** The reason for no GST that was entered on the line itself, and not copied from its product. */
+const enteredTreatment = ({
+  gstRate,
+  gstTreatment,
+  listGstTreatment,
+}: {
+  gstRate: Decimal;
+  gstTreatment: GstTreatment | null;
+  listGstTreatment: GstTreatment | null;
+}): GstTreatment | null => (exact(gstRate).isZero() && gstTreatment !== listGstTreatment ? gstTreatment : null);
+
 /** A saved draft in the form of a request, to be checked and calculated like a new one. */
 const asRequest = ({
   customerId,
@@ -860,15 +881,19 @@ const asRequest = ({
     discountAmount: item.lineDiscountAmount.toFixed(),
     // Otherwise the rate of the product counts, also after it changed.
     ...(hasOwnRate(item) && { gstRate: item.gstRate.toFixed() }),
-    ...(item.gstRate.isZero() && item.gstTreatment && { gstTreatment: item.gstTreatment }),
+    // Likewise the reason of the product, which may have been corrected or withdrawn.
+    ...(enteredTreatment(item) && { gstTreatment: enteredTreatment(item)! }),
   })),
 });
 
 /** What the audit log keeps of a draft, and what decides whether it has changed. */
 function snapshot(sale: Values | Prepared) {
   const { header, items } = "header" in sale ? sale : { header: sale, items: sale.items };
+  const request = asRequest({ ...header, items });
   return {
-    ...asRequest({ ...header, items }),
+    ...request,
+    // Also a copied reason, so that saving a draft takes over what its product says now.
+    items: request.items.map((line, index) => ({ ...line, gstTreatment: items[index]!.gstTreatment })),
     supplyType: header.supplyType,
     taxableAmount: header.taxableAmount.toFixed(),
     totalTax: header.totalTax.toFixed(),
@@ -911,10 +936,16 @@ function whereDispatched(tx: TenantClient, status: DispatchState): Prisma.SaleWh
 }
 
 /** What the business asks every customer at the counter for. It applies whatever the amount, unlike the GST rules. */
-function assertCounterDetails(sale: { customerPhone: string | null; billingAddress: string | null }): void {
+function assertCounterDetails({
+  header,
+  hasStreetAddress,
+}: {
+  header: { customerPhone: string | null };
+  hasStreetAddress: boolean;
+}): void {
   const errors = [
-    ...(sale.customerPhone ? [] : [{ field: "customerId", message: "The debtor has no mobile number" }]),
-    ...(sale.billingAddress ? [] : [{ field: "customerId", message: "The debtor has no address" }]),
+    ...(header.customerPhone ? [] : [{ field: "customerId", message: "The debtor has no mobile number" }]),
+    ...(hasStreetAddress ? [] : [{ field: "customerId", message: "The debtor has no address" }]),
   ];
   if (errors.length === 0) return;
   const message = "A counter sale needs the name, mobile number and address of the customer. Add them to the debtor";

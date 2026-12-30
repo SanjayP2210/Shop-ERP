@@ -161,6 +161,14 @@ describe("counter sales and entered GST rates", () => {
       data(await p.admin.patch(`${CUSTOMERS}/${customerId}`, { phone: phone() }), 200);
       expect(data(await confirm(), 200)).toMatchObject({ status: "CONFIRMED", isCounterSale: true });
 
+      // The draft of a counter sale does not move to a debtor without them, and a city alone is no address.
+      const other = data(await send({ customerId }), 201);
+      for (const missing of [{ phone: null }, { billingAddress: null, city: "Surat" }]) {
+        const without = await add(missing);
+        const move = () => p.staff.patch(`${SALES}/${other.id}`, { customerId: without });
+        await p.refused(move, 409, "COUNTER_DETAILS_REQUIRED", "customerId");
+      }
+
       // Other sales are not made at the counter, and do not need these details.
       const plain = {
         customerId: await add({ phone: null }),

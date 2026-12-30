@@ -260,6 +260,30 @@ describe("what an invoice keeps of the business", () => {
       expect(confirmed).toMatchObject({ documentType: "BILL_OF_SUPPLY", items: [{ gstTreatment: "NON_GST" }] });
     });
 
+    const lineOf = (productId: string, values: Row = {}) => ({ items: [{ productId, quantity: "1", ...values }] });
+    const reclassify = async (id: string, values: Row) =>
+      data(await p.admin.patch(`/api/v1/products/${id}`, values), 200);
+
+    it("lets a draft of goods at 0% be saved again once the product got a rate", async () => {
+      const goods = await free("NIL_RATED");
+      const waiting = await draft(lineOf(goods));
+      await reclassify(goods, { gstRate: "12" });
+      await p.refused(() => p.staff.post(`${SALES}/${waiting.id}/confirm`, {}), 409, "SALE_OUTDATED");
+      // Staff cannot keep the 0% that nobody entered on the line.
+      const kept = lineOf(goods, { gstRate: "0", gstTreatment: "NIL_RATED" });
+      await p.refused(() => p.staff.patch(`${SALES}/${waiting.id}`, kept), 403, "GST_RATE_NOT_ALLOWED", "items.0.gstRate");
+      const saved = data(await p.staff.patch(`${SALES}/${waiting.id}`, {}), 200);
+      expect(saved.items[0]).toMatchObject({ gstRate: "12", gstTreatment: "TAXABLE" });
+      expect(await confirm(waiting.id)).toMatchObject({ documentType: "TAX_INVOICE" });
+    });
+
+    it("forgets a reason that was withdrawn from the product", async () => {
+      const goods = await free("EXEMPT");
+      const waiting = await draft(lineOf(goods));
+      await reclassify(goods, { gstTreatment: null });
+      await p.refused(() => p.staff.post(`${SALES}/${waiting.id}/confirm`, {}), 409, "GST_TREATMENT_REQUIRED");
+    });
+
     it("does not need the reason if the business cannot charge GST anyway", async () => {
       const unknown = await free(null);
       data(await p.admin.patch(BUSINESS, { gstin: null }), 200);
