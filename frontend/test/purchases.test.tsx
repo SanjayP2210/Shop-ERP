@@ -72,6 +72,11 @@ describe("preview of a bill", () => {
       totalTax: "3.60",
       roundOff: "-0.60",
       grandTotal: "23.00",
+      lines: [
+        { taxableAmount: "6.66", taxAmount: "1.20", total: "7.86" },
+        { taxableAmount: "6.67", taxAmount: "1.20", total: "7.87" },
+        { taxableAmount: "6.67", taxAmount: "1.20", total: "7.87" },
+      ],
     });
   });
 
@@ -126,7 +131,7 @@ describe("purchase bill list", () => {
     await waitFor(() => expect(last()).toMatchObject({ search: "AB", page: "1" }));
     await user.click(screen.getByRole("combobox", { name: "Status" }));
     await user.click(await screen.findByRole("option", { name: "Draft" }));
-    await user.click(screen.getByRole("combobox", { name: "Supplier" }));
+    await user.click(screen.getByRole("combobox", { name: "Creditor" }));
     await user.click(await screen.findByRole("option", { name: /Sample Distributors/ }));
     await user.type(screen.getByLabelText("From"), "2026-12-01");
     await user.click(await screen.findByRole("button", { name: "Purchase date" }));
@@ -189,7 +194,7 @@ describe("purchase bill list", () => {
 });
 
 async function chooseSupplier(user: UserEvent) {
-  await user.click(await screen.findByRole("combobox", { name: "Supplier" }));
+  await user.click(await screen.findByRole("combobox", { name: "Creditor" }));
   await user.click(await screen.findByRole("option", { name: /Sample Distributors/ }));
 }
 async function addProduct(user: UserEvent, name: string) {
@@ -203,8 +208,8 @@ describe("new purchase bill", () => {
   const saveDraft = (user: UserEvent) => user.click(screen.getByRole("button", { name: "Save as draft" }));
   const header = async (user: UserEvent) => {
     await chooseSupplier(user);
-    await user.type(screen.getByLabelText(/^Supplier invoice number/), "AB/1207");
-    await user.type(screen.getByLabelText(/^Invoice date/), "2026-12-19");
+    await user.type(screen.getByLabelText(/^Creditor invoice number/), "AB/1207");
+    await user.type(screen.getByLabelText(/^Bill date/), "2026-12-19");
   };
 
   it("takes several products, shows the exact total, and sends decimals as text", async () => {
@@ -223,8 +228,11 @@ describe("new purchase bill", () => {
     const gloves = await addProduct(user, "Latex gloves");
     await waitFor(() => expect(field(gloves, "Quantity")).toHaveFocus());
     expect(field(gloves, "Price")).toHaveValue("210.5");
+    // Exactly "Price", as on sales bills. That GST comes on top is a hint.
+    expect(within(gloves).getByRole("textbox", { name: "Price" })).toHaveAccessibleDescription("GST is added");
     await user.keyboard("10");
-    await user.type(field(gloves, "Line discount"), "5");
+    // Line discounts are not entered any more.
+    expect(within(gloves).queryByLabelText(/discount/i)).not.toBeInTheDocument();
     await user.type(field(gloves, "Batch number"), "LOT-7");
     // Enter goes on to the next product and does not save.
     await user.type(field(gloves, "Expiry date"), "2028-06-30");
@@ -235,11 +243,11 @@ describe("new purchase bill", () => {
     await user.type(field(masks, "Quantity"), "3");
     await user.type(screen.getByLabelText(/^Round-off/), "-0.07");
 
-    // 2105 - 5 = 2100.00 at 12%, and 1.005, rounded to 1.01, at 5%: 252.00 + 0.06 GST.
+    // 2105.00 at 12%, and 1.005, rounded to 1.01, at 5%: 252.60 + 0.06 GST.
     const total = screen.getByRole("region", { name: "Total" });
-    await waitFor(() => expect(total).toHaveTextContent("₹2,353.00"));
-    expect(total).toHaveTextContent("₹2,101.01");
-    expect(total).toHaveTextContent("₹126.03");
+    await waitFor(() => expect(total).toHaveTextContent("₹2,358.60"));
+    expect(total).toHaveTextContent("₹2,106.01");
+    expect(total).toHaveTextContent("₹126.33");
     expect(api.to("POST /purchase-bills")).toHaveLength(0);
 
     await saveDraft(user);
@@ -259,7 +267,7 @@ describe("new purchase bill", () => {
           productId: "product-1",
           quantity: "10",
           unitPrice: "210.5",
-          discountAmount: "5",
+          discountAmount: "0",
           gstRate: "12",
           batchNumber: "LOT-7",
           expiryDate: "2028-06-30",
@@ -284,32 +292,29 @@ describe("new purchase bill", () => {
 
   it("checks the lines before it sends anything", async () => {
     const { user, api } = await openAs(undefined, "/purchase-bills/new", routes);
-    await screen.findByLabelText(/^Supplier invoice number/);
+    await screen.findByLabelText(/^Creditor invoice number/);
     await saveDraft(user);
-    expect(await screen.findByText("Choose a supplier")).toBeInTheDocument();
+    expect(await screen.findByText("Choose a creditor")).toBeInTheDocument();
     expect(screen.getByText("Add at least one product")).toBeInTheDocument();
 
     await header(user);
     const gloves = await addProduct(user, "Latex gloves");
-    await user.type(field(gloves, "Line discount"), "9999");
     await saveDraft(user);
     expect(await within(gloves).findByText("This field is required")).toBeInTheDocument();
-    expect(within(gloves).queryByText("Higher than the line amount")).not.toBeInTheDocument();
     await user.type(field(gloves, "Quantity"), "1.5");
     await saveDraft(user);
     expect(await within(gloves).findByText("Whole box only")).toBeInTheDocument();
-    expect(within(gloves).getByText("Higher than the line amount")).toBeInTheDocument();
     expect(within(gloves).getByText("Enter the batch number")).toBeInTheDocument();
     expect(api.to("POST /purchase-bills")).toHaveLength(0);
   });
 
-  it("asks for the GST rate of a supplier without a GSTIN", async () => {
+  it("asks for the GST rate of a creditor without a GSTIN", async () => {
     const { user } = await openAs(undefined, "/purchase-bills/new", {
       ...routes,
       "GET /suppliers/:id": () => ok(supplier),
     });
     await chooseSupplier(user);
-    expect(await screen.findByText(/This supplier has no GSTIN/)).toBeInTheDocument();
+    expect(await screen.findByText(/This creditor has no GSTIN/)).toBeInTheDocument();
     expect(field(await addProduct(user, "Face mask"), "GST rate")).toHaveValue("");
   });
 
@@ -318,7 +323,7 @@ describe("new purchase bill", () => {
       ...routes,
       "GET /products": ({ query }: Call) => page(query.search === "8901" ? [mask] : [product, mask]),
     });
-    await screen.findByLabelText(/^Supplier invoice number/);
+    await screen.findByLabelText(/^Creditor invoice number/);
     await user.click(screen.getByRole("combobox", { name: "Add product" }));
     await screen.findByRole("option", { name: /Latex gloves/ });
     await user.keyboard("8901{Enter}");
@@ -337,7 +342,7 @@ describe("new purchase bill", () => {
 
   it("removes a line", async () => {
     const { user } = await openAs(undefined, "/purchase-bills/new", routes);
-    await screen.findByLabelText(/^Supplier invoice number/);
+    await screen.findByLabelText(/^Creditor invoice number/);
     await addProduct(user, "Face mask");
     await user.click(screen.getByRole("button", { name: /Remove Face mask/ }));
     expect(screen.queryByRole("listitem", { name: /Face mask/ })).not.toBeInTheDocument();
@@ -405,7 +410,9 @@ describe("purchase bill details", () => {
     expect(await screen.findByRole("heading", { name: "PUR/26-27/00001" })).toBeInTheDocument();
     expect(screen.getByText("Purchase bill confirmed")).toBeInTheDocument();
     expect(api.to("POST /purchase-bills/bill-1/confirm")[0]?.headers.get("Idempotency-Key")).toBeTruthy();
-    for (const name of [/Edit/, "Confirm", "Delete draft"]) {
+    // It can still be corrected, but that is another action.
+    expect(screen.getByRole("link", { name: "Edit bill" })).toBeInTheDocument();
+    for (const name of ["Edit", "Confirm", "Delete draft"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
       expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
     }
@@ -551,8 +558,21 @@ describe("changing a draft purchase bill", () => {
     });
   });
 
-  it("does not open a confirmed bill", async () => {
-    const { location } = await open(undefined, confirmedBill);
+  it("keeps a line discount that was entered earlier, and says so", async () => {
+    const { user, api } = await open(undefined, draftBill);
+    const gloves = await screen.findByRole("listitem", { name: /Latex gloves/ });
+    expect(gloves).toHaveTextContent("Less an earlier line discount of ₹40.00");
+    await user.clear(field(gloves, "Quantity"));
+    await user.type(field(gloves, "Quantity"), "11");
+    await save(user);
+    await screen.findByText("Purchase bill updated");
+    expect(api.to("PATCH /purchase-bills/bill-1")[0]?.body).toEqual({
+      items: [expect.objectContaining({ quantity: "11", discountAmount: "40" })],
+    });
+  });
+
+  it("does not open a bill that the API no longer lets anyone edit", async () => {
+    const { location } = await open(undefined, { ...confirmedBill, editBlockedBy: "WINDOW_CLOSED" });
     expect(await screen.findByRole("heading", { name: "PUR/26-27/00001" })).toBeInTheDocument();
     expect(location()).toBe("/purchase-bills/bill-1");
   });

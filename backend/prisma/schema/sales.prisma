@@ -22,6 +22,8 @@ model Sale {
   sellerEmail                 String?              @map("seller_email") @db.VarChar(254)
   sellerPan                   String?              @map("seller_pan") @db.VarChar(10)
   sellerDrugLicenceNumbers    String?              @map("seller_drug_licence_numbers") @db.VarChar(500)
+  /// Entered at the counter, where the name, mobile number and address of the customer are required.
+  isCounterSale               Boolean              @default(false) @map("is_counter_sale")
   /// What the invoice is called. Set at confirmation, and empty on sales from before it existed.
   documentType                InvoiceDocumentType? @map("document_type")
   /// The version of the bank details that was in use at confirmation, if there was one.
@@ -125,6 +127,14 @@ model SaleItem {
   /// This line's share of the invoice-level discount.
   invoiceDiscountShare Decimal       @default(0) @map("invoice_discount_share") @db.Decimal(18, 2)
   gstRate              Decimal       @map("gst_rate") @db.Decimal(7, 4)
+  /// As on the product. Decides what the invoice is called.
+  gstTreatment         GstTreatment? @map("gst_treatment")
+  /// That of the product when the line was saved, which its list price can include. Null if it is the same: on
+  /// lines from before another rate could be entered.
+  listGstRate          Decimal?      @map("list_gst_rate") @db.Decimal(7, 4)
+  /// What the product said about goods without GST when the line was saved. A different gstTreatment of a line was
+  /// entered on the line itself.
+  listGstTreatment     GstTreatment? @map("list_gst_treatment")
   taxableAmount        Decimal       @map("taxable_amount") @db.Decimal(18, 2)
   cgstAmount           Decimal       @default(0) @map("cgst_amount") @db.Decimal(18, 2)
   sgstAmount           Decimal       @default(0) @map("sgst_amount") @db.Decimal(18, 2)

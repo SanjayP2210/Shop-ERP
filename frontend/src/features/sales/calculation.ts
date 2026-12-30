@@ -13,7 +13,8 @@ export interface LineValues {
   gstRate: string;
   /** The selling price on the price basis of the sale. Empty if unknown. */
   listPrice: string;
-  product?: { isSaved?: boolean };
+  /** `gstRate` is that of the product, which its list price can include. That of the line if it is left out. */
+  product?: { isSaved?: boolean; gstRate?: string };
 }
 
 export interface Preview {
@@ -31,6 +32,8 @@ export interface Preview {
   roundOff?: string;
   grandTotal?: string;
   effectiveDiscountPercent?: string;
+  /** In the order of the sale. */
+  lines?: { taxableAmount: string; taxAmount: string; total: string }[];
 }
 
 /** The price that the line will have. */
@@ -71,7 +74,9 @@ export function previewSale(
   for (const line of lines) {
     const amounts = parseLine(line);
     if (!amounts) return undefined;
-    entered.push({ ...amounts, gstRate: parse(line.gstRate), listPrice: parse(line.listPrice) });
+    const { gstRate, listPrice, product } = line;
+    const listGstRate = parse(product?.gstRate ?? gstRate);
+    entered.push({ ...amounts, gstRate: parse(gstRate), listPrice: parse(listPrice), listGstRate });
   }
   const nets = entered.map(({ net }) => net);
   if (sum(nets).lessThan(invoiceDiscount)) return undefined;
@@ -112,26 +117,38 @@ export function previewSale(
     roundOff: text(grandTotal.minus(beforeRoundOff)),
     grandTotal: text(grandTotal),
     effectiveDiscountPercent: effectiveDiscount(entered, invoiceDiscount, pricesIncludeTax),
+    lines: taxed.map((line) => {
+      const tax = line.half.times(2).plus(line.igst);
+      return { taxableAmount: text(line.taxable), taxAmount: text(tax), total: text(line.taxable.plus(tax)) };
+    }),
   };
 }
 
 /** How far the whole sale is below the list prices of its goods, in percent. Undefined without all list prices. */
 function effectiveDiscount(
-  lines: readonly { quantity: Decimal; net: Decimal; gstRate?: Decimal; listPrice?: Decimal }[],
+  lines: readonly {
+    quantity: Decimal;
+    net: Decimal;
+    gstRate?: Decimal;
+    listPrice?: Decimal;
+    listGstRate?: Decimal;
+  }[],
   invoiceDiscount: Decimal,
   pricesIncludeTax: boolean,
 ): string | undefined {
-  if (lines.some(({ listPrice }) => !listPrice)) return undefined;
+  if (lines.some(({ listPrice, listGstRate }) => !listPrice || !listGstRate)) return undefined;
+  // Each price without its own GST: the list price contains that of the product, and the line can have another rate.
+  const withoutTax = (amount: Decimal, rate: Decimal) =>
+    pricesIncludeTax ? amount.times(100).dividedBy(rate.plus(100)) : amount;
   // Goods without a list price cannot be measured.
   const priced = lines.filter(({ listPrice }) => !listPrice?.isZero());
   const netTotal = sum(priced.map(({ net }) => net));
   let list = ZERO;
   let sold = ZERO;
-  for (const { quantity, net, gstRate = ZERO, listPrice = ZERO } of priced) {
+  for (const { quantity, net, gstRate = ZERO, listPrice = ZERO, listGstRate = ZERO } of priced) {
     const share = netTotal.isZero() ? ZERO : invoiceDiscount.times(net).dividedBy(netTotal);
-    const divisor = pricesIncludeTax ? gstRate.plus(100).dividedBy(100) : new Exact(1);
-    list = list.plus(toMoney(quantity.times(listPrice)).dividedBy(divisor));
-    sold = sold.plus(net.minus(share).dividedBy(divisor));
+    list = list.plus(withoutTax(toMoney(quantity.times(listPrice)), listGstRate));
+    sold = sold.plus(withoutTax(net.minus(share), gstRate));
   }
   if (list.isZero() || !sold.lessThan(list)) return "0";
   const percent = list

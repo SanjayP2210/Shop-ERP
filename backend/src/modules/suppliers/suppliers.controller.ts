@@ -27,14 +27,14 @@ export class SuppliersController {
   @Post()
   async create(@Body() body: CreateSupplierDto): Promise<ApiSuccess<Supplier>> {
     const { supplier, warnings } = await this.suppliers.create(body);
-    return new ApiSuccess(supplier, { message: "Supplier created", meta: { warnings } });
+    return new ApiSuccess(supplier, { message: "Creditor created", meta: { warnings } });
   }
 
   @Permissions(["suppliers:update"])
   @Patch(":id")
   async update(@Param("id", ParseUUIDPipe) id: string, @Body() body: UpdateSupplierDto): Promise<ApiSuccess<Supplier>> {
     const { supplier, warnings } = await this.suppliers.update(id, body);
-    return new ApiSuccess(supplier, { message: "Supplier updated", meta: { warnings } });
+    return new ApiSuccess(supplier, { message: "Creditor updated", meta: { warnings } });
   }
 
   // Both need the same permission, or whoever may only edit could undo a deactivation.
@@ -43,13 +43,13 @@ export class SuppliersController {
   @Post(":id/activate")
   @HttpCode(200)
   async activate(@Param("id", ParseUUIDPipe) id: string): Promise<ApiSuccess<Supplier>> {
-    return new ApiSuccess(await this.suppliers.setStatus(id, "ACTIVE"), { message: "Supplier activated" });
+    return new ApiSuccess(await this.suppliers.setStatus(id, "ACTIVE"), { message: "Creditor activated" });
   }
 
   @Permissions(["suppliers:deactivate"])
   @Post(":id/deactivate")
   @HttpCode(200)
   async deactivate(@Param("id", ParseUUIDPipe) id: string): Promise<ApiSuccess<Supplier>> {
-    return new ApiSuccess(await this.suppliers.setStatus(id, "INACTIVE"), { message: "Supplier deactivated" });
+    return new ApiSuccess(await this.suppliers.setStatus(id, "INACTIVE"), { message: "Creditor deactivated" });
   }
 }

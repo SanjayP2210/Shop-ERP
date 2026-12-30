@@ -59,7 +59,7 @@ describe("navigation", () => {
 
   it("shows an owner everything", () => {
     expect(labels(permissionsOf("BUSINESS_OWNER"))).toEqual(
-      expect.arrayContaining(["Suppliers", "Purchase Bill", "Transfers", "Expenses", "Users & Members", "Audit Logs"]),
+      expect.arrayContaining(["Creditors", "Purchase Bill", "Transfers", "Expenses", "Users & Members", "Audit Logs"]),
     );
   });
 
@@ -68,9 +68,9 @@ describe("navigation", () => {
     expect(staff).toEqual(
       expect.arrayContaining([
         "Product Master",
-        "Suppliers",
-        "Customers",
-        "Customer Receipts",
+        "Creditors",
+        "Debtors",
+        "Debtor Receipts",
         "Reports Menu",
         "Sales Report",
       ]),
@@ -78,7 +78,7 @@ describe("navigation", () => {
     for (const hidden of [
       "Purchase Returns",
       "Sales Returns",
-      "Supplier Payments",
+      "Creditor Payments",
       "Financial Accounts",
       "Account Statements",
       "Default Accounts",
@@ -115,7 +115,7 @@ describe("navigation", () => {
     const { user } = await openAs(undefined, "/categories", { "GET /product-categories": () => page([category]) });
     await user.click(await screen.findByRole("button", { name: "Toggle navigation" }));
     expect(screen.queryByText("Sale Bill")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "11. Product Master" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Product Master" })).toBeInTheDocument();
     expect(localStorage.getItem("shop-erp.sidebar-collapsed")).toBe("true");
   });
 
@@ -127,8 +127,8 @@ describe("navigation", () => {
     await user.click(await screen.findByRole("button", { name: "Search" }));
     await user.type(screen.getByPlaceholderText(/Find a page/), "city & co");
     expect(screen.queryByText(/^Products:/)).not.toBeInTheDocument();
-    await user.click(screen.getByText(/^Customers:/));
-    expect(await screen.findByRole("heading", { name: "Customers" })).toBeInTheDocument();
+    await user.click(screen.getByText(/^Debtors:/));
+    expect(await screen.findByRole("heading", { name: "Debtors" })).toBeInTheDocument();
     expect(location()).toBe("/customers?search=city+%26+co");
   });
 });

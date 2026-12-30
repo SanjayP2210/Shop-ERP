@@ -100,10 +100,9 @@ test/
 
 `layouts/navigation.ts` has every item, with the permissions that its page needs.
 
-- The main menu comes first: 11 numbered items for everyday work, in the order that the shop asked for. The other pages follow in their sections, and no page is listed twice.
-- A number belongs to its item. A user who may not see an item sees a gap, so that number 9 is Stock for everybody.
-- "Counter Sell" opens a new sales bill. There is no separate page for sales at the counter.
-- The most specific item is marked as current: a new sales bill is under "Counter Sell", and an existing one under "Sale Bill".
+- The main menu comes first: 11 items for everyday work, in the order that the shop asked for. The other pages follow in their sections, and no page is listed twice.
+- "Counter Sell" opens the [counter sale](../docs/modules/business-owner-requirements.md#sales). Bills for debtors who are chosen from the list start at "Sale Bill".
+- The most specific item is marked as current, so a page is under one item only.
 - An item whose page has another name keeps that name as `pageName`, and the search finds both.
 
 ## Demo data

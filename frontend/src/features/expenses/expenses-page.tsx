@@ -199,7 +199,7 @@ export function ExpensesPage() {
     <>
       <PageHeader
         title="Expenses"
-        description="What the business has paid besides goods. Goods are recorded as purchase bills and supplier payments."
+        description="What the business has paid besides goods. Goods are recorded as purchase bills and creditor payments."
         actions={mayView && newButton}
       />
       {mayView ? (

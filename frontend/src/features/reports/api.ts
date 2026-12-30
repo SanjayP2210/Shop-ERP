@@ -92,6 +92,8 @@ export interface Entry extends Record<keyof typeof amounts, string> {
   supplierNumber?: string;
   /** Of the bill that a return takes back. */
   againstBill?: string | null;
+  /** The day on which a purchase bill was last corrected. It still counts on its own date. */
+  modifiedDate?: string | null;
 }
 
 const saleRow = z
@@ -141,11 +143,12 @@ const purchaseRow = z
     purchaseNumber: z.string(),
     purchaseDate: z.string(),
     supplierInvoiceNumber: z.string(),
+    modifiedBillDate: z.string().nullable(),
     supplierId: z.string(),
     supplierName: z.string(),
     supplierGstin: z.string().nullable(),
   })
-  .transform(({ purchaseNumber, purchaseDate, supplierInvoiceNumber, ...bill }): Entry => ({
+  .transform(({ purchaseNumber, purchaseDate, supplierInvoiceNumber, modifiedBillDate, ...bill }): Entry => ({
     ...bill,
     number: purchaseNumber,
     date: purchaseDate,
@@ -153,6 +156,7 @@ const purchaseRow = z
     partyName: bill.supplierName,
     gstin: bill.supplierGstin,
     supplierNumber: supplierInvoiceNumber,
+    modifiedDate: modifiedBillDate,
   }));
 const purchaseReturnRow = z
   .object({

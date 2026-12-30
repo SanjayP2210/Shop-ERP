@@ -12,14 +12,27 @@ const SECRET_FIELD = /password|passcode|secret|token|credential|apikey|privateke
 
 export const isSecret = (field: string) => SECRET_FIELD.test(field.replace(/[^a-z0-9]/gi, "").toLowerCase());
 
+/** Words of field names that users read in another way. */
+const WORDS: Readonly<Record<string, string>> = {
+  id: "ID",
+  gstin: "GSTIN",
+  gst: "GST",
+  hsn: "HSN",
+  mrp: "MRP",
+  pan: "PAN",
+  ifsc: "IFSC",
+  qr: "QR",
+  customer: "debtor",
+  supplier: "creditor",
+};
+
 /** `stateCode` as "State code". */
 export function fieldLabel(field: string): string {
   const words = field
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .replace(/[_-]+/g, " ")
     .toLowerCase()
-    .replace(/\bid\b/g, "ID")
-    .replace(/\b(?:gstin|pan|ifsc|qr)\b/g, (word) => word.toUpperCase());
+    .replace(/\w+/g, (word) => (Object.hasOwn(WORDS, word) ? WORDS[word]! : word));
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 

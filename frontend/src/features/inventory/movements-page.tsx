@@ -40,7 +40,7 @@ export function StockMovementsPage() {
         <RecordSelect
           resource={products}
           label="Product"
-          placeholder="Search a product by name, code or barcode…"
+          placeholder="Search a product by name or code…"
           describe={({ productCode }) => productCode}
           value={productId}
           // The other filters may not fit another product.

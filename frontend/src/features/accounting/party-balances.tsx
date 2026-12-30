@@ -18,10 +18,10 @@ export function PartyBalances({ kind, partyId }: { kind: PartyKind; partyId: str
           note: balance.startsWith("-")
             ? isCustomer
               ? "The business holds an advance"
-              : "The supplier holds an advance"
+              : "The creditor holds an advance"
             : isCustomer
-              ? "What the customer owes now"
-              : "What is owed to the supplier now",
+              ? "What the debtor owes now"
+              : "What is owed to the creditor now",
         })}
       />
       <StatCard

@@ -45,21 +45,21 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: Readonly<
     },
   },
   {
-    label: "Suppliers",
+    label: "Creditors",
     permissions: {
-      "suppliers:view": "View suppliers",
-      "suppliers:create": "Create suppliers",
-      "suppliers:update": "Edit suppliers",
-      "suppliers:deactivate": "Deactivate suppliers",
+      "suppliers:view": "View creditors",
+      "suppliers:create": "Create creditors",
+      "suppliers:update": "Edit creditors",
+      "suppliers:deactivate": "Deactivate creditors",
     },
   },
   {
-    label: "Customers",
+    label: "Debtors",
     permissions: {
-      "customers:view": "View customers",
-      "customers:create": "Create customers",
-      "customers:update": "Edit customers",
-      "customers:deactivate": "Deactivate customers",
+      "customers:view": "View debtors",
+      "customers:create": "Create debtors",
+      "customers:update": "Edit debtors",
+      "customers:deactivate": "Deactivate debtors",
     },
   },
   {
@@ -70,7 +70,7 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: Readonly<
       "purchases:update": "Edit draft purchases",
       "purchases:delete-draft": "Delete draft purchases",
       "purchases:confirm": "Confirm purchases",
-      "purchases:cancel": "Cancel confirmed purchases",
+      "purchases:cancel": "Correct confirmed purchases (with edit and confirm)",
       "purchase-returns:view": "View purchase returns",
       "purchase-returns:create": "Create draft purchase returns",
       "purchase-returns:update": "Edit draft purchase returns",
@@ -116,10 +116,10 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: Readonly<
   {
     label: "Receipts and payments",
     permissions: {
-      "payments:view": "View receipts, supplier payments and refunds",
-      "customer-receipts:create": "Record customer receipts",
-      "supplier-payments:create": "Record supplier payments",
-      "refunds:create": "Record refunds to customers and from suppliers",
+      "payments:view": "View receipts, creditor payments and refunds",
+      "customer-receipts:create": "Record debtor receipts",
+      "supplier-payments:create": "Record creditor payments",
+      "refunds:create": "Record refunds to debtors and from creditors",
       "payments:allocate": "Change the allocation of payments",
       "payments:reverse": "Reverse payments",
     },
@@ -129,8 +129,8 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: Readonly<
     permissions: {
       "opening-balances:create": "Post opening balances",
       "opening-balances:reverse": "Reverse opening balances",
-      "customer-ledgers:view": "View customer ledgers",
-      "supplier-ledgers:view": "View supplier ledgers",
+      "customer-ledgers:view": "View debtor ledgers",
+      "supplier-ledgers:view": "View creditor ledgers",
     },
   },
   {
@@ -154,8 +154,8 @@ export const PERMISSION_GROUPS: readonly { label: string; permissions: Readonly<
   {
     label: "Reports",
     permissions: {
-      "reports:view-operational": "View sales, stock quantity and customer outstanding reports",
-      "reports:view-financial": "View purchase, supplier outstanding, payment, stock value and profit reports",
+      "reports:view-operational": "View sales, stock quantity and debtor outstanding reports",
+      "reports:view-financial": "View purchase, creditor outstanding, payment, stock value and profit reports",
     },
   },
   {

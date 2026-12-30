@@ -38,11 +38,11 @@ const KINDS = [
 ];
 
 describe.each(KINDS)("$kind", ({ Create, Update, List, code, required }) => {
-  it("needs only a name, a type and a state", async () => {
+  it("needs only a name, and neither the kind nor the state can be null", async () => {
     expect(await parse(Create, required)).toEqual(required);
-    expect(await rejected(Create, {})).toEqual(expect.arrayContaining(Object.keys(required)));
+    expect(await parse(Create, { name: "Demo" })).toEqual({ name: "Demo" });
+    expect(await rejected(Create, {})).toEqual(["name"]);
     for (const field of Object.keys(required)) {
-      expect(await rejected(Create, { ...required, [field]: undefined })).toEqual([field]);
       expect(await rejected(Create, { ...required, [field]: null })).toEqual([field]);
       expect(await rejected(Update, { [field]: null })).toEqual([field]);
     }

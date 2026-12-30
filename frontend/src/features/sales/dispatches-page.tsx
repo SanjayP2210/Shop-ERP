@@ -116,7 +116,7 @@ export function DispatchesPage() {
       <PageHeader title="Dispatches" description="Goods of sales bills leaving the shop." actions={addButton} />
       <ResourceList
         label="Dispatches"
-        searchLabel="Search by number, bill or customer"
+        searchLabel="Search by number, bill or debtor"
         params={params}
         query={query}
         columns={columns}
@@ -132,9 +132,9 @@ export function DispatchesPage() {
             <PermissionGuard require={["customers:view"]}>
               <RecordSelect
                 resource={customers}
-                label="Customer"
-                noneLabel="All customers"
-                placeholder="All customers"
+                label="Debtor"
+                noneLabel="All debtors"
+                placeholder="All debtors"
                 value={params.filters.customerId ?? ""}
                 onChange={(id) => params.setFilter("customerId", id)}
                 className="w-48"

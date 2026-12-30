@@ -11,6 +11,7 @@ export function FormPage({
   canSubmit = true,
   onSubmit,
   cancelTo,
+  actions,
   children,
 }: {
   submitLabel: string;
@@ -19,6 +20,8 @@ export function FormPage({
   canSubmit?: boolean;
   onSubmit: () => void;
   cancelTo: string;
+  /** Buttons before those that leave or save the form. */
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   const navigate = useNavigate();
@@ -34,7 +37,8 @@ export function FormPage({
       {children}
       <div className="sticky bottom-0 -mx-4 space-y-3 border-t bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
         <FormError message={error} />
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
+          {actions}
           <Button type="button" variant="outline" disabled={isPending} onClick={() => void navigate(cancelTo)}>
             Cancel
           </Button>

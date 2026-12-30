@@ -7,22 +7,21 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { formatTimestamp } from "@/lib/format";
 import { stateLabel } from "@/lib/gst-states";
-import type { PartyRecord } from "./schemas";
+import { type PartyRecord, TRADE_TYPES } from "./schemas";
 import type { usePartyActions } from "./use-party-actions";
 
 /** What the details pages of suppliers and customers have in common. */
 export function PartyDetails({
   party,
-  code,
-  type,
+  summary,
   parent,
   actions,
   links,
   children,
 }: {
   party: PartyRecord;
-  code: string;
-  type: string;
+  /** Below the name, for example what kind of customer it is. */
+  summary?: string;
   parent: Crumb;
   actions: ReturnType<typeof usePartyActions>;
   /** To what belongs to the party. */
@@ -34,7 +33,9 @@ export function PartyDetails({
     <>
       <PageHeader
         title={party.name}
-        description={`${code} · ${type}`}
+        description={[TRADE_TYPES.find(({ value }) => value === party.tradeType)?.label, summary]
+          .filter(Boolean)
+          .join(" · ")}
         parents={[parent]}
         badge={<StatusBadge status={party.status} />}
         actions={
@@ -60,15 +61,20 @@ export function PartyDetails({
           <DetailsList>
             <Detail label="Contact person">{party.contactPerson ?? undefined}</Detail>
             <Detail label="Email">{party.email ?? undefined}</Detail>
-            <Detail label="Phone">{party.phone ?? undefined}</Detail>
+            <Detail label="Mobile number">{party.phone ?? undefined}</Detail>
             <Detail label="Alternate phone">{party.alternatePhone ?? undefined}</Detail>
           </DetailsList>
         </DetailsCard>
-        <DetailsCard title="Tax and billing address">
+        <DetailsCard title="Address, tax and licences">
           <DetailsList>
             <Detail label="GSTIN">{party.gstin ?? undefined}</Detail>
             <Detail label="State">{stateLabel(party.stateCode)}</Detail>
-            <Detail label="Billing address" wide>
+            <Detail label="PAN number">{party.pan ?? undefined}</Detail>
+            <Detail label="Food licence number">{party.foodLicenceNumber ?? undefined}</Detail>
+            <Detail label="D.L. number" wide>
+              {party.drugLicenceNumbers?.replaceAll(",", ", ")}
+            </Detail>
+            <Detail label="Address" wide>
               {party.billingAddress ?? undefined}
             </Detail>
             <Detail label="City">{party.city ?? undefined}</Detail>

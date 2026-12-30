@@ -1,5 +1,7 @@
 # Supplier and Customer Management
 
+On the screens, suppliers are called creditors and customers debtors ([AD-88](../ARCHITECTURE_DECISIONS.md)).
+
 What Task 6 implemented: the master data of suppliers and customers. The requirements are in [Supplier management](../requirements/module-requirements.md#supplier-management) and [Customer management](../requirements/module-requirements.md#customer-management).
 
 | Module | Owns | Provides |
@@ -31,9 +33,10 @@ By default owners and admins have all of these permissions. Staff view both, and
 | Field | Rule |
 | --- | --- |
 | `name` | Required, at most 200 characters |
-| `supplierType` | Required: `COMPANY` or `INDIVIDUAL`. Distributors, manufacturers and wholesalers are companies |
-| `customerType` | Required: `INDIVIDUAL`, `BUSINESS`, `HOSPITAL`, `CLINIC` or `DOCTOR`. Medical stores and other organizations are businesses. No type needs more fields than another |
-| `stateCode` | Required: two-digit GST state code of the billing address. It decides the type of GST |
+| `supplierType` | Optional: `COMPANY` or `INDIVIDUAL`. Distributors, manufacturers and wholesalers are companies |
+| `customerType` | Optional: `INDIVIDUAL`, `BUSINESS`, `HOSPITAL`, `CLINIC` or `DOCTOR`. Medical stores and other organizations are businesses. No type needs more fields than another |
+| `stateCode` | Two-digit GST state code of the billing address. It decides the type of GST. [Filled in if left out](../modules/business-owner-requirements.md#debtors-and-creditors) |
+| `pan`, `drugLicenceNumbers`, `foodLicenceNumber`, `tradeType` | Optional. [Rules](../modules/business-owner-requirements.md#debtors-and-creditors) |
 | `supplierCode`, `customerCode` | Unique in the business. Capital letters, digits and `. / _ -`, at most 50. [Assigned if left out](#codes) |
 | `contactPerson` | At most 200 characters |
 | `phone`, `alternatePhone` | 6 to 15 digits, of any country, optionally with `+`. Spaces, hyphens and brackets are accepted and removed, as for users |
@@ -71,7 +74,7 @@ A party entered without a code gets the next free one: `SUP-0001` or `CUS-0001`,
 | --- | --- |
 | `search` | Part of the name, code, contact person, GSTIN or either phone number, in any case. At most 200 characters. Blank finds everything |
 | `status` | `ACTIVE` or `INACTIVE`. **Without it, both are returned** |
-| `supplierType` or `customerType`, `stateCode` | One value |
+| `supplierType` or `customerType`, `tradeType`, `stateCode` | One value |
 | `sortBy` | `name` (default), `supplierCode` or `customerCode`, `createdAt`, `updatedAt` |
 | `sortOrder` | `asc` (default) or `desc` |
 | `page`, `pageSize` | 1 and 50 by default. At most 100 in a page |
@@ -83,7 +86,7 @@ With 20,000 customers in one business, a page took below 1 ms and a search about
 ## Rules
 
 - **Duplicates.** A code or GSTIN in use is rejected, also if an inactive party has it. The unique constraints decide, so simultaneous requests cannot both pass. Other businesses may use the same ones.
-- **Warnings.** The same name or phone number is allowed. After `POST` and `PATCH`, `meta.warnings` lists such matches as `{ "field": "phone", "message": "Another customer has this phone number" }`. The record is saved in either case.
+- **Warnings.** The same name or phone number is allowed. After `POST` and `PATCH`, `meta.warnings` lists such matches as `{ "field": "phone", "message": "Another debtor has this phone number" }`. The record is saved in either case.
 - **Inactive parties** stay visible and can be corrected. They are never deleted; there is no endpoint for it. Activating an active party does nothing.
 - **A supplier who is also a customer** has two separate records ([OQ-23](../requirements/open-questions.md#oq-23-one-party-as-both-supplier-and-customer)).
 
@@ -123,8 +126,8 @@ Creation records all values. Later records hold only what changed, and the whole
 
 ## Known limitations
 
-- There is no PAN field ([AD-32](../ARCHITECTURE_DECISIONS.md)). A regular GSTIN contains the PAN.
+- The PAN is not compared with the one that a regular GSTIN contains.
 - The first two digits of the GSTIN are not compared with `stateCode`, [as for the business](business-management.md#not-implemented). Its check digit is not verified either.
 - `9876543210` and `+919876543210` are found by the same search, but the warning about duplicates treats them as different.
-- Credit limits and terms ([OQ-19](../requirements/open-questions.md#oq-19-credit-terms-and-limits)), walk-in customers ([OQ-22](../requirements/open-questions.md#oq-22-walk-in-customers)), licence numbers ([OQ-27](../requirements/open-questions.md#oq-27-regulatory-requirements)) and importing existing parties ([OQ-26](../requirements/open-questions.md#oq-26-existing-data-and-opening-balances)) are open questions.
+- Credit limits and terms ([OQ-19](../requirements/open-questions.md#oq-19-credit-terms-and-limits)), and importing existing parties ([OQ-26](../requirements/open-questions.md#oq-26-existing-data-and-opening-balances)) are open questions.
 - The [frontend](../../frontend/README.md) has the screens for both.

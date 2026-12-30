@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import type { TenantClient } from "../../database/tenant-database.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
-import type { RecordStatus } from "../../generated/prisma/enums.ts";
+import type { GstTreatment, RecordStatus } from "../../generated/prisma/enums.ts";
 
 /** What documents and stock need to know of a product. */
 export interface LockedProduct {
@@ -10,6 +10,8 @@ export interface LockedProduct {
   name: string;
   hsnCode: string | null;
   gstRate: Prisma.Decimal;
+  /** Null if the rate is 0 and nobody has said why. */
+  gstTreatment: GstTreatment | null;
   /** As entered, with or without GST. */
   sellingPrice: Prisma.Decimal;
   mrp: Prisma.Decimal | null;
@@ -67,6 +69,7 @@ export class ProductLookupService {
         name: true,
         hsnCode: true,
         gstRate: true,
+        gstTreatment: true,
         sellingPrice: true,
         mrp: true,
         trackBatches: true,

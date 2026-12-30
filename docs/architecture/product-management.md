@@ -1,5 +1,7 @@
 # Product Management
 
+The screens no longer show `barcode` and `minimumStockLevel` of a product. The API still has both ([why](../modules/business-owner-requirements.md#products)).
+
 What Task 5 implemented: the products of a business, with their categories, brands and units. Signing in, selecting a business, roles and permissions are in [Authentication](authentication.md).
 
 | Module | Owns | Uses |
@@ -28,7 +30,7 @@ Under `/api/v1/products`:
 | `GET /` | `products:view` | [List](#lists) |
 | `GET /:id` | `products:view` | Product |
 | `POST /` | `products:create` | Product (`201`) |
-| `PATCH /:id` | `products:update-prices` for `purchasePrice`, `sellingPrice`, `mrp` and `gstRate`; `products:update` for all other fields | Product |
+| `PATCH /:id` | `products:update-prices` for `purchasePrice`, `sellingPrice`, `mrp`, `gstRate` and `gstTreatment`; `products:update` for all other fields | Product |
 | `POST /:id/activate` | `products:update` | Product |
 | `POST /:id/deactivate` | `products:deactivate` | Product |
 
@@ -74,6 +76,7 @@ Under `/api/v1/products`:
 | `description` | 1 to 2000 characters | No | Yes |
 | `hsnCode` | 2, 4, 6 or 8 digits | No | Yes |
 | `gstRate` | [Decimal string](#prices-and-tax) | Yes | No |
+| `gstTreatment` | [Text](#prices-and-tax) | No | Yes |
 | `purchasePrice` | [Decimal string](#prices-and-tax) | Yes | No |
 | `sellingPrice` | [Decimal string](#prices-and-tax) | Yes | No |
 | `mrp` | [Decimal string](#prices-and-tax) | No | Yes |
@@ -158,6 +161,7 @@ A product is returned with its category, brand (or `null`) and unit, while reque
 | `purchasePrice`, `sellingPrice`, `mrp` | 0 or more, at most 14 digits before the point and 4 after ([ADR-004](../decisions/ADR-004-financial-data-precision.md)) |
 | `mrp` | Not below `sellingPrice`, both compared as entered |
 | `gstRate` | 0 to 100, at most 4 decimals. There is no list of allowed rates |
+| `gstTreatment` | Why the rate is 0: `NIL_RATED`, `EXEMPT` or `NON_GST`. Null if nobody has said it, and `TAXABLE` with a rate. Products from before the field have none until their rate or classification is saved, and their rate decides. [Rules](../modules/business-profile-and-invoice.md#gst-classification) |
 | `hsnCode` | Optional |
 
 No tax is calculated.

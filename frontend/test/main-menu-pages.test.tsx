@@ -6,7 +6,7 @@ import { openAs } from "./support/render-app";
 describe("pages of the main menu", () => {
   it.each(MENU)("%s opens %s and is marked, alone", async (name, path, heading) => {
     const { user, location } = await openAs(undefined, "/categories", routes);
-    await user.click(within(await mainMenu()).getByLabelText(name));
+    await user.click(within(await mainMenu()).getByText(name));
     // The code of a page is loaded when it is first opened, which takes longer on a busy machine.
     expect(await screen.findByText(heading, { selector: "h1" }, { timeout: 10_000 })).toBeInTheDocument();
     expect(location()).toBe(path);

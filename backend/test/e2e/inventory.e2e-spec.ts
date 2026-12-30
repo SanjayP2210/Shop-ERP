@@ -282,6 +282,7 @@ describe("inventory", () => {
           number: bills[0]!.purchaseNumber,
           itemId: bills[0]!.items[0]!.id,
         },
+        party: { kind: "supplier", name: "Test Supplier" },
         reason: null,
         unitCost: "71.0417",
         averageCost: "71.0417",

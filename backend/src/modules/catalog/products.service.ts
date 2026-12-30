@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable 
 import { requireTenant } from "../../common/context/request-context.ts";
 import type { TenantClient } from "../../database/tenant-database.ts";
 import { Prisma } from "../../generated/prisma/client.ts";
+import type { GstTreatment } from "../../generated/prisma/enums.ts";
 import type { PermissionCode } from "../access/index.ts";
 import type { AuditValues, ChangedValues } from "../audit/index.ts";
 import type { ListProductsDto } from "./dto/list-query.dto.ts";
@@ -19,6 +20,7 @@ const VALUES = {
   unitId: true,
   hsnCode: true,
   gstRate: true,
+  gstTreatment: true,
   purchasePrice: true,
   sellingPrice: true,
   mrp: true,
@@ -39,6 +41,7 @@ const PRODUCT = {
   unit: { select: { id: true, name: true, symbol: true, decimalPlaces: true, status: true } },
   hsnCode: true,
   gstRate: true,
+  gstTreatment: true,
   sellingPrice: true,
   mrp: true,
   minimumStockLevel: true,
@@ -63,7 +66,13 @@ const VIEW_COST: PermissionCode = "inventory:view-cost";
 const UPDATE: PermissionCode = "products:update";
 const UPDATE_PRICES: PermissionCode = "products:update-prices";
 
-const PRICES: readonly string[] = ["purchasePrice", "sellingPrice", "mrp", "gstRate"] satisfies (keyof ProductValues)[];
+const PRICES: readonly string[] = [
+  "purchasePrice",
+  "sellingPrice",
+  "mrp",
+  "gstRate",
+  "gstTreatment",
+] satisfies (keyof ProductValues)[];
 const isPrice = (field: string) => PRICES.includes(field);
 
 /** The purchase price reveals the margin, so what users without the permission receive is read without it. */
@@ -104,7 +113,7 @@ export class ProductsService extends MasterDataService<Product, ProductValues, C
 
   async create(values: CreateProductDto): Promise<Product> {
     assertMrp(values);
-    return this.insert(values);
+    return this.insert({ ...values, gstTreatment: gstTreatmentOf(values.gstRate, values.gstTreatment) });
   }
 
   async update(id: string, request: UpdateProductDto): Promise<Product> {
@@ -119,6 +128,15 @@ export class ProductsService extends MasterDataService<Product, ProductValues, C
       mrp: decimal(mrp),
       minimumStockLevel: decimal(minimumStockLevel),
     });
+  }
+
+  /** The treatment follows the rate. A reason for having no GST ends with a rate, and is asked for again without one. */
+  protected override complete(current: ProductValues, requested: Partial<ProductValues>): Partial<ProductValues> {
+    if (requested.gstRate === undefined && requested.gstTreatment === undefined) return requested;
+    const gstRate = requested.gstRate ?? current.gstRate;
+    const kept = gstRate.isZero() && current.gstRate.isZero() ? current.gstTreatment : null;
+    const wanted = requested.gstTreatment === undefined ? kept : requested.gstTreatment;
+    return { ...requested, gstTreatment: gstTreatmentOf(gstRate, wanted) };
   }
 
   protected override filter(
@@ -172,6 +190,26 @@ export class ProductsService extends MasterDataService<Product, ProductValues, C
     }
   }
 }
+
+/**
+ * A rate and a treatment that contradict each other are refused. A rate of 0 says nothing about the reason, so that
+ * is never guessed.
+ */
+export function gstTreatmentOf(gstRate: Decimal, treatment: GstTreatment | null | undefined): GstTreatment | null {
+  const isTaxed = !new Prisma.Decimal(gstRate).isZero();
+  if (isTaxed && treatment && treatment !== "TAXABLE") throw treatmentMismatch("Goods with a GST rate are taxable");
+  if (!isTaxed && treatment === "TAXABLE") {
+    throw treatmentMismatch("Say whether goods with a GST rate of 0 are nil-rated, exempt or outside GST");
+  }
+  return isTaxed ? "TAXABLE" : (treatment ?? null);
+}
+
+const treatmentMismatch = (message: string) =>
+  new BadRequestException({
+    code: "GST_TREATMENT_MISMATCH",
+    message,
+    errors: [{ field: "gstTreatment", message }],
+  });
 
 function decimal(value: string): Prisma.Decimal;
 function decimal(value: string | undefined): Prisma.Decimal | undefined;

@@ -7,6 +7,7 @@ import {
   BatchQueryDto,
   ExpiringStockQueryDto,
   MovementQueryDto,
+  StockDetailsQueryDto,
   StockQueryDto,
   StockStatusQueryDto,
 } from "./dto/stock-query.dto.ts";
@@ -15,6 +16,7 @@ import {
   type Movement,
   type Page,
   type ReorderLine,
+  type StockDetails,
   type StockStatus,
   type StockValue,
   StockService,
@@ -54,6 +56,16 @@ export class InventoryController {
   async valuation(@Query() query: StockQueryDto): Promise<ApiSuccess<StockValue[]>> {
     const { totalValue, ...page } = await this.stock.valuation(query);
     return paged(query, page, { totalValue });
+  }
+
+  /** What a stock list shows of one product on demand. Purchase rates only for users who may see costs. */
+  @Permissions(["inventory:view"])
+  @Get("products/:productId/details")
+  async details(
+    @Param("productId", ParseUUIDPipe) productId: string,
+    @Query() { batchId }: StockDetailsQueryDto,
+  ): Promise<StockDetails> {
+    return this.stock.details(productId, batchId);
   }
 
   @Permissions(["inventory:view"])

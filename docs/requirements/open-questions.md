@@ -139,13 +139,15 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-15 Editing after confirmation
 
+- **Changed on 2026-12-28 for purchase bills:** they can be edited for 30 days, as drafts and when confirmed (approved by the project maintainer on 2026-12-29). A confirmed one is corrected in place, with its number, dates and history (AD-104, confirmed by the business owner on 2026-12-29). Everything else below still holds.
 - **Decided for sales:** confirmed invoices, returns and dispatches are not edited (AD-45, AD-46). Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** edits break the audit trail and tax records, especially after payment.
 - **Recommended default:** no edits to amounts, quantities, party or date, paid or not; cancel and re-issue, or use a return. Non-financial notes may be edited with audit.
-- **Decided:** confirmed purchases, returns and adjustments cannot be edited, not even their notes. Approved by the project maintainer on 2026-12-25 (Task 7).
+- **Decided:** confirmed returns and adjustments cannot be edited, not even their notes. Approved by the project maintainer on 2026-12-25 (Task 7). For purchase bills, the first point above replaces this.
 
 ### OQ-16 Cancellation rules
 
+- **Purchases:** a confirmed bill is not cancelled. It can be [corrected](../modules/business-owner-requirements.md#correcting-a-confirmed-bill) (AD-104).
 - **Decided for sales:** as in AD-46. The filing of GST returns is not tracked. Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** late cancellation can contradict filed GST returns.
 - **Recommended default:** owner only, reason required, within the open financial year and before the period's GST return is filed; afterwards use a return and credit note.
@@ -185,6 +187,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-22 Walk-in customers
 
+- **Changed on 2026-12-28:** a [counter sale](../modules/business-owner-requirements.md#sales) saves its customer as a debtor, and needs the name, mobile number and address (AD-94, AD-106). A record named Walk-in still works.
 - **Decided for sales:** every sale needs a customer record; an ordinary one named Walk-in may be used. Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** counter sales should not require registering each buyer.
 - **Recommended default:** one walk-in customer record, full payment only, with optional name and phone on the invoice.
@@ -201,7 +204,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-25 Printing, hardware, language and offline use
 
-- **Decided for invoices:** A4, printed by the browser ([Stage 8](../modules/business-profile-and-invoice.md#invoice)), by the maintainer's brief of 2026-12-29. Thermal receipts, hardware, language and offline use are still open.
+- **Decided for invoices:** A4, printed by the browser ([Stage 8](../modules/business-profile-and-invoice.md#invoice)), by the maintainer's brief of 2026-12-29. Forms, drafts and purchase bills have a [plain print](../modules/business-owner-requirements.md#printing) (AD-95). Thermal receipts, hardware, language and offline use are still open.
 - **Why it matters:** affects invoice layout and the frontend design.
 - **Recommended default:** English, A4 invoice, keyboard-style barcode scanner, online only. Confirm whether thermal receipts are needed.
 
@@ -213,6 +216,7 @@ When an item is decided, record it here with the date and approver, update the a
 
 ### OQ-27 Regulatory requirements
 
+- **Partly answered on 2026-12-28:** drug and food licence numbers and PAN are recorded (AD-89, AD-99). Invoices show the drug licence numbers and PAN of the business. Whether those of customers must be printed is open.
 - **Why it matters:** medical products and business size can bring mandatory invoice fields, e-invoicing, e-way bills or record retention.
 - **Recommended default:** confirm with the accountant before Phase 2: any drug or medical device licence numbers to print or capture, e-invoicing applicability, and retention period (assume at least eight years).
 

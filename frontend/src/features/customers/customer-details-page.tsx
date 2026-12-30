@@ -65,8 +65,7 @@ export function CustomerDetailsPage() {
   return (
     <PartyDetails
       party={customer}
-      code={customer.customerCode}
-      type={CUSTOMER_TYPES.find(({ value }) => value === customer.customerType)?.label ?? customer.customerType}
+      summary={CUSTOMER_TYPES.find(({ value }) => value === customer.customerType)?.label}
       parent={CUSTOMERS_CRUMB}
       actions={actions}
       links={

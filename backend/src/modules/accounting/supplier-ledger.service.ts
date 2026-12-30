@@ -12,6 +12,15 @@ export interface SupplierLedgerPosting {
   description: string;
 }
 
+export interface SupplierLedgerCorrection {
+  supplierId: string;
+  purchaseCorrectionId: string;
+  date: BusinessDate;
+  /** Of the total of the bill. */
+  difference: Decimal;
+  description: string;
+}
+
 @Injectable()
 export class SupplierLedgerService {
   /** A purchase raises what the business owes the supplier (credit), a return lowers it (debit). */
@@ -30,6 +39,28 @@ export class SupplierLedgerService {
         entryType: "purchaseId" in source ? "PURCHASE" : "PURCHASE_RETURN",
         ...side,
         ...source,
+        description,
+        createdById: userId,
+      },
+      select: { id: true },
+    });
+  }
+
+  /** What a corrected purchase bill makes the business owe more, or less. The entries before stay as they are. */
+  async postCorrection(
+    tx: TenantClient,
+    { tenantId, userId }: TenantScope,
+    { supplierId, purchaseCorrectionId, date, difference, description }: SupplierLedgerCorrection,
+  ): Promise<void> {
+    if (difference.isZero()) return;
+    await tx.supplierLedgerEntry.create({
+      data: {
+        tenantId,
+        supplierId,
+        entryDate: toDate(date),
+        entryType: "PURCHASE_CORRECTION",
+        ...(difference.isPositive() ? { credit: difference } : { debit: difference.negated() }),
+        purchaseCorrectionId,
         description,
         createdById: userId,
       },

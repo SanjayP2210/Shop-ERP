@@ -2,7 +2,14 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, P
 import { ApiSuccess } from "../../common/types/api-response.ts";
 import { Permissions } from "../access/index.ts";
 import { IdempotencyKey } from "../settings/index.ts";
-import { CancelDto, ConfirmSaleDto, CreateSaleDto, ListSalesDto, UpdateSaleDto } from "./dto/sale.dto.ts";
+import {
+  CancelDto,
+  ConfirmSaleDto,
+  CreateCounterSaleDto,
+  CreateSaleDto,
+  ListSalesDto,
+  UpdateSaleDto,
+} from "./dto/sale.dto.ts";
 import type { DocumentBankDetails } from "../tenants/index.ts";
 import { type Sale, type SaleDetails, SalesService } from "./sales.service.ts";
 
@@ -38,6 +45,17 @@ export class SalesController {
   ): Promise<ApiSuccess<SaleDetails>> {
     const { sale, warnings } = await this.sales.create(body, key);
     return new ApiSuccess(sale, { message: "Sale created", meta: { warnings } });
+  }
+
+  /** A draft for a customer at the counter, who is added to the customers unless they are there already. */
+  @Permissions(["sales:create", "customers:create"])
+  @Post("counter")
+  async createCounterSale(
+    @Body() body: CreateCounterSaleDto,
+    @IdempotencyKey() key: string | undefined,
+  ): Promise<ApiSuccess<SaleDetails>> {
+    const { sale, warnings } = await this.sales.createCounterSale(body, key);
+    return new ApiSuccess(sale, { message: "Counter sale created", meta: { warnings } });
   }
 
   @Permissions(["sales:update"])

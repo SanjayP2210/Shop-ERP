@@ -42,6 +42,7 @@ export const PERMISSION_CODES = [
   "purchases:update",
   "purchases:delete-draft",
   "purchases:confirm",
+  "purchases:cancel",
   "purchase-returns:view",
   "purchase-returns:create",
   "purchase-returns:update",

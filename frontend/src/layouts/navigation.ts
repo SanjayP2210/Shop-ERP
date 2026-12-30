@@ -63,8 +63,6 @@ export interface NavigationItem {
   require?: Requirement;
   /** What the page calls itself, if the menu calls it something else. The search finds it by both. */
   pageName?: string;
-  /** The place in the main menu. It is the same for everybody, also for users who do not see every item. */
-  number?: number;
 }
 
 export interface NavigationSection {
@@ -75,13 +73,12 @@ export interface NavigationSection {
 /** What is used every day, in the order that the shop asked for. These items are not repeated in the other sections. */
 const MAIN_MENU: readonly NavigationItem[] = [
   { label: "Dashboard", icon: LayoutDashboard, to: "/" },
-  // A sale at the counter is a sales bill like any other, for a customer who may be named Walk-in (OQ-22).
   {
     label: "Counter Sell",
-    pageName: "New Sales Bill",
+    pageName: "Counter Sale",
     icon: ShoppingCart,
-    to: "/sales-bills/new",
-    require: ["sales:create", "customers:view", "products:view"],
+    to: "/counter-sale",
+    require: ["sales:create", "customers:view", "products:view", "customers:create"],
   },
   { label: "Sale Bill", pageName: "Sales Bills", icon: ReceiptText, to: "/sales-bills", require: ["sales:view"] },
   {
@@ -92,25 +89,25 @@ const MAIN_MENU: readonly NavigationItem[] = [
     require: ["purchases:view"],
   },
   {
-    label: "Customer Outstanding",
+    label: "Debtor Outstanding",
     icon: Hourglass,
     to: "/customer-outstanding",
     require: { any: ["customer-ledgers:view", "reports:view-operational"] },
   },
   {
-    label: "Supplier Outstanding",
+    label: "Creditor Outstanding",
     icon: Hourglass,
     to: "/supplier-outstanding",
     require: ["supplier-ledgers:view", "inventory:view-cost"],
   },
   {
-    label: "Customer Receipts",
+    label: "Debtor Receipts",
     icon: HandCoins,
     to: "/customer-receipts",
     require: { any: ["payments:view", "customer-receipts:create"] },
   },
   {
-    label: "Supplier Payments",
+    label: "Creditor Payments",
     icon: CreditCard,
     to: "/supplier-payments",
     require: { any: ["payments:view", "supplier-payments:create"] },
@@ -121,15 +118,15 @@ const MAIN_MENU: readonly NavigationItem[] = [
 ];
 
 const NAVIGATION: readonly NavigationSection[] = [
-  { label: "Main Menu", items: MAIN_MENU.map((item, index) => ({ ...item, number: index + 1 })) },
+  { label: "Main Menu", items: MAIN_MENU },
   {
     label: "Masters",
     items: [
       { label: "Categories", icon: Tags, to: "/categories", require: ["categories:view"] },
       { label: "Brands", icon: Tag, to: "/brands", require: ["categories:view"] },
       { label: "Units", icon: Ruler, to: "/units", require: ["categories:view"] },
-      { label: "Suppliers", icon: Truck, to: "/suppliers", require: ["suppliers:view"] },
-      { label: "Customers", icon: Users, to: "/customers", require: ["customers:view"] },
+      { label: "Creditors", icon: Truck, to: "/suppliers", require: ["suppliers:view"] },
+      { label: "Debtors", icon: Users, to: "/customers", require: ["customers:view"] },
     ],
   },
   {
@@ -174,31 +171,31 @@ const NAVIGATION: readonly NavigationSection[] = [
         require: { any: ["payments:view", "reports:view-operational", "reports:view-financial"] },
       },
       {
-        label: "Customer Refunds",
+        label: "Debtor Refunds",
         icon: Undo2,
         to: "/customer-refunds",
         require: { any: ["payments:view", "refunds:create"] },
       },
       {
-        label: "Supplier Refunds",
+        label: "Creditor Refunds",
         icon: Undo2,
         to: "/supplier-refunds",
         require: { any: ["payments:view", "refunds:create"] },
       },
       {
-        label: "Customer Advances",
+        label: "Debtor Advances",
         icon: PiggyBank,
         to: "/customer-advances",
         require: { any: ["customer-ledgers:view", "reports:view-operational"] },
       },
       {
-        label: "Supplier Advances",
+        label: "Creditor Advances",
         icon: PiggyBank,
         to: "/supplier-advances",
         require: ["supplier-ledgers:view", "inventory:view-cost"],
       },
-      { label: "Customer Ledger", icon: BookOpen, to: "/customer-ledger", require: ["customer-ledgers:view"] },
-      { label: "Supplier Ledger", icon: BookOpen, to: "/supplier-ledger", require: ["supplier-ledgers:view"] },
+      { label: "Debtor Ledger", icon: BookOpen, to: "/customer-ledger", require: ["customer-ledgers:view"] },
+      { label: "Creditor Ledger", icon: BookOpen, to: "/supplier-ledger", require: ["supplier-ledgers:view"] },
       {
         label: "Opening Balances",
         icon: Scale,
@@ -265,8 +262,8 @@ const NAVIGATION: readonly NavigationSection[] = [
 ];
 
 /**
- * The path of the item whose page is open, if it has one. The longest match counts: a new sales bill is under
- * "Counter Sell", and not also under "Sale Bill".
+ * The path of the item whose page is open, if it has one. The longest match counts, so that a page is under one
+ * item only.
  */
 export const currentPath = (sections: readonly NavigationSection[], pathname: string): string | undefined =>
   sections

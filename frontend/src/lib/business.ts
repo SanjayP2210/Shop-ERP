@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import * as z from "zod";
 import { today } from "./format";
-import { useCan } from "./permissions";
+import { useCan, useMembership } from "./permissions";
 import { getPage } from "./resource";
 import { api, useSession } from "./session";
 
@@ -40,6 +40,26 @@ export function useBusinessState(): string | undefined {
     enabled: canView,
   });
   return data ?? undefined;
+}
+
+const identitySchema = z.object({
+  gstin: z.string().nullable(),
+  address: z.string().nullable(),
+  phone: z.string().nullable(),
+});
+
+/** The business on a printed document. Users who may not see its profile only have its name. */
+export function useBusinessIdentity() {
+  const membership = useMembership();
+  const { data } = useQuery({
+    queryKey: ["/business", "identity"],
+    queryFn: async ({ signal }) => (await api.get("/business", identitySchema, { signal })).data,
+    enabled: useCan()("business:view"),
+  });
+  return {
+    name: membership?.businessName ?? "",
+    details: [data?.address, data?.gstin && `GSTIN ${data.gstin}`, data?.phone],
+  };
 }
 
 /** As in backend/src/modules/settings/document-dates.service.ts. */

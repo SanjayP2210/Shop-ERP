@@ -1,4 +1,4 @@
-import { IsBoolean, IsOptional, Matches } from "class-validator";
+import { IsBoolean, IsIn, IsOptional, Matches } from "class-validator";
 import {
   IsDecimalString,
   IsId,
@@ -7,6 +7,7 @@ import {
   IsPercentage,
   IsText,
 } from "../../../common/decorators/validation.decorators.ts";
+import { GstTreatment } from "../../../generated/prisma/enums.ts";
 
 /** What a product need not have. `null` means that it has none. */
 abstract class OptionalProductFields {
@@ -26,6 +27,11 @@ abstract class OptionalProductFields {
   @IsOptional()
   @Matches(/^(?:\d{2}|\d{4}|\d{6}|\d{8})$/, { message: "hsnCode must have 2, 4, 6 or 8 digits" })
   hsnCode?: string | null;
+
+  /** Why there is no GST, if the rate is 0. `null` if nobody has said so yet. With a rate it is always `TAXABLE`. */
+  @IsOptional()
+  @IsIn(Object.values(GstTreatment))
+  gstTreatment?: GstTreatment | null;
 
   @IsOptional()
   @IsDecimalString(18, 4)

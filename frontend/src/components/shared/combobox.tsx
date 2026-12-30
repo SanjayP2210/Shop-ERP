@@ -1,4 +1,4 @@
-import { Check, ChevronsUpDown } from "lucide-react";
+import { Check, ChevronsUpDown, Plus } from "lucide-react";
 import { type Ref, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ export function Combobox({
   className,
   triggerRef,
   keepFocus = false,
+  onAdd,
   ...aria
 }: {
   id?: string;
@@ -43,6 +44,8 @@ export function Combobox({
   triggerRef?: Ref<HTMLButtonElement>;
   /** Leaves the focus where the caller puts it after a choice, instead of returning it to the button. */
   keepFocus?: boolean;
+  /** Offers to add a record that is missing, and calls back with the text that was searched for. */
+  onAdd?: { label: string; onSelect: (text: string) => void };
   "aria-invalid"?: boolean;
   "aria-describedby"?: string;
 }) {
@@ -149,6 +152,27 @@ export function Combobox({
               <p className="px-3 py-6 text-center text-sm text-muted-foreground">Nothing matches.</p>
             )}
           </CommandList>
+          {onAdd && (
+            // Outside the list, so that it stays in sight, and Enter chooses a match rather than this.
+            <div className="border-t p-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start font-normal"
+                // Enter here would otherwise choose the marked option of the list.
+                onKeyDown={(event) => event.stopPropagation()}
+                onClick={() => {
+                  const entered = text.trim();
+                  setOpen(false);
+                  setText("");
+                  onAdd.onSelect(entered);
+                }}
+              >
+                <Plus /> {onAdd.label}
+              </Button>
+            </div>
+          )}
         </Command>
       </PopoverContent>
     </Popover>

@@ -44,7 +44,8 @@ ledger balance = outstanding invoices + opening amount still due
 | Refund | Debit `REFUND` | Credit `REFUND` |
 | Opening amount due | Debit `OPENING_BALANCE` | Credit `OPENING_BALANCE` |
 | Opening advance | Credit `OPENING_BALANCE` | Debit `OPENING_BALANCE` |
-| Reversal of any of them | Opposite `REVERSAL` | Opposite `REVERSAL` |
+| [Corrected purchase bill](modules/business-owner-requirements.md#correcting-a-confirmed-bill) | None | `PURCHASE_CORRECTION` for the difference: credit if more is owed, debit if less |
+| Reversal of any of the others | Opposite `REVERSAL` | Opposite `REVERSAL` |
 
 ## Rules
 
@@ -126,8 +127,8 @@ All paths start with `/api/v1`. Amounts are decimal strings.
 | `GET /opening-balances`, `GET /opening-balances/:id` | `opening-balances:create` or `opening-balances:reverse` |
 | `POST /opening-balances` | `opening-balances:create` ¹ |
 | `POST /opening-balances/:id/reverse` | `opening-balances:reverse` ¹ |
-| `GET /customer-ledgers/:customerId` | `customer-ledgers:view` |
-| `GET /supplier-ledgers/:supplierId` | `supplier-ledgers:view` |
+| `GET /customer-ledgers` ([all or one](modules/business-owner-requirements.md#ledgers)), `GET /customer-ledgers/:customerId` | `customer-ledgers:view` |
+| `GET /supplier-ledgers`, `GET /supplier-ledgers/:supplierId` | `supplier-ledgers:view` |
 | `GET /outstanding/customers` | `reports:view-operational` |
 | `GET /outstanding/customers/:id` | `customer-ledgers:view` |
 | `GET /outstanding/suppliers` | `reports:view-financial` and `inventory:view-cost` |

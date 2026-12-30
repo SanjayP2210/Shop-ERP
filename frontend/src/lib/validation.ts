@@ -74,6 +74,8 @@ export const ifsc = capitalsOptional(
 export const pan = capitalsOptional(
   pattern(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "Enter 10 characters: 5 letters, 4 digits and a letter"),
 );
+/** Of the FSSAI. */
+export const foodLicenceNumber = optional(pattern(/^[0-9]{14}$/, "Enter 14 digits"));
 
 /** Several numbers in one field, separated by commas. Spaces around them, empty parts and repeats are dropped. */
 export const drugLicenceNumbers = z
@@ -106,6 +108,7 @@ export const requiredCode = capitals(required(code));
 export const optionalCode = capitalsOptional(code);
 
 export const stateCode = required(pattern(/^[0-9]{2}$/, "Choose a state"));
+export const optionalStateCode = optional(pattern(/^[0-9]{2}$/, "Choose a state"));
 export const email = optional(z.email("Enter a valid email address").max(254));
 
 /** The API stores phone numbers without separators. */
@@ -113,6 +116,9 @@ export const phone = z
   .string()
   .transform((value) => value.replace(/[\s()-]/g, "") || null)
   .pipe(pattern(/^\+?[0-9]{6,15}$/, "Enter a phone number of 6 to 15 digits").nullable());
+
+/** By the rule of the API, for what a counter sale asks. Takes a number without spaces and brackets. */
+export const isMobileNumber = (number: string) => /^(?:\+?91|0)?[6-9][0-9]{9}$/.test(number);
 
 function capitalsOptional(schema: z.ZodType<string, string>) {
   return z
@@ -128,6 +134,9 @@ function capitalsOptional(schema: z.ZodType<string, string>) {
 export const isNumber = (value: string) => /^\d+(?:\.\d+)?$/.test(value);
 export const isLess = (left: string, right: string) =>
   isNumber(left) && isNumber(right) && new Decimal(left).lessThan(right);
+/** For example 12 and 12.00. Nothing is the same as a number that is missing. */
+export const isSameNumber = (left: string, right: string | undefined) =>
+  right !== undefined && isNumber(left) && isNumber(right) && new Decimal(left).equals(right);
 export const hasMoreDecimals = (value: string, decimalPlaces: number) =>
   isNumber(value) && new Decimal(value).decimalPlaces() > decimalPlaces;
 

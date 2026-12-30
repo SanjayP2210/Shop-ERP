@@ -23,10 +23,10 @@ import { PartySelect } from "./party-select";
 const FILTERS = { ...POSTING_FILTERS, customerId: null, supplierId: null, paymentMethodId: null };
 
 const DESCRIPTIONS: Record<PaymentType, string> = {
-  CUSTOMER_RECEIPT: "Money that customers paid, and what of it is still an advance.",
-  SUPPLIER_PAYMENT: "Money that was paid to suppliers, and what of it is still an advance.",
-  CUSTOMER_REFUND: "Money that was paid back to customers.",
-  SUPPLIER_REFUND: "Money that suppliers paid back.",
+  CUSTOMER_RECEIPT: "Money that debtors paid, and what of it is still an advance.",
+  SUPPLIER_PAYMENT: "Money that was paid to creditors, and what of it is still an advance.",
+  CUSTOMER_REFUND: "Money that was paid back to debtors.",
+  SUPPLIER_REFUND: "Money that creditors paid back.",
 };
 
 function MoneyTable({ type, addButton }: { type: PaymentType; addButton: ReactNode }) {
@@ -94,7 +94,7 @@ function MoneyTable({ type, addButton }: { type: PaymentType; addButton: ReactNo
   return (
     <ResourceList
       label={title}
-      searchLabel={`Search by number, reference or ${kind}`}
+      searchLabel={`Search by number, reference or ${PARTIES[kind].noun}`}
       params={params}
       query={payments}
       columns={columns}
@@ -103,8 +103,8 @@ function MoneyTable({ type, addButton }: { type: PaymentType; addButton: ReactNo
           <PermissionGuard require={[PARTIES[kind].view]}>
             <PartySelect
               kind={kind}
-              noneLabel={`All ${kind}s`}
-              placeholder={`All ${kind}s`}
+              noneLabel={`All ${PARTIES[kind].noun}s`}
+              placeholder={`All ${PARTIES[kind].noun}s`}
               value={params.filters[partyFilter] ?? ""}
               onChange={(id) => params.setFilter(partyFilter, id)}
               className="w-48"

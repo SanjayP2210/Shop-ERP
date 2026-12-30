@@ -111,7 +111,7 @@ export function SalesReturnDetailsPage() {
             <PermissionGuard require={["customer-ledgers:view"]}>
               <Button variant="outline" asChild>
                 <Link to={`/customer-ledger?customerId=${data.customerId}`}>
-                  <BookOpen /> Customer ledger
+                  <BookOpen /> Debtor ledger
                 </Link>
               </Button>
             </PermissionGuard>
@@ -131,8 +131,8 @@ export function SalesReturnDetailsPage() {
             </PermissionGuard>{" "}
             of {formatDate(sale.invoiceDate)}
           </Detail>
-          <Detail label="Customer">{sale.customerName}</Detail>
-          <Detail label="Customer GSTIN">{sale.customerGstin ?? undefined}</Detail>
+          <Detail label="Debtor">{sale.customerName}</Detail>
+          <Detail label="Debtor GSTIN">{sale.customerGstin ?? undefined}</Detail>
           <Detail label="Return date">{formatDate(data.returnDate)}</Detail>
           <Detail label="Reason" wide>
             {data.reason}
@@ -159,7 +159,7 @@ export function SalesReturnDetailsPage() {
               <dl className="mt-4 space-y-1.5 border-t pt-4 text-sm">
                 <Row label="Set off against this bill" value={formatAmount(data.appliedAmount)} />
                 <Row label="Used for other bills" value={formatAmount(data.allocatedAmount)} />
-                <Row label="Credit the customer still has" value={formatAmount(data.creditBalance)} />
+                <Row label="Credit the debtor still has" value={formatAmount(data.creditBalance)} />
               </dl>
               <p className="mt-3 text-xs text-muted-foreground">
                 No money was paid out with this return. A refund is recorded separately.

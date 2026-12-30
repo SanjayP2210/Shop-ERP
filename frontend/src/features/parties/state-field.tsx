@@ -7,14 +7,16 @@ export function StateField({
   onChange,
   error,
   hint,
+  required = true,
 }: {
   value: string;
   onChange: (value: string) => void;
   error?: string;
   hint?: string;
+  required?: boolean;
 }) {
   return (
-    <FormField label="State" required error={error} hint={hint}>
+    <FormField label="State" required={required} error={error} hint={hint}>
       {(control) => (
         <Combobox
           {...control}

@@ -1,6 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ok } from "./support/api";
+import { ok, page } from "./support/api";
 import { choose } from "./support/cash-bank";
 import { openAs } from "./support/render-app";
 import { documentRoutes, figure } from "./support/reports";
@@ -98,6 +98,8 @@ const ledger = {
   "GET /business/settings": () => ok({ timezone: "Asia/Kolkata" }),
   "GET /customers/:id": () => ok(customer),
   "GET /outstanding/customers/:id": () => ok({ balance: "0", dueAmount: "0", creditAmount: "0" }),
+  "GET /customers": () => page([customer]),
+  "GET /customer-ledgers": () => page([]),
   "GET /customer-ledgers/:id": () => ok(statement, { meta: { page: 1, pageSize: 25, total: 0 } }),
 };
 const LEDGER = "/customer-ledger?customerId=customer-1";
@@ -109,12 +111,12 @@ describe("period of a ledger", () => {
     expect(await period()).toHaveTextContent("All dates");
     await waitFor(async () => expect(await period()).toBeEnabled());
     await choose(user, "Period", "Last 15 days");
-    await waitFor(() =>
-      expect(api.to("GET /customer-ledgers/customer-1").at(-1)?.query).toMatchObject({
-        dateFrom: "2026-12-14",
-        dateTo: "2026-12-28",
-      }),
-    );
+    // The entries and their sums are about the same days.
+    for (const route of ["GET /customer-ledgers", "GET /customer-ledgers/customer-1"]) {
+      await waitFor(() =>
+        expect(api.to(route).at(-1)?.query).toMatchObject({ dateFrom: "2026-12-14", dateTo: "2026-12-28" }),
+      );
+    }
     await choose(user, "Period", "All dates");
     await waitFor(() => expect(location()).toBe(LEDGER));
   });
@@ -123,6 +125,7 @@ describe("period of a ledger", () => {
     const { api } = await openAs(undefined, `${LEDGER}&dateFrom=2026-12-03&dateTo=2026-12-01`, ledger);
     expect(await screen.findByText("These dates are the wrong way round")).toBeInTheDocument();
     expect(api.to("GET /customer-ledgers/customer-1")).toHaveLength(0);
+    expect(api.to("GET /customer-ledgers")).toHaveLength(0);
   });
 });
 

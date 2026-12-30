@@ -38,7 +38,7 @@ export function PurchaseReturnsPage() {
   const columns: Column<Return, (typeof SORTABLE)[number]>[] = [
     {
       id: "supplier",
-      header: "Supplier",
+      header: "Creditor",
       isFlexible: true,
       cell: ({ id, purchase, returnNumber, returnDate }) => (
         <>
@@ -112,12 +112,12 @@ export function PurchaseReturnsPage() {
     <>
       <PageHeader
         title="Purchase returns"
-        description="Goods sent back to suppliers. Confirming a return takes them out of stock."
+        description="Goods sent back to creditors. Confirming a return takes them out of stock."
         actions={addButton}
       />
       <ResourceList
         label="Purchase returns"
-        searchLabel="Search by number, credit note or supplier"
+        searchLabel="Search by number, credit note or creditor"
         params={params}
         query={query}
         columns={columns}
@@ -133,9 +133,9 @@ export function PurchaseReturnsPage() {
             <PermissionGuard require={["suppliers:view"]}>
               <RecordSelect
                 resource={suppliers}
-                label="Supplier"
-                noneLabel="All suppliers"
-                placeholder="All suppliers"
+                label="Creditor"
+                noneLabel="All creditors"
+                placeholder="All creditors"
                 value={params.filters.supplierId ?? ""}
                 onChange={(id) => params.setFilter("supplierId", id)}
                 className="w-48"

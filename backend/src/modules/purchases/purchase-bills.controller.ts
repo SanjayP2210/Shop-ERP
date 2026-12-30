@@ -2,8 +2,18 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, P
 import { ApiSuccess } from "../../common/types/api-response.ts";
 import { Permissions } from "../access/index.ts";
 import { IdempotencyKey } from "../settings/index.ts";
-import { CreatePurchaseBillDto, ListPurchaseBillsDto, UpdatePurchaseBillDto } from "./dto/purchase-bill.dto.ts";
-import { type PurchaseBill, type PurchaseBillDetails, PurchaseBillsService } from "./purchase-bills.service.ts";
+import {
+  AmendPurchaseBillDto,
+  CreatePurchaseBillDto,
+  ListPurchaseBillsDto,
+  UpdatePurchaseBillDto,
+} from "./dto/purchase-bill.dto.ts";
+import {
+  type PurchaseBill,
+  type PurchaseBillDetails,
+  PurchaseBillsService,
+  type PurchaseCorrectionView,
+} from "./purchase-bills.service.ts";
 
 /** Bills of suppliers. The service leaves out every amount for users who may not see costs. */
 @Controller("purchase-bills")
@@ -21,6 +31,13 @@ export class PurchaseBillsController {
   @Get(":id")
   async get(@Param("id", ParseUUIDPipe) id: string): Promise<PurchaseBillDetails> {
     return this.bills.get(id);
+  }
+
+  /** The history of a corrected bill. */
+  @Permissions(["purchases:view"])
+  @Get(":id/corrections")
+  async corrections(@Param("id", ParseUUIDPipe) id: string): Promise<PurchaseCorrectionView[]> {
+    return this.bills.corrections(id);
   }
 
   @Permissions(["purchases:create"])
@@ -58,5 +75,18 @@ export class PurchaseBillsController {
     @IdempotencyKey() key: string | undefined,
   ): Promise<ApiSuccess<PurchaseBillDetails>> {
     return new ApiSuccess(await this.bills.confirm(id, key), { message: "Purchase bill confirmed" });
+  }
+
+  /** Corrects a confirmed bill, which keeps its number and dates. */
+  @Permissions(["purchases:update", "purchases:cancel", "purchases:confirm"])
+  @Post(":id/amend")
+  @HttpCode(200)
+  async amend(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: AmendPurchaseBillDto,
+    @IdempotencyKey() key: string | undefined,
+  ): Promise<ApiSuccess<PurchaseBillDetails>> {
+    const { bill, warnings } = await this.bills.amend(id, body, key);
+    return new ApiSuccess(bill, { message: "Purchase bill corrected", meta: { warnings } });
   }
 }

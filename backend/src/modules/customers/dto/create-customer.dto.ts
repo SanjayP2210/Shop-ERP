@@ -1,15 +1,9 @@
-import type { CustomerType } from "../../../generated/prisma/enums.ts";
 import { Required } from "../../parties/index.ts";
 import { UpdateCustomerDto } from "./update-customer.dto.ts";
 
-/** The rules of {@link UpdateCustomerDto}. Without a code, the customer gets the next free one. */
+/** The rules of {@link UpdateCustomerDto}. Without a code, the customer gets the next free one, and without a state that of its GSTIN or
+ * of the business. */
 export class CreateCustomerDto extends UpdateCustomerDto {
   @Required()
   declare name: string;
-
-  @Required()
-  declare customerType: CustomerType;
-
-  @Required()
-  declare stateCode: string;
 }

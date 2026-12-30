@@ -1,34 +1,34 @@
 import { FormField } from "@/components/shared/form-fields";
-import type { Option } from "@/components/shared/options";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SimpleSelect } from "@/components/shared/simple-select";
+import { TRADE_TYPES } from "./schemas";
 
-/** The type of a supplier or customer. */
-export function TypeField({
+/** Not a value of the API. The select itself has no empty value. */
+const NONE = "NONE";
+
+/** What a debtor or creditor trades as, which may stay open. */
+export function TradeTypeField({
+  label,
   value,
   onChange,
-  options,
   error,
 }: {
+  label: string;
+  /** Empty if it is not chosen. */
   value: string;
   onChange: (value: string) => void;
-  options: readonly Option[];
   error?: string;
 }) {
   return (
-    <FormField label="Type" required error={error}>
+    <FormField label={label} error={error}>
       {(control) => (
-        <Select value={value} onValueChange={onChange}>
-          <SelectTrigger {...control} aria-required className="w-full bg-card">
-            <SelectValue placeholder="Choose a type" />
-          </SelectTrigger>
-          <SelectContent>
-            {options.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <SimpleSelect
+          {...control}
+          label={label}
+          value={value || NONE}
+          onChange={(next) => onChange(next === NONE ? "" : next)}
+          options={[{ value: NONE, label: "Not chosen" }, ...TRADE_TYPES]}
+          className="w-full bg-card"
+        />
       )}
     </FormField>
   );

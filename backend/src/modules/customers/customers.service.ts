@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { type TenantClient, TenantDatabase } from "../../database/tenant-database.ts";
+import { conflict } from "../../common/errors.ts";
+import { type TenantClient, TenantDatabase, type TenantScope } from "../../database/tenant-database.ts";
 import { containsText } from "../../database/text-filter.ts";
 import type { Prisma } from "../../generated/prisma/client.ts";
 import type { RecordStatus } from "../../generated/prisma/enums.ts";
@@ -8,12 +9,17 @@ import {
   type PartyIdentity,
   type Warning,
   duplicateWarnings,
+  lockNewParties,
   nextPartyCode,
   partyMatches,
   rejectDuplicates,
+  samePhones,
+  stateOf,
 } from "../parties/index.ts";
+import { TenantsService } from "../tenants/index.ts";
 import type { CreateCustomerDto } from "./dto/create-customer.dto.ts";
 import type { ListCustomersDto } from "./dto/list-customers.dto.ts";
+import type { ShippingAddressDto } from "./dto/shipping-address.dto.ts";
 import type { UpdateCustomerDto } from "./dto/update-customer.dto.ts";
 import { SHIPPING_ADDRESS, replaceShippingAddresses } from "./shipping-addresses.ts";
 
@@ -27,6 +33,10 @@ const VALUES = {
   alternatePhone: true,
   email: true,
   gstin: true,
+  pan: true,
+  drugLicenceNumbers: true,
+  foodLicenceNumber: true,
+  tradeType: true,
   stateCode: true,
   billingAddress: true,
   city: true,
@@ -64,6 +74,15 @@ export interface SavedCustomer {
   warnings: Warning[];
 }
 
+const isSameName = (one: string, other: string) => one.trim().toLowerCase() === other.trim().toLowerCase();
+
+/** What a customer at the counter tells. */
+export interface CounterCustomer {
+  name: string;
+  phone: string;
+  billingAddress: string;
+}
+
 /** A customer as a sales document names them. */
 export interface DocumentCustomer {
   id: string;
@@ -72,6 +91,8 @@ export interface DocumentCustomer {
   gstin: string | null;
   stateCode: string;
   billingAddress: string | null;
+  /** The billing address as recorded, without city and PIN code. */
+  streetAddress: string | null;
   /** The default delivery address, if there is one. */
   shippingAddress: string | null;
 }
@@ -81,16 +102,18 @@ export interface DocumentCustomer {
 export class CustomersService {
   constructor(
     private readonly database: TenantDatabase,
+    private readonly tenants: TenantsService,
     private readonly audit: AuditService,
   ) {}
 
   async list(query: ListCustomersDto): Promise<{ customers: CustomerSummary[]; total: number }> {
-    const { search, status, stateCode, customerType, sortBy, sortOrder, page, pageSize } = query;
+    const { search, status, stateCode, tradeType, customerType, sortBy, sortOrder, page, pageSize } = query;
     return this.database.run(async (tx, { tenantId }) => {
       const where: Prisma.CustomerWhereInput = {
         tenantId,
         status,
         stateCode,
+        tradeType,
         customerType,
         ...(search && { OR: [{ customerCode: containsText(search) }, ...partyMatches(search)] }),
       };
@@ -113,23 +136,110 @@ export class CustomersService {
 
   async create({ customerCode, shippingAddresses = [], ...values }: CreateCustomerDto): Promise<SavedCustomer> {
     const saving = this.database.run(async (tx, scope) => {
-      const { tenantId, userId } = scope;
+      const { tenantId } = scope;
       const code = customerCode ?? (await nextPartyCode(tx, tenantId, "customer"));
-      const { id, ...created } = await tx.customer.create({
-        data: { ...values, customerCode: code, tenantId, createdById: userId, updatedById: userId },
-        select: { id: true, ...VALUES },
-      });
-      await replaceShippingAddresses(tx, scope, id, [], shippingAddresses);
-      const customer = await this.find(tx, tenantId, id);
-      await this.audit.record(tx, {
-        action: "customer.create",
-        entityType: "customer",
-        entityId: id,
-        after: { ...auditValues(created), shippingAddresses: customer.shippingAddresses },
-      });
-      return { customer, warnings: await this.warnings(tx, tenantId, id, created) };
+      const stateCode = stateOf(values, await this.tenants.documentSettings(tx, { lock: false }));
+      const customer = await this.insert(tx, scope, { ...values, stateCode, customerCode: code }, shippingAddresses);
+      return { customer, warnings: await this.warnings(tx, tenantId, customer.id, customer) };
     });
     return rejectDuplicates(saving);
+  }
+
+  private async insert(
+    tx: TenantClient,
+    scope: TenantScope,
+    values: Omit<CreateCustomerDto, "customerCode" | "stateCode" | "shippingAddresses"> & {
+      customerCode: string;
+      stateCode: string;
+    },
+    shippingAddresses: ShippingAddressDto[] = [],
+  ): Promise<Customer> {
+    const { tenantId, userId } = scope;
+    const { id, ...created } = await tx.customer.create({
+      data: { ...values, tenantId, createdById: userId, updatedById: userId },
+      select: { id: true, ...VALUES },
+    });
+    await replaceShippingAddresses(tx, scope, id, [], shippingAddresses);
+    const customer = await this.find(tx, tenantId, id);
+    await this.audit.record(tx, {
+      action: "customer.create",
+      entityType: "customer",
+      entityId: id,
+      after: { ...auditValues(created), shippingAddresses: customer.shippingAddresses },
+    });
+    return customer;
+  }
+
+  /**
+   * The customer of a counter sale: somebody who is known already, or a new customer with these details.
+   *
+   * @param stateCode Where the goods are handed over, which is the shop.
+   */
+  async forCounterSale(
+    tx: TenantClient,
+    scope: TenantScope,
+    { name, phone, billingAddress }: CounterCustomer,
+    stateCode: string,
+  ): Promise<{ id: string; warnings: Warning[] }> {
+    const { tenantId } = scope;
+    await lockNewParties(tx, tenantId, "customer");
+    const known = await this.findSame(tx, tenantId, { name, phone });
+    if (!known) {
+      const customerCode = await nextPartyCode(tx, tenantId, "customer");
+      const customer = await this.insert(tx, scope, { name, phone, billingAddress, stateCode, customerCode });
+      return { id: customer.id, warnings: await this.warnings(tx, tenantId, customer.id, { name, phone }) };
+    }
+    if (known.status !== "ACTIVE") {
+      const message = `This mobile number belongs to ${known.name}, who is inactive. Activate that debtor first`;
+      throw conflict("CUSTOMER_INACTIVE", "customer.phone", message);
+    }
+    const message = isSameName(known.name, name)
+      ? "This debtor exists already, and the bill was entered for it"
+      : `This mobile number belongs to ${known.name}, and the bill was entered for that debtor. ` +
+        "Check the name before you confirm it";
+    const warnings = [{ field: "customer.name", message }];
+    if (known.billingAddress === null) {
+      await this.addAddress(tx, scope, known.id, billingAddress);
+    } else if (known.billingAddress !== billingAddress) {
+      warnings.push({ field: "customer.billingAddress", message: "The address of the debtor was not changed" });
+    }
+    return { id: known.id, warnings };
+  }
+
+  /** The debtor had none, and the invoice needs it. */
+  private async addAddress(
+    tx: TenantClient,
+    { tenantId, userId }: TenantScope,
+    id: string,
+    billingAddress: string,
+  ): Promise<void> {
+    await tx.customer.update({
+      where: { id, tenantId },
+      data: { billingAddress, updatedById: userId },
+      select: { id: true },
+    });
+    await this.audit.record(tx, {
+      action: "customer.update",
+      entityType: "customer",
+      entityId: id,
+      before: { billingAddress: null },
+      after: { billingAddress },
+    });
+  }
+
+  /**
+   * The customer of the business who has this mobile number, however it was written. If several share it, the one with
+   * this name, or else the first one. An inactive one is found only if no active one has the number.
+   */
+  private async findSame(tx: TenantClient, tenantId: string, { name, phone }: { name: string; phone: string }) {
+    const matches = await tx.customer.findMany({
+      where: { tenantId, phone: { in: samePhones(phone) } },
+      select: { id: true, name: true, status: true, billingAddress: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    const active = matches.filter(({ status }) => status === "ACTIVE");
+    const candidates = active.length > 0 ? active : matches;
+    return candidates.find((match) => isSameName(match.name, name)) ?? candidates[0];
   }
 
   /** Also changes an inactive customer. Documents keep the details they were confirmed with. */
@@ -216,6 +326,7 @@ export class CustomersService {
       id,
       ...rest,
       billingAddress: [billingAddress, place].filter(Boolean).join("\n") || null,
+      streetAddress: billingAddress || null,
       shippingAddress: shippingAddresses[0]?.address ?? null,
     };
   }
@@ -247,7 +358,7 @@ export class CustomersService {
   private async find(tx: TenantClient, tenantId: string, id: string): Promise<Customer> {
     const customer = await tx.customer.findFirst({ where: { tenantId, id }, select: CUSTOMER });
     // The same answer for a customer of another business.
-    if (!customer) throw new NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Customer not found" });
+    if (!customer) throw new NotFoundException({ code: "CUSTOMER_NOT_FOUND", message: "Debtor not found" });
     return customer;
   }
 

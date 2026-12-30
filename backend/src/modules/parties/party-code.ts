@@ -19,13 +19,21 @@ export const IsPartyCode = () =>
   );
 
 /**
+ * Makes others who add a party of this kind to the business wait until the end of the transaction. Whoever looks for
+ * an existing one before adding another takes it first.
+ */
+export async function lockNewParties(tx: TenantClient, tenantId: string, kind: keyof typeof SERIES): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${kind}-code:${tenantId}`}, 0))`;
+}
+
+/**
  * A free code such as `SUP-0012`, for a party entered without one. The number follows how many the
  * business has, and skips codes that were entered by hand.
  */
 export async function nextPartyCode(tx: TenantClient, tenantId: string, kind: keyof typeof SERIES): Promise<string> {
   const { prefix, table, column } = SERIES[kind];
-  // One at a time in each business until the end of the transaction, or two would find the same code.
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${kind}-code:${tenantId}`}, 0))`;
+  // One at a time, or two would find the same code.
+  await lockNewParties(tx, tenantId, kind);
   // Of n + 1 numbers, n parties cannot take all.
   const [next] = await tx.$queryRaw<{ code: string }[]>`
     SELECT candidate.code

@@ -8,10 +8,12 @@ import { Detail, DetailsCard, DetailsList } from "@/components/shared/details";
 import { DocumentRecord } from "@/components/shared/document-record";
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionGuard } from "@/components/shared/permission-guard";
+import { PrintedBill } from "@/components/shared/printed-bill";
 import { ReasonDialog } from "@/components/shared/reason-dialog";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { useDraftActions } from "@/components/shared/use-draft-actions";
+import { usePrintout } from "@/components/shared/use-printout";
 import { AllocationsCard } from "@/features/accounting";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -35,6 +37,7 @@ import { type SaleDetails, type SaleItem, sales, salesReturns, useCancelSale, us
 import { isExceptionalDiscount, isPositive, pendingDispatch } from "./calculation";
 import { SALES_CRUMB } from "./crumbs";
 import { EDIT_SALES, ENTER_DISPATCHES, ENTER_RETURNS } from "./permissions";
+import { printedSale } from "./print-bill";
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
@@ -239,7 +242,7 @@ function Payment({ sale }: { sale: SaleDetails }) {
       <Row label="Outstanding" value={formatMoney(sale.outstandingAmount)} isTotal />
       {can("customer-ledgers:view") && (
         <Link to={`/customer-ledger?customerId=${sale.customerId}`} className="block pt-1 hover:underline">
-          Customer ledger
+          Debtor ledger
         </Link>
       )}
     </dl>
@@ -254,6 +257,7 @@ export function SalesBillDetailsPage() {
   const returnsQuery = useReturnsOfSale(sale?.status === "CONFIRMED" ? id : "");
   const cancel = useCancelSale();
   const [isCancelling, setIsCancelling] = useState(false);
+  const { print, printout } = usePrintout();
 
   const percent = sale?.effectiveDiscountPercent ?? "0";
   const isExceptional = isExceptionalDiscount(percent);
@@ -272,13 +276,13 @@ export function SalesBillDetailsPage() {
     may: { edit: "sales:update", remove: "sales:delete-draft", confirm: "sales:confirm" },
     editNeeds: EDIT_SALES,
     listPath: "/sales-bills",
-    explanation: "This is a draft. It has changed no stock, and the customer owes nothing for it yet.",
+    explanation: "This is a draft. It has changed no stock, and the debtor owes nothing for it yet.",
     advice: "Check it, then confirm it.",
     summary: ({ customerName, items, grandTotal }) =>
       `${customerName}, ${plural(items.length, "product line")}, ${formatMoney(grandTotal)}`,
     consequence: (
       <>
-        The goods leave stock, and the customer owes the total.
+        The goods leave stock, and the debtor owes the total.
         {isExceptional && ` You are recorded as having authorized a discount of ${formatPercent(percent)}.`}
         {sale?.gstWarnings?.map((text) => (
           <span key={text} className="my-2 block text-warning">
@@ -316,11 +320,15 @@ export function SalesBillDetailsPage() {
         actions={
           <>
             {buttons}
-            {isConfirmed && (
+            {isConfirmed ? (
               <Button variant="outline" asChild>
                 <Link to={`/sales-bills/${sale.id}/invoice`}>
                   <Printer /> Print invoice
                 </Link>
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={() => print(<PrintedBill {...printedSale(sale)} />)}>
+                <Printer /> Print
               </Button>
             )}
             {mayCancel && (
@@ -358,7 +366,7 @@ export function SalesBillDetailsPage() {
         </Alert>
       )}
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <DetailsCard title="Customer">
+        <DetailsCard title="Debtor">
           <DetailsList>
             <Detail label="Name">
               <PermissionGuard require={["customers:view"]} fallback={sale.customerName}>
@@ -430,10 +438,11 @@ export function SalesBillDetailsPage() {
         </div>
       </div>
       {dialogs}
+      {printout}
       {isCancelling && (
         <ReasonDialog
           title={`Cancel ${sale.invoiceNumber}?`}
-          description="The goods come back into stock and the customer no longer owes the total. The bill stays on record, and its number is not used again."
+          description="The goods come back into stock and the debtor no longer owes the total. The bill stays on record, and its number is not used again."
           submitLabel="Cancel bill"
           onClose={() => setIsCancelling(false)}
           onSubmit={async (reason) => {
