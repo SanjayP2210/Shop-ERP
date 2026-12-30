@@ -299,6 +299,63 @@ describe("corrected purchase bills", () => {
       await p.reconcile();
     });
 
+    it.each([
+      ["-50", "50"],
+      ["50", "-50"],
+    ])("counts an adjustment of %s that %s undid as nothing", async (first, second) => {
+      const { productId, bill } = await hundred(null);
+      await p.confirmedAdjustment({ productId, quantity: first, reason: "COUNT_DIFFERENCE" });
+      await p.confirmedAdjustment({ productId, quantity: second, reason: "COUNT_DIFFERENCE" });
+      data(await amend(bill, at(productId, "110")), 200);
+      expect((await history(bill.id))[0]).toMatchObject({ stockAdjustment: "1000" });
+      expect(await averageCost(productId)).toBe("110.0000");
+      await p.reconcile();
+    });
+
+    const giveBack = {
+      "a cancelled sale": async (sale: Row) =>
+        data(await p.admin.post(`/api/v1/sales/${sale.id as string}/cancel`, { reason: "Not wanted" }), 200),
+      "a sales return": async (sale: Row) => {
+        const items = [{ saleItemId: (sale.items as Row[])[0]!.id, quantity: "60", disposition: "SELLABLE" }];
+        const request = { saleId: sale.id, returnDate: TODAY, reason: "Not wanted", items };
+        const { id } = data(await p.admin.post("/api/v1/sales-returns", request), 201);
+        return data(await p.admin.post(`/api/v1/sales-returns/${id}/confirm`, {}), 200);
+      },
+    };
+
+    it.each(Object.keys(giveBack) as (keyof typeof giveBack)[])(
+      "values all goods as the bill says after %s gave back what left before a correction",
+      async (way) => {
+        const { productId, bill } = await hundred(null);
+        const sale = await sell(productId, "60");
+        const second = data(await amend(bill, at(productId, "110")), 200);
+        await giveBack[way](sale);
+        // 40 at 110 and 60 at 100 are in stock. Back to the price of 100, only the 40 lose anything.
+        const third = data(await amend(second, at(productId, "100")), 200);
+        expect((await history(bill.id))[0]).toMatchObject({ costDifference: "-1000", stockAdjustment: "-400" });
+        expect(await averageCost(productId)).toBe("100.0000");
+        // What came back has been made up for, and is not counted again.
+        data(await amend(third, at(productId, "120")), 200);
+        expect((await history(bill.id))[0]).toMatchObject({ stockAdjustment: "2000" });
+        expect(await averageCost(productId)).toBe("120.0000");
+        await p.reconcile();
+      },
+    );
+
+    it("does not change with the order of two lines of one product", async () => {
+      const [productId, supplierId] = [await p.product(), await p.supplier()];
+      const items = [
+        line(productId, "50", "100", { gstRate: "0" }),
+        line(productId, "50", "120", { gstRate: "0" }),
+      ];
+      const bill = await p.confirmedBill({ supplierId, items });
+      await sell(productId, "20");
+      data(await amend(bill, { items: [items[1], items[0]] , notes: "Reordered" }), 200);
+      expect((await history(bill.id))[0]).toMatchObject({ costDifference: "0", stockAdjustment: "0" });
+      expect(await averageCost(productId)).toBe("110.0000");
+      await p.reconcile();
+    });
+
     it("is worked out for each line and batch", async () => {
       const batches = await p.product({ track_batches: true });
       const [plain, supplierId] = [await p.product(), await p.supplier()];
@@ -493,6 +550,8 @@ describe("corrected purchase bills", () => {
     // The history still says what was entered.
     expect((await history(bill.id))[0].before.items[0].expiryDate).toBe(inDays(100));
 
+    const twice = { items: [lot({ expiryDate: inDays(200) }), lot({ expiryDate: inDays(250) })] };
+    await p.refused(() => amend(corrected, twice), 409, "BATCH_MISMATCH", "items.0.expiryDate");
     await p.confirmedBill({ items: [lot({ expiryDate: inDays(200) })] });
     const wrong = { items: [lot({ expiryDate: inDays(300), mrp: "120" })] };
     await p.refused(() => amend(corrected, wrong), 409, "BATCH_MISMATCH", "items.0.expiryDate");

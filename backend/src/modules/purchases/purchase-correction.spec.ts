@@ -38,7 +38,7 @@ describe("what a corrected purchase line does to the stock", () => {
 
   it("leaves no paisa of rounding behind", () => {
     // 3 for 100.00 cost 33.3333 each.
-    expect(correct(goods("3", "99.99"), goods("3", "100"), "3")).toEqual(["0.01", "0.01", "0.0099"]);
+    expect(correct(goods("3", "99.99"), goods("3", "100"), "3")).toEqual(["0.01", "0.01", "0.01"]);
     expect(correct(goods("3", "99.99"), goods("3", "100"), "0")).toEqual(["0.01", "0", "0"]);
     expect(correct(goods("3", "90"), goods("3", "100"), "1")).toEqual(["10", "3.33", "3.3333"]);
   });

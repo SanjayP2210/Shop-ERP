@@ -191,7 +191,8 @@ export class StockLedgerService {
    *
    * Goods are not marked with the purchase they came with. Within the batch, or the product without batches, the
    * earliest are taken to leave first, so that no goods of another purchase count. Whatever came later is still there
-   * before anything of these lines is.
+   * before anything of these lines is. Stock adjustments that came later count together, because a wrong one is undone
+   * by an opposite one.
    */
   async remainingOfPurchase(
     tx: TenantClient,
@@ -213,15 +214,66 @@ export class StockLedgerService {
       SELECT i.id, greatest(0, least(i.quantity, coalesce(s.quantity, 0)
         - (SELECT coalesce(sum(r.quantity), 0) FROM received r
            WHERE r.product_id = i.product_id AND r.batch_id IS NOT DISTINCT FROM i.batch_id AND r.seq > own.seq)
-        - (SELECT coalesce(sum(m.quantity), 0) FROM stock_movements m
+        - (SELECT greatest(coalesce(sum(m.quantity), 0), 0) FROM stock_movements m
            WHERE m.tenant_id = i.tenant_id AND m.product_id = i.product_id AND m.batch_id IS NOT DISTINCT FROM i.batch_id
-             AND m.movement_type IN ('OPENING_STOCK', 'ADJUSTMENT') AND m.quantity > 0 AND m.posting_seq > own.seq)
+             AND m.movement_type IN ('OPENING_STOCK', 'ADJUSTMENT') AND m.posting_seq > own.seq)
       )) AS remaining
       FROM lines i
       JOIN received own ON own.id = i.id
       LEFT JOIN inventory s ON s.tenant_id = i.tenant_id AND s.product_id = i.product_id
         AND s.batch_id IS NOT DISTINCT FROM i.batch_id`;
     return new Map(rows.map(({ id, remaining }) => [id, exact(remaining)]));
+  }
+
+  /**
+   * What the goods that came back after the latest correction of each line carry too little: they left with the cost
+   * of that time, and not with the one the line has now.
+   *
+   * @returns Only the lines that have such goods: how many, and the value they lack, which is negative if they carry
+   * too much. `gone` is how many goods of the line had left at that correction.
+   */
+  async returnedSinceCorrection(
+    tx: TenantClient,
+    tenantId: string,
+    purchaseItemIds: readonly string[],
+  ): Promise<Map<string, { quantity: Decimal; value: Decimal; gone: Decimal }>> {
+    const rows = await tx.$queryRaw<{ id: string; quantity: Decimal; value: Decimal; gone: Decimal }[]>`
+      WITH latest AS (
+        SELECT DISTINCT ON (purchase_item_id) purchase_item_id AS id, product_id, batch_id, stock_position, new_unit_cost,
+          previous_quantity - remaining_quantity AS gone
+        FROM purchase_correction_lines
+        WHERE tenant_id = ${tenantId}::uuid AND purchase_item_id = ANY(${purchaseItemIds}::uuid[])
+        ORDER BY purchase_item_id, stock_position DESC
+      )
+      SELECT latest.id, latest.gone, sum(m.quantity) AS quantity,
+        sum(m.quantity * (latest.new_unit_cost - was.cost)) AS value
+      FROM latest
+      JOIN stock_movements m ON m.tenant_id = ${tenantId}::uuid AND m.product_id = latest.product_id
+        AND m.batch_id IS NOT DISTINCT FROM latest.batch_id AND m.posting_seq > latest.stock_position
+        AND m.movement_type IN ('SALES_RETURN', 'REVERSAL') AND m.quantity > 0
+      LEFT JOIN sales_return_items r ON r.tenant_id = m.tenant_id AND r.id = m.sales_return_item_id
+      JOIN stock_movements sold ON sold.tenant_id = m.tenant_id AND sold.product_id = m.product_id
+        AND sold.movement_type = 'SALE' AND (sold.id = m.reverses_movement_id OR sold.sale_item_id = r.sale_item_id)
+      -- The cost of the line when the goods left: what the first correction after that changed it from.
+      CROSS JOIN LATERAL (
+        SELECT c.previous_unit_cost AS cost FROM purchase_correction_lines c
+        WHERE c.tenant_id = m.tenant_id AND c.purchase_item_id = latest.id AND c.stock_position > sold.posting_seq
+        ORDER BY c.stock_position LIMIT 1
+      ) was
+      -- Only goods that left after the line was in stock can be its goods.
+      WHERE EXISTS (
+        SELECT FROM stock_movements o
+        LEFT JOIN purchase_correction_lines l ON l.tenant_id = o.tenant_id AND l.id = o.purchase_correction_line_id
+        WHERE o.tenant_id = m.tenant_id AND o.product_id = m.product_id AND o.posting_seq < sold.posting_seq
+          AND latest.id IN (o.purchase_item_id, l.purchase_item_id)
+      )
+      GROUP BY latest.id, latest.gone`;
+    return new Map(
+      rows.map(({ id, quantity, value, gone }) => [
+        id,
+        { quantity: exact(quantity), value: exact(value), gone: exact(gone) },
+      ]),
+    );
   }
 
   /** Whether stock of the product, in this batch or without one, has ever moved. The product must be locked. */

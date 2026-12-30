@@ -424,15 +424,17 @@ export class PurchaseBillsService {
         }
 
         const itemIds = [...bill.items.map((item) => item.id), ...bill.removedItemIds];
-        const batchIds: (string | null)[] = [];
+        const batchIds: (string | null)[] = corrected.items.map(() => null);
+        const batches: { batch: Parameters<BatchesService["receive"]>[2]; index: number }[] = [];
         for (const [index, { productId, batchNumber, expiryDate, mrp }] of corrected.items.entries()) {
-          if (batchNumber === null) {
-            batchIds.push(null);
-            continue;
-          }
+          if (batchNumber === null) continue;
           const batch = { productId, batchNumber, expiryDate: expiryDate && fromDate(expiryDate), mrp: mrp?.toFixed() };
           await this.batches.correct(tx, scope, batch, itemIds);
-          batchIds.push(await this.batches.receive(tx, scope, batch, `items.${index}`));
+          batches.push({ batch, index });
+        }
+        // Only after every line has had its say, so that two lines of one batch which differ are refused.
+        for (const { batch, index } of batches) {
+          batchIds[index] = await this.batches.receive(tx, scope, batch, `items.${index}`);
         }
         const lines = await this.correctLines(tx, tenantId, bill.items, corrected.items, batchIds);
 
@@ -479,7 +481,7 @@ export class PurchaseBillsService {
           purchaseCorrectionId: correction.id,
           date,
           difference: totalDifference,
-          description: "Purchase bill corrected",
+          description: `Correction of creditor invoice ${corrected.header.supplierInvoiceNumber}`,
         });
         await this.record(tx, id, "amend", { before, after: { ...after, reason, revision: revision + 1 } });
         return id;
@@ -489,8 +491,9 @@ export class PurchaseBillsService {
   }
 
   /**
-   * Finds what becomes of each line. A line stays the same one if it has the same product and batch. Any other is
-   * added, or taken off the bill.
+   * Finds what becomes of each line. A line stays the same one if it has the same product and batch. Of several such
+   * lines, those with the same quantity and amount belong together, so that their order does not matter. Any other
+   * line is added, or taken off the bill.
    */
   private async correctLines(
     tx: TenantClient,
@@ -505,12 +508,44 @@ export class PurchaseBillsService {
       tenantId,
       before.map(({ id }) => id),
     );
+    const returned = await this.stock.returnedSinceCorrection(
+      tx,
+      tenantId,
+      before.map(({ id }) => id),
+    );
     const unmatched = [...before];
+    const matched = after.map((): ConfirmedItem | undefined => undefined);
+    // The closest first: the same quantity and amount, then the same quantity, then only the same goods.
+    for (const closeness of [2, 1, 0]) {
+      for (const [index, item] of after.entries()) {
+        if (matched[index]) continue;
+        const wanted = goods(item.productId, batchIds[index] ?? null);
+        const same = unmatched.findIndex(
+          (old) =>
+            goods(old.productId, old.batchId) === wanted &&
+            (closeness < 1 || old.quantity.equals(item.quantity)) &&
+            (closeness < 2 || old.taxableAmount.equals(item.taxableAmount)),
+        );
+        if (same >= 0) matched[index] = unmatched.splice(same, 1)[0];
+      }
+    }
+    /** What returned goods of the line lack, for no more of them than had left and are in stock. */
+    const shortfall = (id: string): Decimal => {
+      const back = returned.get(id);
+      if (!back) return ZERO;
+      const counted = [back.gone, remaining.get(id)!].reduce(
+        (least, other) => (other.lessThan(least) ? other : least),
+        back.quantity,
+      );
+      return exact(back.value).times(counted).dividedBy(back.quantity);
+    };
     const lines = after.map((item, index): CorrectedLine => {
       const batchId = batchIds[index] ?? null;
-      const same = unmatched.findIndex((old) => goods(old.productId, old.batchId) === goods(item.productId, batchId));
-      const old = same < 0 ? undefined : unmatched.splice(same, 1)[0];
-      const change = correctLine(old, item, old ? remaining.get(old.id)! : ZERO);
+      const old = matched[index];
+      // A line that stays as it is takes nothing, even if returned goods lack something.
+      const isChanged =
+        old !== undefined && !(old.quantity.equals(item.quantity) && old.taxableAmount.equals(item.taxableAmount));
+      const change = correctLine(old, item, old ? remaining.get(old.id)! : ZERO, isChanged ? shortfall(old.id) : ZERO);
       if (!change) throw goodsUsed(`items.${index}.quantity`, old!.quantity.minus(remaining.get(old!.id)!));
       return { id: old?.id ?? randomUUID(), isNew: !old, productId: item.productId, batchId, item, change };
     });

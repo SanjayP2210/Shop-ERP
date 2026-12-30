@@ -34,11 +34,14 @@ export const unitCostOf = ({ quantity, taxableAmount }: CostedGoods): Decimal =>
  * @param before Undefined for a line that is added.
  * @param after Undefined for a line that is taken off the bill.
  * @param remaining How many goods of the line are still in stock.
+ * @param shortfall What goods that came back after an earlier correction carry too little, because they left before it.
+ * It is negative if they carry too much.
  */
 export function correctLine(
   before: CostedGoods | undefined,
   after: CostedGoods | undefined,
   remaining: Decimal,
+  shortfall: Decimal = ZERO,
 ): LineCorrection | undefined {
   const [previousQuantity, newQuantity] = [exact(before?.quantity ?? 0), exact(after?.quantity ?? 0)];
   const previousUnitCost = before ? unitCostOf(before) : after ? unitCostOf(after) : ZERO;
@@ -50,7 +53,9 @@ export function correctLine(
   const costDifference = exact(after?.taxableAmount ?? 0).minus(before?.taxableAmount ?? 0);
   // Nothing was there and nothing is added, so the difference is only recorded.
   const isHistoryOnly = remaining.isZero() && left.isZero();
-  const unposted = isHistoryOnly ? costDifference : toMoney(used.times(newUnitCost.minus(previousUnitCost)));
+  // If nothing has left, the stock takes the difference of the bill exactly, without the rounding of the unit costs.
+  const change = used.isZero() ? costDifference : left.times(newUnitCost).minus(remaining.times(previousUnitCost));
+  const stockValue = isHistoryOnly ? ZERO : change.plus(shortfall);
   return {
     previousQuantity,
     newQuantity,
@@ -58,7 +63,8 @@ export function correctLine(
     newUnitCost,
     remainingQuantity: exact(remaining),
     costDifference,
-    stockAdjustment: costDifference.minus(unposted),
-    stockValue: left.times(newUnitCost).minus(remaining.times(previousUnitCost)),
+    // What the history says is what is posted.
+    stockAdjustment: toMoney(stockValue),
+    stockValue,
   };
 }

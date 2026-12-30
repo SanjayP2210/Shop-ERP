@@ -222,12 +222,8 @@ export class Purchasing {
     ]);
     const lines = await this.sql("SELECT * FROM purchase_correction_lines WHERE tenant_id = $1", [shop.tenantId]);
     const corrections = new Map((lines as Record<string, string>[]).map((line) => [line.id!, line]));
-    // What is left of the goods, at the corrected cost instead of the one before.
-    const valueOf = (line: Record<string, string>) => {
-      const added = exact(line.new_quantity!).minus(line.previous_quantity!);
-      const before = exact(line.remaining_quantity!).times(line.previous_unit_cost!);
-      return exact(line.remaining_quantity!).plus(added).times(line.new_unit_cost!).minus(before);
-    };
+    // What the history says went to the stock.
+    const valueOf = (line: Record<string, string>) => exact(line.stock_adjustment!);
     const balances = new Map<string, string>();
     const products = new Map<string, { quantity: typeof ZERO; averageCost: typeof ZERO }>();
     for (const movement of movements as Record<string, string>[]) {

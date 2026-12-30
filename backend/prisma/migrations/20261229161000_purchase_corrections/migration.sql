@@ -78,6 +78,8 @@ CREATE TABLE "purchase_correction_lines" (
     "remaining_quantity" DECIMAL(18,3) NOT NULL,
     "cost_difference" DECIMAL(18,2) NOT NULL,
     "stock_adjustment" DECIMAL(18,2) NOT NULL,
+    -- Where the correction stands among the stock movements: those with a higher posting_seq came after it.
+    "stock_position" BIGINT NOT NULL DEFAULT nextval('stock_movements_posting_seq_seq'),
 
     CONSTRAINT "purchase_correction_lines_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "purchase_correction_lines_quantity_check" CHECK (
