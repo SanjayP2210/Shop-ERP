@@ -344,13 +344,10 @@ describe("corrected purchase bills", () => {
 
     it("does not change with the order of two lines of one product", async () => {
       const [productId, supplierId] = [await p.product(), await p.supplier()];
-      const items = [
-        line(productId, "50", "100", { gstRate: "0" }),
-        line(productId, "50", "120", { gstRate: "0" }),
-      ];
+      const items = [line(productId, "50", "100", { gstRate: "0" }), line(productId, "50", "120", { gstRate: "0" })];
       const bill = await p.confirmedBill({ supplierId, items });
       await sell(productId, "20");
-      data(await amend(bill, { items: [items[1], items[0]] , notes: "Reordered" }), 200);
+      data(await amend(bill, { items: [items[1], items[0]], notes: "Reordered" }), 200);
       expect((await history(bill.id))[0]).toMatchObject({ costDifference: "0", stockAdjustment: "0" });
       expect(await averageCost(productId)).toBe("110.0000");
       await p.reconcile();

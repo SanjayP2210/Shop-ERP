@@ -271,7 +271,12 @@ describe("what an invoice keeps of the business", () => {
       await p.refused(() => p.staff.post(`${SALES}/${waiting.id}/confirm`, {}), 409, "SALE_OUTDATED");
       // Staff cannot keep the 0% that nobody entered on the line.
       const kept = lineOf(goods, { gstRate: "0", gstTreatment: "NIL_RATED" });
-      await p.refused(() => p.staff.patch(`${SALES}/${waiting.id}`, kept), 403, "GST_RATE_NOT_ALLOWED", "items.0.gstRate");
+      await p.refused(
+        () => p.staff.patch(`${SALES}/${waiting.id}`, kept),
+        403,
+        "GST_RATE_NOT_ALLOWED",
+        "items.0.gstRate",
+      );
       const saved = data(await p.staff.patch(`${SALES}/${waiting.id}`, {}), 200);
       expect(saved.items[0]).toMatchObject({ gstRate: "12", gstTreatment: "TAXABLE" });
       expect(await confirm(waiting.id)).toMatchObject({ documentType: "TAX_INVOICE" });
