@@ -1,7 +1,10 @@
+import { Link } from "react-router";
 import { type Column, DataTable } from "@/components/shared/data-table";
 import { Detail, DetailsCard, DetailsList } from "@/components/shared/details";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { useUserName } from "@/lib/business";
+import { useCan } from "@/lib/permissions";
+import { stateLabel } from "@/lib/gst-states";
 import {
   NO_VALUE,
   formatAmount,
@@ -17,23 +20,29 @@ import { type BillVersion, type Correction, useCorrections } from "./api";
 const isZero = (value: string) => !/[1-9]/.test(value);
 const withoutSign = (value: string) => value.replace(/^-/, "");
 
-/** What became of the difference in cost, in a sentence. Undefined if the cost stayed the same. */
-function costNote({ costDifference, stockAdjustment }: Correction): string | undefined {
+/** What became of the difference in cost, in a sentence. Undefined if no cost changed. */
+function costNote({ costDifference, stockAdjustment, lines }: Correction): string | undefined {
   if (costDifference === undefined || stockAdjustment === undefined) return undefined;
-  if (isZero(costDifference) && isZero(stockAdjustment)) return undefined;
-  if (isZero(stockAdjustment)) {
+  // The totals of several lines can be 0 although each line changed.
+  const changed = lines.filter((line) =>
+    [line.costDifference, line.stockAdjustment].some((value) => value !== undefined && !isZero(value)),
+  );
+  if (changed.length === 0 && isZero(costDifference) && isZero(stockAdjustment)) return undefined;
+  if (changed.every((line) => isZero(line.remainingQuantity) && isZero(line.stockAdjustment ?? "0"))) {
     return (
       `Nothing of the difference of ${formatAmount(costDifference)} was posted to the stock, because none of these ` +
       "goods were left. Earlier sales and their profit did not change. The difference is only recorded here."
     );
   }
   const unposted = subtractDecimals(costDifference, stockAdjustment);
-  const posted = `The goods that were still in stock are worth ${formatAmount(withoutSign(stockAdjustment))} ${
-    stockAdjustment.startsWith("-") ? "less" : "more"
-  }.`;
+  const posted = isZero(stockAdjustment)
+    ? "In total, the value of the stock did not change."
+    : `The stock is worth ${formatAmount(withoutSign(stockAdjustment))} ${
+        stockAdjustment.startsWith("-") ? "less" : "more"
+      }.`;
   return isZero(unposted)
     ? posted
-    : `${posted} ${formatAmount(unposted)} belongs to goods that had left, whose cost did not change, and is only recorded here.`;
+    : `${posted} ${formatAmount(withoutSign(unposted))} of the difference did not go to the stock, because goods had left or had come back at an earlier cost. It is only recorded here.`;
 }
 
 interface Change {
@@ -47,6 +56,7 @@ const FIELDS: readonly (readonly [name: string, value: (bill: BillVersion) => st
   ["Creditor invoice number", (bill) => bill.supplierInvoiceNumber],
   ["Creditor", (bill) => bill.supplierName],
   ["GSTIN", (bill) => text(bill.supplierGstin)],
+  ["State", (bill) => stateLabel(bill.supplierStateCode)],
   ["Address", (bill) => text(bill.supplierAddress)],
   ["Notes", (bill) => text(bill.notes)],
   ["Discount", (bill) => formatAmount(bill.discountAmount)],
@@ -58,8 +68,11 @@ const FIELDS: readonly (readonly [name: string, value: (bill: BillVersion) => st
   ["Grand total", (bill) => formatAmount(bill.grandTotal)],
 ];
 
-const describeLine = (item: BillVersion["items"][number]): string =>
+type Item = BillVersion["items"][number];
+
+const describeLine = (item: Item, isRenamed: boolean): string =>
   [
+    isRenamed && `${item.productName} (${item.productCode})`,
     `${formatQuantity(item.quantity)} ${item.unitSymbol} at ${formatUnitPrice(item.unitPrice)}`,
     `GST ${formatPercent(item.gstRate)}`,
     !isZero(item.lineDiscountAmount) && `discount ${formatAmount(item.lineDiscountAmount)}`,
@@ -71,18 +84,39 @@ const describeLine = (item: BillVersion["items"][number]): string =>
     .filter(Boolean)
     .join(", ");
 
+/**
+ * Each line before with the same line after. Lines have no names of their own: they belong together by product and
+ * batch, and a single line of a product that is left on both sides had its batch changed.
+ */
+function pairLines(before: readonly Item[], after: readonly Item[]): [Item | undefined, Item | undefined][] {
+  const unpaired = [...after];
+  const pairs: [Item | undefined, Item | undefined][] = before.map((old) => {
+    const index = unpaired.findIndex(
+      (item) => item.productId === old.productId && item.batchNumber === old.batchNumber,
+    );
+    return [old, index < 0 ? undefined : unpaired.splice(index, 1)[0]];
+  });
+  for (const pair of pairs) {
+    const [old, now] = pair;
+    if (!old || now) continue;
+    const isSame = (item: Item) => item.productId === old.productId;
+    const isAlone = pairs.filter(([other, found]) => other && !found && isSame(other)).length === 1;
+    const candidates = unpaired.filter(isSame);
+    if (isAlone && candidates.length === 1) pair[1] = unpaired.splice(unpaired.indexOf(candidates[0]!), 1)[0];
+  }
+  return [...pairs, ...unpaired.map((item): [undefined, Item] => [undefined, item])];
+}
+
 /** What the bill said before and says now, without what stayed the same. */
 function changesOf(before: BillVersion, after: BillVersion): Change[] {
   const fields = FIELDS.map(([name, value]) => ({ name, before: value(before), after: value(after) }));
-  // Lines have no names of their own, so those of one product are compared in their order.
-  const products = new Map([...before.items, ...after.items].map((item) => [item.productId, item.productName]));
-  const lines = [...products].flatMap(([productId, name]) => {
-    const [old, now] = [before, after].map(({ items }) => items.filter((item) => item.productId === productId));
-    return Array.from({ length: Math.max(old!.length, now!.length) }, (_, index) => ({
-      name,
-      before: old![index] ? describeLine(old![index]) : "Not on the bill",
-      after: now![index] ? describeLine(now![index]) : "Taken off the bill",
-    }));
+  const lines = pairLines(before.items, after.items).map(([old, now]) => {
+    const isRenamed = !!old && !!now && (old.productName !== now.productName || old.productCode !== now.productCode);
+    return {
+      name: (now ?? old)!.productName,
+      before: old ? describeLine(old, isRenamed) : "Not on the bill",
+      after: now ? describeLine(now, isRenamed) : "Taken off the bill",
+    };
   });
   return [...lines, ...fields].filter((change) => change.before !== change.after);
 }
@@ -166,7 +200,37 @@ const goodsColumns = (canViewCost: boolean): Column<Goods>[] => [
     : []),
 ];
 
-function OneCorrection({ correction }: { correction: Correction }) {
+/** Where to see what was posted. */
+function Posted({ correction, supplierId }: { correction: Correction; supplierId: string }) {
+  const can = useCan();
+  const products = new Map(
+    correction.lines.filter((line) => line.stockMovementId).map((line) => [line.productId, line.productName]),
+  );
+  const links = [
+    correction.ledgerEntryId && can("supplier-ledgers:view")
+      ? { to: `/supplier-ledger?supplierId=${supplierId}`, label: "Creditor's ledger" }
+      : undefined,
+    ...(can("inventory:view")
+      ? [...products].map(([id, name]) => ({ to: `/stock-movements?productId=${id}`, label: `Stock of ${name}` }))
+      : []),
+  ].filter((link) => link !== undefined);
+  const posted = [
+    correction.ledgerEntryId && "an entry in the creditor's ledger",
+    products.size > 0 && "stock movements",
+  ].filter(Boolean);
+  return (
+    <Detail label="Posted" wide>
+      {posted.length === 0 ? "Nothing in the ledger or the stock" : posted.join(" and ")}
+      {links.map((link) => (
+        <Link key={link.to} to={link.to} className="ml-3 underline">
+          {link.label}
+        </Link>
+      ))}
+    </Detail>
+  );
+}
+
+function OneCorrection({ correction, supplierId }: { correction: Correction; supplierId: string }) {
   const nameOf = useUserName();
   const { revision, reason, createdAt, createdById, billDate, modifiedBillDate, before, after, lines } = correction;
   const note = costNote(correction);
@@ -189,6 +253,7 @@ function OneCorrection({ correction }: { correction: Correction }) {
                 }, in the creditor's ledger`}
           </Detail>
         )}
+        <Posted correction={correction} supplierId={supplierId} />
         <Detail label="Reason" wide>
           {reason}
         </Detail>
@@ -221,7 +286,15 @@ function OneCorrection({ correction }: { correction: Correction }) {
 }
 
 /** Every correction of a bill, the latest first. */
-export function CorrectionHistory({ billId, revision }: { billId: string; revision: number }) {
+export function CorrectionHistory({
+  billId,
+  revision,
+  supplierId,
+}: {
+  billId: string;
+  revision: number;
+  supplierId: string;
+}) {
   const { data, error, refetch } = useCorrections(billId, revision);
   return (
     <DetailsCard title="Correction history">
@@ -230,7 +303,7 @@ export function CorrectionHistory({ billId, revision }: { billId: string; revisi
       ) : data ? (
         <div className="divide-y">
           {data.map((correction) => (
-            <OneCorrection key={correction.id} correction={correction} />
+            <OneCorrection key={correction.id} correction={correction} supplierId={supplierId} />
           ))}
         </div>
       ) : (

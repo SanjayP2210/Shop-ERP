@@ -24,7 +24,7 @@ const routes = {
   "GET /business/settings": () => ok(settings()),
   "GET /business/members": () => page([]),
   "GET /customers": () => page([]),
-  "GET /customers/:id": () => ok(customer),
+  "GET /customers/:id": () => ok({ ...customer, billingAddress: "1 Lane" }),
   "GET /products": () => page([mask]),
   "GET /inventory/stock-status": () => page([{ ...stock, productId: "product-2", batches: [], trackBatches: false }]),
   "GET /outstanding/customers/:id": () => ok({ balance: "0", dueAmount: "0", creditAmount: "0" }),
@@ -98,6 +98,21 @@ describe("counter sale", () => {
     expect(api.to("POST /sales/counter")[0]?.body).toMatchObject({ customerId: "customer-1" });
     expect(api.to("POST /sales/counter")[0]?.body).not.toHaveProperty("customer");
     expect(api.to("POST /sales")).toHaveLength(0);
+  });
+
+  it("saves for an existing debtor although a mobile number was half typed for a new one", async () => {
+    const { user, api } = await openAs(undefined, "/counter-sale", {
+      ...routes,
+      "GET /customers": () => page([customer]),
+      "POST /sales/counter": () => ok(draftSale, { message: "Counter sale created", meta: { warnings: [] } }),
+    });
+    await addMask(user, "1");
+    await user.type(screen.getByLabelText(/^Mobile number/), "98");
+    await user.click(screen.getByRole("button", { name: "Existing debtor" }));
+    await user.click(await screen.findByRole("combobox", { name: "Debtor" }));
+    await user.click(await screen.findByRole("option", { name: /Example Hospital/ }));
+    await save(user);
+    await waitFor(() => expect(api.to("POST /sales/counter")).toHaveLength(1));
   });
 
   it("does not save a chosen debtor without a mobile number or address", async () => {

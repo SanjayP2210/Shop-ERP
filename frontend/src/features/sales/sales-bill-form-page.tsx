@@ -54,11 +54,14 @@ const initialValues = (today: string, sale?: SaleDetails): SaleForm => ({
         batchNumber: item.batchNumber,
         expiryDate: item.expiryDate,
         gstRate: item.listGstRate ?? item.gstRate,
+        // A reason that the line copied from the product is that of the product.
+        noGstReason: item.gstRate === item.listGstRate ? reasonOf(item.listGstTreatment) : "",
       },
       batchId: item.batchId ?? "",
       mrp: item.mrp ?? "",
       gstRate: item.gstRate,
-      gstTreatment: reasonOf(item.gstTreatment),
+      // Only what was entered on the line is sent again. The API takes the rest from the product of today.
+      gstTreatment: item.gstTreatment === item.listGstTreatment ? "" : reasonOf(item.gstTreatment),
       listPrice: item.listPrice,
       quantity: item.quantity,
       unitPrice: item.unitPrice,
@@ -138,7 +141,8 @@ const addressOf = ({ billingAddress, city, postalCode }: Customer) =>
 
 /** What the shop asks every customer at the counter for, and this debtor does not have. */
 function missingAtCounter(customer: Customer): string | undefined {
-  const missing = [!customer.phone && "mobile number", !addressOf(customer) && "address"].filter(Boolean);
+  // A city or PIN code alone is no address.
+  const missing = [!customer.phone && "mobile number", !customer.billingAddress && "address"].filter(Boolean);
   if (missing.length === 0) return undefined;
   return `A counter sale needs the ${missing.join(" and ")} of the debtor. Add ${missing.length > 1 ? "them" : "it"} to the debtor first`;
 }
@@ -310,7 +314,11 @@ function SaleBillForm({ sale, today, isCounter = false }: { sale?: SaleDetails; 
                   size="sm"
                   variant={isNew === isNewCustomer ? "default" : "outline"}
                   aria-pressed={isNew === isNewCustomer}
-                  onClick={() => setIsNewCustomer(isNew)}
+                  onClick={() => {
+                    setIsNewCustomer(isNew);
+                    // What was half entered for a new debtor must not block the save, out of sight.
+                    if (!isNew) form.resetField("customer");
+                  }}
                 >
                   {isNew ? "New debtor" : "Existing debtor"}
                 </Button>
@@ -323,6 +331,7 @@ function SaleBillForm({ sale, today, isCounter = false }: { sale?: SaleDetails; 
               onChoose={(id) => {
                 form.setValue("customerId", id, { shouldDirty: true, shouldValidate: true });
                 setIsNewCustomer(false);
+                form.resetField("customer");
               }}
             />
           ) : (

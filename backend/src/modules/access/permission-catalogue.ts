@@ -53,7 +53,7 @@ export const PERMISSIONS = {
   "purchases:update": "Edit draft purchases",
   "purchases:delete-draft": "Delete draft purchases",
   "purchases:confirm": "Confirm purchases",
-  "purchases:cancel": "Cancel confirmed purchases",
+  "purchases:cancel": "Correct confirmed purchases (with edit and confirm)",
   "purchase-returns:view": "View purchase returns",
   "purchase-returns:create": "Create draft purchase returns",
   "purchase-returns:update": "Edit draft purchase returns",

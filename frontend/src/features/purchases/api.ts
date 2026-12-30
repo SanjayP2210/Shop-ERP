@@ -153,6 +153,7 @@ const versionSchema = z.object({
   supplierName: z.string(),
   supplierGstin: z.string().nullable(),
   supplierAddress: z.string().nullable(),
+  supplierStateCode: z.string(),
   notes: z.string().nullable(),
   discountAmount: z.string(),
   taxableAmount: z.string(),
@@ -165,6 +166,7 @@ const versionSchema = z.object({
     z.object({
       productId: z.string(),
       productName: z.string(),
+      productCode: z.string(),
       hsnCode: z.string().nullable(),
       unitSymbol: z.string(),
       batchNumber: z.string().nullable(),
@@ -194,9 +196,12 @@ const correctionSchema = z.object({
   costDifference: amount,
   /** What of it went to goods that were still in stock. The rest is posted nowhere. */
   stockAdjustment: amount,
+  /** Null if nothing was owed more or less. */
+  ledgerEntryId: z.string().nullable(),
   lines: z.array(
     z.object({
       purchaseItemId: z.string(),
+      productId: z.string(),
       productName: z.string(),
       batchNumber: z.string().nullable(),
       previousQuantity: z.string(),
@@ -204,6 +209,8 @@ const correctionSchema = z.object({
       remainingQuantity: z.string(),
       costDifference: amount,
       stockAdjustment: amount,
+      /** Null if the stock was left as it was. */
+      stockMovementId: z.string().nullable(),
     }),
   ),
 });

@@ -161,7 +161,7 @@ A product is returned with its category, brand (or `null`) and unit, while reque
 | `purchasePrice`, `sellingPrice`, `mrp` | 0 or more, at most 14 digits before the point and 4 after ([ADR-004](../decisions/ADR-004-financial-data-precision.md)) |
 | `mrp` | Not below `sellingPrice`, both compared as entered |
 | `gstRate` | 0 to 100, at most 4 decimals. There is no list of allowed rates |
-| `gstTreatment` | Why the rate is 0: `NIL_RATED`, `EXEMPT` or `NON_GST`. Null if nobody has said it, and `TAXABLE` with a rate. [Rules](../modules/business-profile-and-invoice.md#gst-classification) |
+| `gstTreatment` | Why the rate is 0: `NIL_RATED`, `EXEMPT` or `NON_GST`. Null if nobody has said it, and `TAXABLE` with a rate. Products from before the field have none until their rate or classification is saved, and their rate decides. [Rules](../modules/business-profile-and-invoice.md#gst-classification) |
 | `hsnCode` | Optional |
 
 No tax is calculated.

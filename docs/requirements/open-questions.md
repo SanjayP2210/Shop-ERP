@@ -143,7 +143,7 @@ When an item is decided, record it here with the date and approver, update the a
 - **Decided for sales:** confirmed invoices, returns and dispatches are not edited (AD-45, AD-46). Approved by the project maintainer on 2026-12-25 (Task 8).
 - **Why it matters:** edits break the audit trail and tax records, especially after payment.
 - **Recommended default:** no edits to amounts, quantities, party or date, paid or not; cancel and re-issue, or use a return. Non-financial notes may be edited with audit.
-- **Decided:** confirmed purchases, returns and adjustments cannot be edited, not even their notes. Approved by the project maintainer on 2026-12-25 (Task 7).
+- **Decided:** confirmed returns and adjustments cannot be edited, not even their notes. Approved by the project maintainer on 2026-12-25 (Task 7). For purchase bills, the first point above replaces this.
 
 ### OQ-16 Cancellation rules
 

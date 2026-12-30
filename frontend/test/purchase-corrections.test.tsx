@@ -14,6 +14,7 @@ const version = {
   supplierName: "Sample Distributors",
   supplierGstin: "24AAAAA0000A1Z5",
   supplierAddress: null,
+  supplierStateCode: "24",
   notes: null,
   discountAmount: "0",
   taxableAmount: "10000",
@@ -47,6 +48,7 @@ const correction = {
   lines: [
     {
       purchaseItemId: "line-1",
+      productId: "product-1",
       productName: "Latex gloves",
       unitSymbol: "box",
       batchNumber: "LOT-7",
@@ -163,6 +165,29 @@ describe("correcting a confirmed purchase bill", () => {
     expect(location()).toBe(EDIT);
   });
 
+  it("does not take over a later version that was loaded behind the form", async () => {
+    let bill: object = confirmedBill;
+    const { user, api } = await openAs(undefined, EDIT, {
+      ...routes,
+      "GET /purchase-bills/:id": () => ok(bill),
+      "POST /purchase-bills/:id/amend": () => {
+        bill = corrected;
+        return fail(409, "PURCHASE_BILL_OUTDATED", "The bill was corrected after you opened it");
+      },
+    });
+    const send = async (dialog: HTMLElement) => {
+      await user.type(within(dialog).getByLabelText(/^Reason/), "Wrong price");
+      await user.click(within(dialog).getByRole("button", { name: "Correct bill" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    };
+    await send(await change(user, "75"));
+    await waitFor(() => expect(api.to("GET /purchase-bills/bill-1").length).toBeGreaterThan(1));
+    await user.click(screen.getByRole("button", { name: "Save correction" }));
+    await send(await screen.findByRole("dialog", { name: "Correct this confirmed bill?" }));
+    const sent = api.to("POST /purchase-bills/bill-1/amend").map(({ body }) => (body as { revision: number }).revision);
+    expect(sent).toEqual([0, 0]);
+  });
+
   it("follows the API about who may edit what, and until when", async () => {
     await openAs(undefined, "/purchase-bills/bill-1", routes);
     expect(await screen.findByRole("link", { name: "Edit bill" })).toHaveAttribute("href", EDIT);
@@ -236,8 +261,22 @@ describe("correcting a confirmed purchase bill", () => {
       const { region } = await show({});
       const goods = within(region).getByRole("table", { name: "Goods of correction 1" });
       expect(within(goods).getByRole("row", { name: /Latex gloves/ })).toHaveTextContent("40₹1,000.00₹400.00");
-      expect(region).toHaveTextContent("The goods that were still in stock are worth ₹400.00 more.");
-      expect(region).toHaveTextContent("₹600.00 belongs to goods that had left");
+      expect(region).toHaveTextContent("The stock is worth ₹400.00 more.");
+      expect(region).toHaveTextContent("₹600.00 of the difference did not go to the stock");
+    });
+
+    it("names the batch that was taken off, not another one of the product", async () => {
+      const [item] = version.items;
+      const [a, b] = [
+        { ...item!, batchNumber: "A" },
+        { ...item!, batchNumber: "B", quantity: "5" },
+      ];
+      const { region } = await show({ before: { ...version, items: [a, b] }, after: { ...version, items: [b] } });
+      const changed = within(region).getByRole("table", { name: "What correction 1 changed" });
+      const row = within(changed).getByRole("row", { name: /Latex gloves/ });
+      expect(row).toHaveTextContent("batch A");
+      expect(row).toHaveTextContent("Taken off the bill");
+      expect(row).not.toHaveTextContent("batch B");
     });
 
     it("says that nothing was posted if no goods were left", async () => {

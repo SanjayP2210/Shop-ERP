@@ -77,9 +77,9 @@ Its number, creditor, purchase date and financial year stay as well, so none of 
 
 ### Correction history
 
-`GET /purchase-bills/:id/corrections` (`purchases:view`) and the page of the bill show every correction, the latest first: the bill and its number, both dates, the time, the user, the reason, the whole bill with its lines before and after, the differences, and the ledger entry and stock movements that were posted. Without `inventory:view-cost` it has no amounts.
+`GET /purchase-bills/:id/corrections` (`purchases:view`) and the page of the bill show every correction, the latest first: the bill and its number, both dates, the time, the user, the reason, the whole bill with its lines before and after, the differences, and the ledger entry and stock movements that were posted, which the page links to the creditor's ledger and to the movements of each product. Without `inventory:view-cost` it has no amounts.
 
-`purchase_corrections` and `purchase_correction_lines` keep it. The application may only add rows. PostgreSQL refuses every change of a confirmed bill that has no new row of the history in the same transaction, and checks at commit that the bill, its lines, its stock and what is owed say the same. The audit log has `purchase.amend` as well.
+`purchase_corrections` and `purchase_correction_lines` keep it. The application may only add rows. PostgreSQL never cancels a confirmed bill, and refuses every change of its number, amounts and lines that has no new row of the history in the same transaction. Its notes and what was paid or returned can change without one. It checks at commit that the bill, its lines, its stock and what is owed say the same. The audit log has `purchase.amend` as well.
 
 ### Cost of a correction
 
@@ -96,8 +96,10 @@ As the business owner decided, only goods that are still in stock take a correct
 - **All goods sold:** nothing is posted to the stock. The history has the whole difference, and says that no goods were left for it. What the creditor is owed still changes, because that is the debt.
 - **Without GST.** The cost is the taxable amount after discounts, as for every purchase.
 - **Each line** is worked out for itself, with exact decimals.
-- **What is left of a purchase?** Goods are not marked with the bill they came with. Within the same batch, or the same product without batches, the earliest are taken to leave first. So a correction never reaches goods of another purchase.
-- **Average cost.** Stock is valued at the [average cost of a product](../architecture/inventory-management.md#cost). The adjustment raises or lowers the value of the product's stock by exactly its amount, and the average follows.
+- **What is left of a purchase?** Goods are not marked with the bill they came with. Within the same batch, or the same product without batches, the earliest are taken to leave first. So a correction never reaches goods of another purchase. Stock adjustments entered after the purchase count together, so that a wrong one that was undone by an opposite one changes nothing.
+- **Lines of one product and batch.** Those with the same quantity and amount belong together, so their order does not matter. Splitting a partly sold line into smaller ones can be refused.
+- **Goods that came back.** Goods sold before a correction and returned after it, by a sales return or a cancelled sale, still have the earlier cost. A later correction counts that, so that what is in stock is valued as the bill says.
+- **Average cost.** Stock is valued at the [average cost of a product](../architecture/inventory-management.md#cost). The adjustment raises or lowers the value of the product's stock by its amount, apart from the rounding of the average to 4 decimals. If a correction leaves no stock of the product at all, there is no value left to change, even if goods of other bills had left at a different average.
 
 ### GST of a corrected bill: not decided
 
@@ -149,11 +151,11 @@ As the business owner decided, only goods that are still in stock take a correct
 | `20261229150000_ledger_entry_date_index` | An index by date on both ledgers |
 | `20261229160000_purchase_correction_types` | `PURCHASE_CORRECTION` as a kind of stock movement and of ledger entry |
 | `20261229161000_purchase_corrections` | `purchase_corrections` and `purchase_correction_lines` with Row-Level Security, `purchases.revision` and `modified_bill_date`, and the checks of corrections. Drops the two columns of `20261229130000` |
-| `20261229170000_gst_treatment_and_counter_sales` | `gst_treatment` of products and sale lines, null for every existing row with a rate of 0, and `sales.is_counter_sale` |
+| `20261229170000_gst_treatment_and_counter_sales` | `gst_treatment` of products and sale lines and `list_gst_treatment` of sale lines, null for every existing row whatever its rate, and `sales.is_counter_sale`. A rate above 0 means taxable |
 
 - **No existing value changes** and no row is rewritten. There are no new permissions.
 - **`20261229161000` stops** if a bill was corrected by replacing it, which only an unreleased version of this branch could do. Nothing is changed then. No link between bills is lost.
-- **Going back.** The migrations only add what the older version does not know, so the older version runs with them until the first correction, the first movement of the new kind or the first classified product. After that, restore the backup from before the update instead.
+- **Going back** means restoring the backup from before the update, as in the [staging runbook](../deployment/staging-runbook.md). The previous version cannot read debtors and creditors that are saved without a type, and the release script stops when the migrations differ.
 
 ## Known limitations
 
@@ -182,6 +184,10 @@ Confirmed by the business owner on 2026-12-29:
 Chosen here, because nobody has said it: the 30 days, and that payments are released first, stay as they were; the difference in debt has the date of the correction; and the earliest goods are taken to leave first.
 
 The reference picture for the stock details was not available, so the arrangement follows the design of the application.
+
+With the business owner:
+
+- **Which mobile numbers a counter sale accepts.** Any 6 to 15 digits are accepted now, also a landline or a dummy number, and the number alone finds a known debtor.
 
 With an accountant:
 

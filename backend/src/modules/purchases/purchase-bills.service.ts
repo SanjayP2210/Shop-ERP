@@ -268,7 +268,7 @@ const correctionFields = (visible: boolean) =>
         newUnitCost: visible,
         costDifference: visible,
         stockAdjustment: visible,
-        purchaseItem: { select: { productName: true, unitSymbol: true, batchNumber: true } },
+        purchaseItem: { select: { productId: true, productName: true, unitSymbol: true, batchNumber: true } },
         stockMovement: { select: { id: true } },
       },
       orderBy: { purchaseItem: { lineNumber: "asc" } },

@@ -70,6 +70,7 @@ const saleItemSchema = z.object({
   gstTreatment,
   /** That of the product when the line was saved. Null on older lines, which have the rate of their product. */
   listGstRate: z.string().nullable(),
+  listGstTreatment: gstTreatment,
   lineTotal: z.string(),
   returnedQuantity: z.string(),
   dispatchableQuantity: z.string(),

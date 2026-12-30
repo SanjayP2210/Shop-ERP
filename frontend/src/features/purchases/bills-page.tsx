@@ -31,10 +31,8 @@ const PAYMENT_OPTIONS = [
   { value: "PARTIALLY_PAID", label: "Partly paid" },
   { value: "PAID", label: "Paid" },
 ];
-/** A bill is cancelled when it is corrected. */
-const BILL_STATUS_OPTIONS = [...DOCUMENT_STATUS_OPTIONS, { value: "CANCELLED", label: "Cancelled" }];
 const FILTERS = {
-  status: BILL_STATUS_OPTIONS.map(({ value }) => value),
+  status: DOCUMENT_STATUS_OPTIONS.map(({ value }) => value),
   paymentStatus: PAYMENT_OPTIONS.map(({ value }) => value),
   supplierId: null,
   dateFrom: isBusinessDate,
@@ -185,7 +183,7 @@ export function PurchaseBillsPage() {
               all="All statuses"
               value={params.filters.status}
               onChange={(value) => params.setFilter("status", value)}
-              options={BILL_STATUS_OPTIONS}
+              options={DOCUMENT_STATUS_OPTIONS}
             />
             <FilterDropdown
               label="Payment"

@@ -77,7 +77,7 @@ A rate of 0 does not say why there is no GST. Products and the lines of sales th
 
 | Value | Meaning | On the invoice |
 | --- | --- | --- |
-| `TAXABLE` | The rate is above 0. Set by the API | Taxable goods |
+| `TAXABLE` | The rate is above 0. Set by the API when the product or line is saved; rows from before have none, and their rate decides | Taxable goods |
 | `NIL_RATED` | The tariff has a rate of 0% | Exempt supply |
 | `EXEMPT` | A notification exempts the goods | Exempt supply |
 | `NON_GST` | The goods are outside GST | Exempt supply |
@@ -85,7 +85,7 @@ A rate of 0 does not say why there is no GST. Products and the lines of sales th
 
 - **One kind of document for three of them,** because section 2(47) of the CGST Act counts all three as exempt supplies. They are kept apart, because GST returns ask for them separately.
 - **Never guessed.** `409 GST_TREATMENT_REQUIRED` names the goods for which it is missing. A draft can be saved, with a warning. A business without a GSTIN or under the composition scheme is not asked, because its title does not depend on it.
-- **Where it is said:** in the product, for every bill from then on, or on the line of one bill. What the product says counts first, as long as the line has the rate of the product. Both need `products:update-prices`. `400 GST_TREATMENT_MISMATCH` refuses one that contradicts the rate.
+- **Where it is said:** in the product, for every bill from then on, or on the line of one bill. What the product says counts first, as long as the line has the rate of the product. A reason that a line took over from its product follows the product until the sale is confirmed, also when it is withdrawn. Both need `products:update-prices`. `400 GST_TREATMENT_MISMATCH` refuses one that contradicts the rate.
 - **Existing products** with a rate of 0 have none after the update. Somebody who knows has to choose it once for each of them. Existing invoices keep their title.
 - **Zero-rated supplies,** which are exports and sales to special economic zones, are not supported. Neither the sale nor the customer can say that a supply is one. Such a sale must not be entered with a rate of 0 and one of these reasons.
 

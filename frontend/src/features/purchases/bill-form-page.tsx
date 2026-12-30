@@ -176,6 +176,8 @@ function PurchaseBillForm({ bill, today }: { bill?: BillDetails; today: string }
   const [isAddingSupplier, setIsAddingSupplier] = useState(false);
   /** The corrected bill, while the user is asked for the reason. */
   const [correction, setCorrection] = useState<BillInput>();
+  // Of the version that the form shows. A later one, loaded behind the form, was not seen by the user.
+  const [revision] = useState(bill?.revision ?? 0);
 
   const supplierId = useWatch({ control, name: "supplierId" });
   // Fresh, because a draft can be outdated for the very reason that the supplier was changed.
@@ -191,7 +193,7 @@ function PurchaseBillForm({ bill, today }: { bill?: BillDetails; today: string }
   const correct = async (values: BillInput, reason: string) => {
     if (!bill) return;
     try {
-      const saved = await amend.mutateAsync({ id: bill.id, bill: values, reason, revision: bill.revision });
+      const saved = await amend.mutateAsync({ id: bill.id, bill: values, reason, revision });
       notifySaved(saved);
       leave(`/purchase-bills/${saved.data.id}`);
     } catch (problem) {

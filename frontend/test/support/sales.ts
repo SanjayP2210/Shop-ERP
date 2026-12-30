@@ -34,6 +34,7 @@ export const saleItem = {
   invoiceDiscountShare: "0",
   gstRate: "12",
   listGstRate: "12" as string | null,
+  listGstTreatment: null as string | null,
   gstTreatment: "TAXABLE" as string | null,
   taxableAmount: "2580.36",
   cgstAmount: "154.82",

@@ -423,7 +423,7 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `unit_id` | uuid | No | FK `units` |
 | `hsn_code` | varchar(8) | Yes | |
 | `gst_rate` | numeric(7,4) | No | GST percentage |
-| `gst_treatment` | GstTreatment | Yes | `TAXABLE` if and only if there is a rate. Null if nobody has said why the rate is 0 |
+| `gst_treatment` | GstTreatment | Yes | `TAXABLE` only with a rate. Null if nobody has said why the rate is 0, and on rows from before the column, where a rate above 0 means taxable |
 | `purchase_price` | numeric(18,4) | No | |
 | `selling_price` | numeric(18,4) | No | |
 | `mrp` | numeric(18,4) | Yes | |
@@ -488,6 +488,7 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `purchase_return_item_id` | uuid | Yes | FK `purchase_return_items` |
 | `sales_return_item_id` | uuid | Yes | FK `sales_return_items` |
 | `stock_adjustment_id` | uuid | Yes | FK `stock_adjustments` |
+| `purchase_correction_line_id` | uuid | Yes | FK `purchase_correction_lines`, unique |
 | `reverses_movement_id` | uuid | Yes | FK `stock_movements` |
 
 - **Unique:** `purchase_item_id`; `sale_item_id`; `purchase_return_item_id`; `sales_return_item_id`; `stock_adjustment_id`; `reverses_movement_id`
@@ -582,7 +583,7 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `total_difference` | numeric(18,2) | No | What the supplier is owed more, or less if negative |
 | `cost_difference` | numeric(18,2) | No | What the goods cost more, without GST |
 | `stock_adjustment` | numeric(18,2) | No | The part of it that went to goods still in stock. The rest is only recorded here |
-| `transaction_id` | bigint | No | Set by a trigger. The purchase can only be changed in this transaction |
+| `transaction_id` | bigint | No | Set by a trigger, like `created_at`. The purchase can only be changed in this transaction |
 
 - **Unique:** `purchase_id, revision`
 - **Actors:** `created_by_id`
@@ -601,6 +602,7 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `previous_unit_cost`, `new_unit_cost` | numeric(18,4) | No | |
 | `remaining_quantity` | numeric(18,3) | No | Still in stock before the correction |
 | `cost_difference`, `stock_adjustment` | numeric(18,2) | No | As above, for the line |
+| `stock_position` | bigint | No | Set by a trigger from the sequence of `posting_seq`: later movements came after the correction |
 
 - **Unique:** `correction_id, purchase_item_id`
 - **Indexes:** `purchase_item_id`
@@ -776,7 +778,8 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `line_discount_amount` | numeric(18,2) | No | Default `0` |
 | `invoice_discount_share` | numeric(18,2) | No | Default `0`. This line's share of the invoice-level discount |
 | `gst_rate` | numeric(7,4) | No | |
-| `gst_treatment` | GstTreatment | Yes | As on the product. Decides the title of the invoice |
+| `gst_treatment` | GstTreatment | Yes | As on the product. Decides the title of the invoice. Null on lines from before the column |
+| `list_gst_treatment` | GstTreatment | Yes | What the product said when the line was saved. A different `gst_treatment` was entered on the line |
 | `list_gst_rate` | numeric(7,4) | Yes | The rate of the product when the line was saved, which its list price can include. Null on lines from before the line could have another one |
 | `taxable_amount` | numeric(18,2) | No | |
 | `cgst_amount` | numeric(18,2) | No | Default `0` |
@@ -1000,6 +1003,7 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `payment_id` | uuid | Yes | FK `payments` with `supplier_id` |
 | `purchase_return_id` | uuid | Yes | FK `purchase_returns` with `supplier_id` |
 | `reverses_entry_id` | uuid | Yes | FK `supplier_ledger_entries` with `supplier_id` |
+| `purchase_correction_id` | uuid | Yes | FK `purchase_corrections`, unique |
 
 - **Unique:** `supplier_id, opening_balance_id`; `supplier_id, purchase_id`; `supplier_id, payment_id`; `supplier_id, purchase_return_id`; `supplier_id, reverses_entry_id`
 - **Indexes:** `supplier_id, entry_date, posting_seq`

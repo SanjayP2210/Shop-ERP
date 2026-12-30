@@ -118,7 +118,7 @@ Payment with a purchase:
 
 "Cash purchase" means immediate settlement; the method may be cash, UPI or another method. When a payment is entered with the purchase, both are saved together or neither ([AG-01](open-questions.md#ag-01-combined-document-and-payment)). Later payments follow [Supplier payment](workflows.md#10-supplier-payment).
 
-Cancellation is only for a purchase entered in error. It is refused when the goods have been sold or otherwise consumed, or when a return exists. Goods physically sent back are recorded as a [purchase return](#purchase-returns).
+A confirmed purchase is not cancelled, but [corrected](../modules/business-owner-requirements.md#correcting-a-confirmed-bill) (AD-104). The rest of this paragraph was the proposal before that: cancellation is only for a purchase entered in error. It is refused when the goods have been sold or otherwise consumed, or when a return exists. Goods physically sent back are recorded as a [purchase return](#purchase-returns).
 
 Workflows: [full](workflows.md#3-purchase-with-full-payment), [partial](workflows.md#4-purchase-with-partial-payment), [credit](workflows.md#5-purchase-on-credit).
 

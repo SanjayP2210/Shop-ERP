@@ -304,7 +304,7 @@ export function PurchaseBillDetailsPage() {
       </div>
       {bill.revision > 0 && (
         <div className="mt-4">
-          <CorrectionHistory billId={bill.id} revision={bill.revision} />
+          <CorrectionHistory billId={bill.id} revision={bill.revision} supplierId={bill.supplierId} />
         </div>
       )}
       {dialogs}
