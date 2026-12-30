@@ -23,6 +23,7 @@ const routes = {
   "GET /payments": empty,
   "GET /inventory/stock-status": ({ query }: Call) => page([], query.availability === "LOW_STOCK" ? 2 : 7),
   "GET /inventory/low-stock": empty,
+  "GET /inventory/batches": empty,
   "GET /inventory/expiry": empty,
   "GET /outstanding/customers": empty,
   "GET /outstanding/suppliers": empty,
@@ -44,8 +45,8 @@ describe("dashboard", () => {
     });
     expect(await within(await card("Today's sales")).findByText("₹15.00")).toBeInTheDocument();
     expect(await card("Today's sales")).toHaveTextContent("150 confirmed invoices");
-    const recent = within(await card("Recent sales"));
-    expect(recent.getByText("1 of 150")).toBeInTheDocument();
+    const recent = within(await card("Recent activity"));
+    expect(recent.getByRole("link", { name: "All sales" })).toHaveAttribute("href", "/sales-bills");
     expect(recent.getByRole("row", { name: /Example Hospital.*INV\/1.*₹0\.10.*Confirmed/ })).toBeInTheDocument();
     const { query } = api.to("GET /sales").find((call) => call.query.pageSize === "100") ?? {};
     expect(query).toMatchObject({ status: "CONFIRMED" });
@@ -104,8 +105,36 @@ describe("dashboard", () => {
     expect(await within(await card("Today's purchases")).findByText("1 bill")).toBeInTheDocument();
     expect(await card("Today's purchases")).toHaveTextContent("Your role does not show amounts");
     expect(screen.queryByRole("region", { name: "Supplier outstanding" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Recent customer receipts" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Receipts" })).not.toBeInTheDocument();
     const asked = api.calls.map(({ path }) => path);
     for (const path of ["/outstanding/suppliers", "/payments", "/business/settings"]) expect(asked).not.toContain(path);
+  });
+
+  it("lists what waits for somebody, with the page that has exactly those records", async () => {
+    await openAs(undefined, "/", {
+      ...routes,
+      "GET /inventory/batches": ({ query }) => page([], query.status === "EXPIRED" ? 1 : 0),
+      "GET /purchase-bills": () => fail(500, "ERROR", "Broken"),
+      "GET /sales": ({ query }) => page([], query.dispatchStatus === "PENDING" ? 6 : 0),
+    });
+    const attention = within(await card("Needs attention"));
+    expect(await attention.findByRole("link", { name: /1 expired batch/ })).toHaveAttribute(
+      "href",
+      "/batches?status=EXPIRED",
+    );
+    expect(attention.getByRole("link", { name: /6 bills not dispatched/ })).toHaveAttribute(
+      "href",
+      "/sales-bills?status=CONFIRMED&dispatchStatus=PENDING",
+    );
+    // A failed count is named, and a count of zero is left out.
+    expect(attention.getByText("Could not count draft purchase bills")).toBeInTheDocument();
+    expect(attention.queryByText(/unpaid sales bill/)).not.toBeInTheDocument();
+  });
+
+  it("offers only actions that the user may take", async () => {
+    await openAs(["products:view", "products:create"], "/", routes);
+    const actions = within(await card("Quick actions")).getAllByRole("link");
+    expect(actions.map((link) => link.getAttribute("href"))).toEqual(["/products/new"]);
+    expect(screen.queryByRole("region", { name: "Needs attention" })).not.toBeInTheDocument();
   });
 });

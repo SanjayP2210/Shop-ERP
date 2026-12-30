@@ -1,8 +1,8 @@
-import { Link } from "react-router";
 import { formatDate } from "@/lib/format";
 import { useAllowed } from "@/lib/permissions";
 import type { RecordType } from "./api";
 import { RECORDS, recordName } from "./parties";
+import { RowLink } from "@/components/shared/row-link";
 
 /** A link to a document, payment or opening balance, for users who may open it. */
 export function RecordLink({
@@ -25,9 +25,7 @@ export function RecordLink({
   return (
     <>
       {mayOpen ? (
-        <Link to={`${path}/${id}`} className="block truncate font-medium hover:underline">
-          {name}
-        </Link>
+        <RowLink to={`${path}/${id}`}>{name}</RowLink>
       ) : (
         <span className="block truncate font-medium">{name}</span>
       )}

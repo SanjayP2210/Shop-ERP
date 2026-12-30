@@ -64,6 +64,9 @@ export function mockApi(routes: Record<string, Handler>) {
   );
   return {
     calls,
+    /** The requests for a page of a list, without those that only count it for a summary. */
+    toList: (route: string) =>
+      calls.filter(({ method, path, query }) => `${method} ${path}` === route && query.pageSize !== "1"),
     /** The requests to one route so far. */
     to: (route: string) => calls.filter(({ method, path }) => `${method} ${path}` === route),
   };

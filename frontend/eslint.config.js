@@ -18,8 +18,8 @@ export default tseslint.config(
     },
   },
   {
-    // Shared code never imports a feature, and features import each other only through their index.
-    files: ["src/{components,lib}/**/*.{ts,tsx}"],
+    // Shared code, to which the list of pages belongs, never imports a feature, and features import each other only through their index.
+    files: ["src/{components,lib,navigation}/**/*.{ts,tsx}"],
     rules: { "no-restricted-imports": ["error", { patterns: ["@/features/*", "@/app/*", "@/layouts/*"] }] },
   },
   {

@@ -33,7 +33,7 @@ export function StockMovementsPage() {
   return (
     <>
       <PageHeader
-        title="Stock movements"
+        title="Stock history"
         description="Everything that came in and went out, the latest first. It is written by documents and cannot be changed."
       />
       <div className="mb-4 max-w-xl">

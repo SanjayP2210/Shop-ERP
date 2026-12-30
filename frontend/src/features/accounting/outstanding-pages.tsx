@@ -6,6 +6,7 @@ import { DetailsCard } from "@/components/shared/details";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { ResourceList } from "@/components/shared/resource-list";
+import { RowLink } from "@/components/shared/row-link";
 import { EmptyState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { Exact, isPositive } from "@/lib/amounts";
@@ -47,9 +48,7 @@ function Parties({ kind, view, params }: { kind: PartyKind; view: View; params: 
       cell: ({ id, code, name }) => (
         <>
           {canOpen ? (
-            <Link to={`?${kind}Id=${id}`} className="block truncate font-medium hover:underline">
-              {name}
-            </Link>
+            <RowLink to={`?${kind}Id=${id}`}>{name}</RowLink>
           ) : (
             <span className="block truncate font-medium">{name}</span>
           )}

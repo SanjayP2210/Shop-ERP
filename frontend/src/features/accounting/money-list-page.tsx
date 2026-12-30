@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { PermissionGuard } from "@/components/shared/permission-guard";
 import { PostingFilters } from "@/components/shared/posting-filters";
 import { ResourceList } from "@/components/shared/resource-list";
+import { RowLink } from "@/components/shared/row-link";
 import { FilterDropdown } from "@/components/shared/simple-select";
 import { EmptyState } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -45,9 +46,7 @@ function MoneyTable({ type, addButton }: { type: PaymentType; addButton: ReactNo
       isFlexible: true,
       cell: ({ id, party, paymentNumber, paymentDate }) => (
         <>
-          <Link to={`/payments/${id}`} className="block truncate font-medium hover:underline">
-            {party.name}
-          </Link>
+          <RowLink to={`/payments/${id}`}>{party.name}</RowLink>
           <span className="block truncate text-xs text-muted-foreground">
             {paymentNumber}
             <span className="@2xl:hidden"> · {formatDate(paymentDate)}</span>

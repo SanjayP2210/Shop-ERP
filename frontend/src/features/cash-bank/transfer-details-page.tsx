@@ -34,7 +34,7 @@ export function AccountTransferDetailsPage() {
       <PageHeader
         title={transferNumber}
         description={`Transfer from ${fromAccount.name} to ${toAccount.name}`}
-        parents={[{ label: "Transfers", to: "/account-transfers" }]}
+        parents={[{ label: "Account transfers", to: "/account-transfers" }]}
         badge={<StatusBadge status={transfer.status} />}
         actions={
           mayReverse &&

@@ -53,7 +53,8 @@ On Windows, if every test file fails with "failed to find the current suite", th
 ```text
 src/
 ├── app/          # Routes, providers, error pages
-├── layouts/      # Sidebar, header, global search
+├── layouts/      # Sidebar, header, command centre
+├── navigation/   # The pages and quick actions, favourites and recent pages
 ├── features/     # accounting, administration, auth, business, cash-bank, catalog, customers, dashboard, expenses, inventory, ledger, members, parties, purchases, reports, sales, suppliers
 ├── components/
 │   ├── ui/       # shadcn/ui, added with its CLI
@@ -98,13 +99,7 @@ test/
 
 ## Navigation
 
-`layouts/navigation.ts` has every item, with the permissions that its page needs.
-
-- The main menu comes first: 11 numbered items for everyday work, in the order that the shop asked for. The other pages follow in their sections, and no page is listed twice.
-- A number belongs to its item. A user who may not see an item sees a gap, so that number 9 is Stock for everybody.
-- "Counter Sell" opens a new sales bill. There is no separate page for sales at the counter.
-- The most specific item is marked as current: a new sales bill is under "Counter Sell", and an existing one under "Sale Bill".
-- An item whose page has another name keeps that name as `pageName`, and the search finds both.
+`src/navigation/pages.ts` has every page of the menu, with the permissions that it needs. The menu, breadcrumbs, search and favourites read it. See [Navigation architecture](../docs/ux-redesign/NAVIGATION-ARCHITECTURE.md) and the [design system](../docs/ux-redesign/DESIGN-SYSTEM.md).
 
 ## Demo data
 
@@ -117,8 +112,8 @@ For purchases and inventory, see [their limitations](../docs/modules/purchase-in
 | Missing                                                          | What the application does                                                                                                                                                                                         |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Totals for the dashboard                                         | Adds up today's sales, today's purchases and the outstanding amounts from their lists, 100 records per request and at most 2,000 records. Beyond that it shows "At least". An endpoint for totals would be faster |
-| Search across modules                                            | The global search opens pages, or searches the list of products, customers or suppliers                                                                                                                           |
-| Notifications                                                    | The button says that they are coming soon                                                                                                                                                                         |
+| Search across modules                                            | The command centre asks the lists of products, customers, suppliers, sales bills and purchase bills one by one                                                                                                    |
+| Notifications                                                    | The bell counts what needs attention when it is opened                                                                                                                                                            |
 | Resetting a password                                             | Sign-in refers to the owner of the business                                                                                                                                                                       |
 | The time zone of the business, for users without `settings:view` | "Today" on their dashboard is the date of their device                                                                                                                                                            |
 | Protection against two users who change the same record at once  | Forms load the record again when they open, and send only changed fields. For a shipping address, the API takes the whole list, so the last user who saves wins                                                   |

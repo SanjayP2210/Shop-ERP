@@ -70,7 +70,7 @@ describe("stock overview", () => {
     }
     const requests = api.calls.filter(({ path }) => path.startsWith("/inventory"));
     expect(requests.every(({ query }) => query.pageSize === "1")).toBe(true);
-    expect(screen.getByRole("link", { name: "Low stock" })).toHaveAttribute(
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "Low stock" })).toHaveAttribute(
       "href",
       "/stock?status=ACTIVE&availability=LOW_STOCK",
     );
@@ -101,7 +101,7 @@ describe("stock list", () => {
     const row = await screen.findByRole("row", { name: /Latex gloves/ });
     for (const text of ["GLV-1", "10 box", "15", "LOT-1 and 1 more", "Low stock"]) expect(row).toHaveTextContent(text);
     expect(screen.getByRole("link", { name: "Latex gloves" })).toHaveAttribute("href", "/stock/product-1");
-    expect(api.to("GET /inventory/stock-status")[0]?.query).toMatchObject({ withinDays: "90", sortBy: "name" });
+    expect(api.toList("GET /inventory/stock-status")[0]?.query).toMatchObject({ withinDays: "90", sortBy: "name" });
   });
 
   it("filters by stock status and category on the server", async () => {
@@ -194,7 +194,7 @@ describe("stock details and movements", () => {
     expect(now.parentElement).toHaveTextContent("10 box");
     expect(await screen.findByText("₹912.00")).toBeInTheDocument();
     expect(await screen.findByRole("table", { name: "Batches in stock" })).toHaveTextContent("LOT-7");
-    const row = within(screen.getByRole("table", { name: "Stock movements" })).getByRole("row", { name: /Purchase/ });
+    const row = within(screen.getByRole("table", { name: "Stock history" })).getByRole("row", { name: /Purchase/ });
     expect(row).toHaveTextContent("₹76.00");
     expect(within(row).getAllByRole("link", { name: "PUR/26-27/00001" })[0]).toHaveAttribute(
       "href",

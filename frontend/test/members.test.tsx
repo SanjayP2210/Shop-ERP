@@ -193,7 +193,7 @@ describe("adding a member", () => {
     expect(await screen.findByRole("heading", { name: "New Person" })).toBeInTheDocument();
     expect(location()).toBe("/members/member-new");
     expect(api.to(ADD).map(({ body }) => body)).toEqual([{ emailOrPhone: "+91 98000-00009", role: STORES.code }]);
-    await user.click(screen.getByRole("link", { name: "Users and members" }));
+    await user.click(within(screen.getByRole("main")).getByRole("link", { name: "Users and members" }));
     expect(await rowOf("New Person")).toHaveTextContent(STORES.name);
   });
 

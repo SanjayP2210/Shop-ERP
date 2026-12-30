@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { PermissionGuard } from "@/components/shared/permission-guard";
 import { PostingFilters } from "@/components/shared/posting-filters";
 import { ResourceList } from "@/components/shared/resource-list";
+import { RowLink } from "@/components/shared/row-link";
 import { FilterDropdown } from "@/components/shared/simple-select";
 import { EmptyState } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -46,9 +47,7 @@ function AdjustmentTable() {
       isFlexible: true,
       cell: ({ id, adjustmentType, adjustmentNumber, adjustmentDate, financialAccount, status }) => (
         <>
-          <Link to={`/account-adjustments/${id}`} className="block truncate font-medium hover:underline">
-            {ENTRY_TYPES[adjustmentType]}
-          </Link>
+          <RowLink to={`/account-adjustments/${id}`}>{ENTRY_TYPES[adjustmentType]}</RowLink>
           <RecordNumber number={adjustmentNumber} date={adjustmentDate} status={status}>
             <span className="@3xl:hidden"> · {financialAccount.name}</span>
           </RecordNumber>
@@ -79,7 +78,7 @@ function AdjustmentTable() {
   ];
   return (
     <ResourceList
-      label="Adjustments"
+      label="Account adjustments"
       params={params}
       query={adjustments}
       columns={columns}
@@ -113,7 +112,7 @@ export function AccountAdjustmentsPage() {
   return (
     <>
       <PageHeader
-        title="Adjustments"
+        title="Account adjustments"
         description="Opening balances, money that the owner put in or took out, and differences found by counting."
         actions={mayView && newButton}
       />

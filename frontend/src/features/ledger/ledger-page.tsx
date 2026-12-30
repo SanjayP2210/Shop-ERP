@@ -1,9 +1,9 @@
-import { Link } from "react-router";
 import { type Column, DataTable } from "@/components/shared/data-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { PeriodFilter, ReversedDates } from "@/components/shared/period-filter";
 import { PermissionGuard } from "@/components/shared/permission-guard";
+import { RowLink } from "@/components/shared/row-link";
 import { EmptyState } from "@/components/shared/states";
 import { PARTIES, PartyBalances, type PartyKind, PartySelect } from "@/features/accounting";
 import { NO_VALUE, formatAmount, formatDate, formatMoney } from "@/lib/format";
@@ -44,9 +44,7 @@ function EntryName({ entry: { type, description, document } }: { entry: LedgerEn
   const mayOpen = useAllowed(target?.view ?? []);
   const name = description ?? TYPES[type] ?? type;
   return target && mayOpen ? (
-    <Link to={`${target.path}/${document.id}`} className="block truncate font-medium hover:underline">
-      {name}
-    </Link>
+    <RowLink to={`${target.path}/${document.id}`}>{name}</RowLink>
   ) : (
     <span className="block truncate font-medium">{name}</span>
   );

@@ -5,7 +5,7 @@ export function SuppliersPage() {
   return (
     <PartyListPage
       noun="supplier"
-      title="Suppliers"
+      title="Supplier list"
       description="Companies and people that the business buys from."
       resource={suppliers}
       codeField="supplierCode"

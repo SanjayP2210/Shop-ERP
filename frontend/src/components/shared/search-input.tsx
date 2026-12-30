@@ -40,7 +40,10 @@ export function SearchInput({
         search(text);
       }}
     >
-      <Search className="absolute top-2.5 left-3 size-4 text-muted-foreground" aria-hidden />
+      <Search
+        className="pointer-events-none absolute inset-y-0 left-3 my-auto size-4 text-muted-foreground"
+        aria-hidden
+      />
       <Input
         type="search"
         aria-label={label}

@@ -111,7 +111,7 @@ describe("purchase bill list", () => {
     for (const text of ["PUR/26-27/00001", "AB/1207", "₹760.00", "₹91.20", "₹851.00", "Unpaid", "Confirmed"]) {
       expect(row).toHaveTextContent(text);
     }
-    expect(api.to("GET /purchase-bills")[0]?.query).toEqual({
+    expect(api.toList("GET /purchase-bills")[0]?.query).toEqual({
       page: "1",
       pageSize: "25",
       sortBy: "createdAt",
@@ -126,6 +126,7 @@ describe("purchase bill list", () => {
     await waitFor(() => expect(last()).toMatchObject({ search: "AB", page: "1" }));
     await user.click(screen.getByRole("combobox", { name: "Status" }));
     await user.click(await screen.findByRole("option", { name: "Draft" }));
+    await user.click(screen.getByRole("button", { name: "More filters" }));
     await user.click(screen.getByRole("combobox", { name: "Supplier" }));
     await user.click(await screen.findByRole("option", { name: /Sample Distributors/ }));
     await user.type(screen.getByLabelText("From"), "2026-12-01");
@@ -159,7 +160,7 @@ describe("purchase bill list", () => {
   it("ignores dates in the URL that the API would refuse", async () => {
     const { api } = await openAs(undefined, "/purchase-bills?dateFrom=2026-02-30&dateTo=x&status=OLD", routes);
     await screen.findByText("Sample Distributors");
-    const { query } = api.to("GET /purchase-bills")[0] ?? {};
+    const { query } = api.toList("GET /purchase-bills")[0] ?? {};
     expect(Object.keys(query ?? {})).not.toEqual(expect.arrayContaining(["dateFrom"]));
     expect(query).not.toHaveProperty("status");
   });
@@ -586,7 +587,7 @@ describe("purchase returns", () => {
     const { user, api, location } = await openAs(undefined, "/purchase-returns/new", returnRoutes);
     await user.click(await screen.findByRole("combobox", { name: "Purchase bill" }));
     await user.click(await screen.findByRole("option", { name: /PUR\/26-27\/00001/ }));
-    expect(api.to("GET /purchase-bills")[0]?.query).toMatchObject({ status: "CONFIRMED" });
+    expect(api.toList("GET /purchase-bills")[0]?.query).toMatchObject({ status: "CONFIRMED" });
 
     const gloves = await screen.findByRole("listitem", { name: "Latex gloves" });
     expect(gloves).toHaveTextContent("10 box purchased, 4 returned");

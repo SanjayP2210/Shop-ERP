@@ -1,14 +1,12 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router";
 import { PermissionGuard } from "@/components/shared/permission-guard";
+import { RowLink } from "@/components/shared/row-link";
 
 /** Leads to the stock of the product, for users who may open it. */
 export function ProductLink({ id, name }: { id: string; name: string }) {
   return (
     <PermissionGuard require={["products:view"]} fallback={<span className="block truncate font-medium">{name}</span>}>
-      <Link to={`/stock/${id}`} className="block truncate font-medium text-foreground hover:underline">
-        {name}
-      </Link>
+      <RowLink to={`/stock/${id}`}>{name}</RowLink>
     </PermissionGuard>
   );
 }

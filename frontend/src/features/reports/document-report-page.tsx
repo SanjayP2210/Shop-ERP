@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Link } from "react-router";
 import type { Column } from "@/components/shared/data-table";
+import { RowLink } from "@/components/shared/row-link";
 import { PartySelect } from "@/features/accounting";
 import { ZERO } from "@/lib/amounts";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -146,9 +147,7 @@ function Groups({ view, kind, period, partyId, bills, returns, params }: Shown &
       cell: (group) => (
         <>
           {view === "party" && mayOpenParty ? (
-            <Link to={`${kind.party.path}/${group.key}`} className="block truncate font-medium hover:underline">
-              {group.name}
-            </Link>
+            <RowLink to={`${kind.party.path}/${group.key}`}>{group.name}</RowLink>
           ) : (
             <span className="block truncate font-medium">{group.name}</span>
           )}
@@ -294,9 +293,7 @@ function Documents({ kind, period, partyId, bills, returns, params }: Shown) {
         const { path } = isReturn ? kind.returns : kind.bills;
         return (
           <>
-            <Link to={`${path}/${entry.id}`} className="block truncate font-medium hover:underline">
-              {entry.partyName}
-            </Link>
+            <RowLink to={`${path}/${entry.id}`}>{entry.partyName}</RowLink>
             <Small>
               {isReturn && `${kind.returnName} `}
               {entry.number}

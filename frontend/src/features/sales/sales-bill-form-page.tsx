@@ -1,7 +1,8 @@
 import { ExternalLink, Plus } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { type Control, Controller, useWatch } from "react-hook-form";
 import { Link, Navigate, useParams } from "react-router";
+import { cn } from "cn";
 import { AmountSummary, Row } from "@/components/shared/amounts";
 import { DateField, DecimalField, FormField, FormSection, TextAreaField } from "@/components/shared/form-fields";
 import { FormPage } from "@/components/shared/form-page";
@@ -13,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { type Customer, NewCustomerDialog, customers } from "@/features/customers";
 import { useCustomerOutstanding } from "@/features/ledger";
 import { SUBTOTAL_WITH_GST } from "@/lib/amount-rows";
+import { isPositive } from "@/lib/amounts";
 import { useBusinessState, usePricesIncludeTax, useToday } from "@/lib/business";
 import { isUncertain } from "@/lib/form-errors";
 import { formatMoney, formatPercent } from "@/lib/format";
@@ -57,18 +59,41 @@ const initialValues = (today: string, sale?: SaleDetails): SaleForm => ({
 const basisText = (pricesIncludeTax: boolean | undefined) =>
   pricesIncludeTax === undefined ? "" : pricesIncludeTax ? "Prices include GST. " : "GST is added to the prices. ";
 
-function Totals({
-  control,
-  pricesIncludeTax,
-  supplyType,
-}: {
+interface TotalsProps {
   control: Control<SaleForm, unknown, SaleInput>;
   pricesIncludeTax: boolean | undefined;
   supplyType: SupplyType | undefined;
-}) {
+}
+
+function usePreview({ control, pricesIncludeTax, supplyType }: TotalsProps) {
   const [items, discount] = useWatch({ control, name: ["items", "invoiceDiscountAmount"] });
+  return { items, preview: previewSale(items, discount, pricesIncludeTax, supplyType) };
+}
+
+/** The total beside the button that saves, so that it is in sight however many products there are. */
+function TotalLine(props: TotalsProps) {
+  const { items, preview } = usePreview(props);
+  const amount = preview?.grandTotal ?? preview?.net;
+  if (items.length === 0) return null;
+  return (
+    <p className="text-sm text-muted-foreground">
+      {items.length === 1 ? "1 product" : `${items.length} products`}
+      {amount !== undefined && (
+        <>
+          {" · "}
+          {preview?.grandTotal === undefined ? "After discounts" : "Total"}{" "}
+          <strong className="text-lg font-semibold text-foreground tabular-nums">{formatMoney(amount)}</strong>
+        </>
+      )}
+    </p>
+  );
+}
+
+/** What the bill comes to, with the discount on all of it. */
+function Totals({ children, ...props }: TotalsProps & { children: ReactNode }) {
+  const { pricesIncludeTax, supplyType } = props;
+  const { items, preview } = usePreview(props);
   const canAuthorize = useCan()("sales:authorize-discount");
-  const preview = previewSale(items, discount, pricesIncludeTax, supplyType);
   const percent = preview?.effectiveDiscountPercent;
   let content;
   if (!preview) {
@@ -108,6 +133,7 @@ function Totals({
       isGrid={false}
       description={`${basisText(pricesIncludeTax)}The amounts that count are worked out when the draft is saved.`}
     >
+      <div className="mb-4 border-b pb-4">{children}</div>
       {content}
       {percent && isExceptionalDiscount(percent) && (
         <p role="status" className="mt-3 text-sm text-warning">
@@ -121,6 +147,16 @@ function Totals({
   );
 }
 
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 break-words">{children}</dd>
+    </div>
+  );
+}
+
+/** Who the bill is for, what they owe already, and which GST applies. */
 function CustomerNote({ customer, businessState }: { customer: Customer; businessState: string | undefined }) {
   const can = useCan();
   const { data: outstanding } = useCustomerOutstanding(customer.id);
@@ -128,25 +164,36 @@ function CustomerNote({ customer, businessState }: { customer: Customer; busines
   const delivery = shippingAddresses.find(({ isDefault }) => isDefault);
   const billing = [billingAddress, [city, postalCode].filter(Boolean).join(" ")].filter(Boolean).join(", ");
   return (
-    <div className="space-y-1 text-sm text-muted-foreground sm:col-span-2 lg:col-span-3">
-      <p>
-        {[customerCode, gstin ? `GSTIN ${gstin}` : "No GSTIN", stateLabel(stateCode), phone]
-          .filter(Boolean)
-          .join(" · ")}
-        {businessState && ` · ${stateCode === businessState ? "CGST and SGST" : "IGST"}`}
-      </p>
-      <p className="break-words">Billing address: {billing || "none"}</p>
-      <p className="break-words">
-        Delivery address: {delivery ? `${delivery.label}, ${delivery.address}` : "the billing address"}
-        {shippingAddresses.length > 1 && ". The bill takes the default address of the customer"}
-      </p>
-      {outstanding && (
-        <p>
-          Unpaid: <span className="font-medium text-foreground">{formatMoney(outstanding.dueAmount)}</span>
-          {/[1-9]/.test(outstanding.creditAmount) && ` · Unused credit: ${formatMoney(outstanding.creditAmount)}`}
-        </p>
-      )}
-      <p className="flex flex-wrap gap-x-4">
+    <div className="space-y-3 rounded-md bg-muted/70 p-4 text-sm sm:col-span-2 lg:col-span-3">
+      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+        <Fact label="Customer">
+          {[customerCode, phone].filter(Boolean).join(" · ")}
+          {outstanding && (
+            <span className="block">
+              Unpaid:{" "}
+              <strong className={cn("font-semibold", isPositive(outstanding.dueAmount) && "text-warning")}>
+                {formatMoney(outstanding.dueAmount)}
+              </strong>
+              {isPositive(outstanding.creditAmount) && ` · Unused credit: ${formatMoney(outstanding.creditAmount)}`}
+            </span>
+          )}
+        </Fact>
+        <Fact label="Tax">
+          {gstin ? `GSTIN ${gstin}` : "No GSTIN"}
+          <span className="block">
+            {stateLabel(stateCode)}
+            {businessState && ` · ${stateCode === businessState ? "CGST and SGST" : "IGST"}`}
+          </span>
+        </Fact>
+        <Fact label="Addresses">
+          Billing: {billing || "none"}
+          <span className="block">
+            Delivery: {delivery ? `${delivery.label}, ${delivery.address}` : "the billing address"}
+            {shippingAddresses.length > 1 && ". The bill takes the default address of the customer"}
+          </span>
+        </Fact>
+      </dl>
+      <p className="flex flex-wrap gap-x-4 text-muted-foreground">
         <Link to={`/customers/${id}`} target="_blank" className="inline-flex items-center gap-1 hover:underline">
           Open customer <ExternalLink className="size-3" aria-hidden />
         </Link>
@@ -201,6 +248,8 @@ function SaleBillForm({ sale, today }: { sale?: SaleDetails; today: string }) {
         ? sale.supplyType
         : undefined;
 
+  const totals = { control, pricesIncludeTax: basis.pricesIncludeTax, supplyType };
+
   return (
     <>
       <FormPage
@@ -213,6 +262,24 @@ function SaleBillForm({ sale, today }: { sale?: SaleDetails; today: string }) {
         }
         isPending={isPending}
         onSubmit={() => submit((id) => leave(`/sales-bills/${id}`))}
+        summary={<TotalLine {...totals} />}
+        aside={
+          <Totals {...totals}>
+            <DecimalField
+              label="Discount on the whole bill"
+              prefix="₹"
+              hint={
+                basis.pricesIncludeTax === undefined
+                  ? "Divided over the products"
+                  : basis.pricesIncludeTax
+                    ? "Including GST. Divided over the products"
+                    : "Before GST. Divided over the products"
+              }
+              error={errors.invoiceDiscountAmount?.message}
+              {...register("invoiceDiscountAmount")}
+            />
+          </Totals>
+        }
       >
         <FormSection title="Customer and date">
           <FormField
@@ -266,27 +333,9 @@ function SaleBillForm({ sale, today }: { sale?: SaleDetails; today: string }) {
 
         <SalesLines form={form} basis={basis} />
 
-        <div className="grid items-start gap-5 lg:grid-cols-2">
-          <FormSection title="Discount and notes" isGrid={false}>
-            <div className="grid gap-4">
-              <DecimalField
-                label="Discount on the whole bill"
-                prefix="₹"
-                hint={
-                  basis.pricesIncludeTax === undefined
-                    ? "Divided over the products"
-                    : basis.pricesIncludeTax
-                      ? "Including GST. Divided over the products"
-                      : "Before GST. Divided over the products"
-                }
-                error={errors.invoiceDiscountAmount?.message}
-                {...register("invoiceDiscountAmount")}
-              />
-              <TextAreaField label="Notes" error={errors.notes?.message} {...register("notes")} />
-            </div>
-          </FormSection>
-          <Totals control={control} pricesIncludeTax={basis.pricesIncludeTax} supplyType={supplyType} />
-        </div>
+        <FormSection title="Additional information" isGrid={false}>
+          <TextAreaField label="Notes" error={errors.notes?.message} {...register("notes")} />
+        </FormSection>
       </FormPage>
       {isAddingCustomer && (
         <NewCustomerDialog
@@ -307,7 +356,11 @@ export function NewSalesBillPage() {
   const today = useToday();
   return (
     <>
-      <PageHeader title="New sales bill" parents={[SALES_CRUMB]} />
+      <PageHeader
+        title="New sales bill"
+        description="Choose the customer, add the products, and save a draft. The goods leave the stock when the draft is confirmed."
+        parents={[SALES_CRUMB]}
+      />
       {today ? <SaleBillForm today={today} /> : <LoadingSkeleton lines={8} />}
     </>
   );

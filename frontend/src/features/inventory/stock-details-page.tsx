@@ -15,7 +15,8 @@ import { MovementHistory } from "./movement-history";
 
 const nameOf = ({ id, name, productCode }: Product) => ({ id, name, code: productCode });
 
-function CurrentStock({ product }: { product: Product }) {
+/** What can be sold of a product, and what cannot. */
+export function CurrentStock({ product }: { product: Product }) {
   const { data: stock, error, refetch } = useProductStock(nameOf(product));
   if (error) return <ErrorState error={error} onRetry={() => void refetch()} />;
   if (stock === undefined) return <LoadingSkeleton lines={4} label="Loading stock" />;

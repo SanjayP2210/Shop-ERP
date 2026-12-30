@@ -1,9 +1,13 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { ListFilter, X } from "lucide-react";
+import { type ReactNode, useId, useState } from "react";
+import { cn } from "cn";
+import { Button } from "@/components/ui/button";
 import type { Page } from "@/lib/resource";
 import type { SortOrder } from "@/lib/use-list-params";
 import { type Column, DataTable } from "./data-table";
 import { Pagination } from "./pagination";
+import { SURFACE } from "./panel";
 import { SearchInput } from "./search-input";
 import { NoMatchState } from "./states";
 
@@ -22,6 +26,13 @@ interface ListParams<Sort extends string> {
   clearFilters: () => void;
 }
 
+/** Filters that are needed less often, behind a button. They are open while one of them is on. */
+export interface MoreFilters {
+  /** How many of them are on. */
+  active: number;
+  children: ReactNode;
+}
+
 /** The list of every module: search and filters, the table, and the pages. */
 export function ResourceList<Row extends { id: string }, Sort extends string = never>({
   label,
@@ -30,6 +41,7 @@ export function ResourceList<Row extends { id: string }, Sort extends string = n
   query,
   columns,
   filters,
+  moreFilters,
   empty,
 }: {
   label: string;
@@ -39,37 +51,70 @@ export function ResourceList<Row extends { id: string }, Sort extends string = n
   query: UseQueryResult<Page<Row>>;
   columns: readonly Column<Row, Sort>[];
   filters?: ReactNode;
+  moreFilters?: MoreFilters;
   /** While the business has no records at all. */
   empty: ReactNode;
 }) {
+  const [choice, setChoice] = useState<boolean>();
+  const moreId = useId();
+  const isMoreOpen = moreFilters !== undefined && (choice ?? moreFilters.active > 0);
   return (
-    <>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        {searchLabel && <SearchInput label={searchLabel} value={params.search} onSearch={params.setSearch} />}
-        {filters}
-      </div>
-      <div className="overflow-hidden rounded-lg border bg-card shadow-xs">
-        <DataTable
-          label={label}
-          columns={columns}
-          rows={query.data?.rows}
-          rowKey={(row) => row.id}
-          error={query.error}
-          onRetry={() => void query.refetch()}
-          isRefreshing={query.isPlaceholderData}
-          sort={params.sortBy && { by: params.sortBy, order: params.sortOrder, onChange: params.toggleSort }}
-          empty={params.isFiltered ? <NoMatchState onClear={params.clearFilters} /> : empty}
+    <div className={cn(SURFACE, "overflow-hidden")}>
+      {(searchLabel || filters || moreFilters) && (
+        <div className="space-y-3 border-b p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {searchLabel && <SearchInput label={searchLabel} value={params.search} onSearch={params.setSearch} />}
+            {filters}
+            {moreFilters && (
+              <Button
+                variant="outline"
+                aria-expanded={isMoreOpen}
+                aria-controls={isMoreOpen ? moreId : undefined}
+                className={cn("font-normal", isMoreOpen && "border-primary/40 bg-accent")}
+                onClick={() => setChoice(!isMoreOpen)}
+              >
+                <ListFilter /> More filters
+                {moreFilters.active > 0 && (
+                  <span className="rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground">
+                    {moreFilters.active}
+                    <span className="sr-only"> on</span>
+                  </span>
+                )}
+              </Button>
+            )}
+            {params.isFiltered && (
+              <Button variant="ghost" className="text-muted-foreground" onClick={params.clearFilters}>
+                <X /> Clear
+              </Button>
+            )}
+          </div>
+          {isMoreOpen && (
+            <div id={moreId} className="flex flex-wrap items-center gap-2">
+              {moreFilters.children}
+            </div>
+          )}
+        </div>
+      )}
+      <DataTable
+        label={label}
+        columns={columns}
+        rows={query.data?.rows}
+        rowKey={(row) => row.id}
+        error={query.error}
+        onRetry={() => void query.refetch()}
+        isRefreshing={query.isPlaceholderData}
+        sort={params.sortBy && { by: params.sortBy, order: params.sortOrder, onChange: params.toggleSort }}
+        empty={params.isFiltered ? <NoMatchState onClear={params.clearFilters} /> : empty}
+      />
+      {query.data && !query.error && (
+        <Pagination
+          page={params.page}
+          pageSize={params.pageSize}
+          total={query.data.total}
+          onPage={params.setPage}
+          onPageSize={params.setPageSize}
         />
-        {query.data && !query.error && (
-          <Pagination
-            page={params.page}
-            pageSize={params.pageSize}
-            total={query.data.total}
-            onPage={params.setPage}
-            onPageSize={params.setPageSize}
-          />
-        )}
-      </div>
-    </>
+      )}
+    </div>
   );
 }

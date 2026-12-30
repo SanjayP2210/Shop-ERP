@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { PermissionGuard } from "@/components/shared/permission-guard";
 import { ResourceList } from "@/components/shared/resource-list";
 import { RowActions } from "@/components/shared/row-actions";
+import { RowLink } from "@/components/shared/row-link";
 import { FilterDropdown } from "@/components/shared/simple-select";
 import { EmptyState } from "@/components/shared/states";
 import { StatusBadge, StatusText } from "@/components/shared/status-badge";
@@ -37,9 +38,7 @@ export function FinancialAccountsPage() {
       isFlexible: true,
       cell: ({ id, name, kind, bankName, accountNumberLast4, status }) => (
         <>
-          <Link to={`/financial-accounts/${id}`} className="block truncate font-medium hover:underline">
-            {name}
-          </Link>
+          <RowLink to={`/financial-accounts/${id}`}>{name}</RowLink>
           <span className="line-clamp-2 text-xs whitespace-normal text-muted-foreground">
             {[ACCOUNT_KINDS[kind], bankName, accountNumberLast4 && maskedNumber(accountNumberLast4)]
               .filter(Boolean)
@@ -120,12 +119,12 @@ export function FinancialAccountsPage() {
   return (
     <>
       <PageHeader
-        title="Financial accounts"
-        description="The cash drawers and bank accounts of the business, with what is in them according to the records."
+        title="Cash and bank accounts"
+        description="What should be in each cash drawer and bank account, according to the records."
         actions={addButton}
       />
       <ResourceList
-        label="Financial accounts"
+        label="Cash and bank accounts"
         searchLabel="Search by name, bank or last 4 digits"
         params={params}
         query={accounts}

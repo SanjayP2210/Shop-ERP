@@ -12,7 +12,7 @@ import { lastFourDigits, optionalLine, optionalText, requiredLine } from "@/lib/
 import { type Account, useAccount, useCreateAccount, useUpdateAccount } from "./api";
 import { ACCOUNT_KINDS, ACCOUNT_KIND_OPTIONS } from "./labels";
 
-const CRUMB = { label: "Financial accounts", to: "/financial-accounts" };
+const CRUMB = { label: "Cash and bank accounts", to: "/financial-accounts" };
 
 const accountSchema = z.object({
   kind: z.string().pipe(z.enum(["CASH", "BANK"], "Choose the type")),

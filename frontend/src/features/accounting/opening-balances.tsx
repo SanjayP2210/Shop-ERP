@@ -16,6 +16,7 @@ import { POSTING_STATUS_OPTIONS } from "@/components/shared/options";
 import { PermissionGuard } from "@/components/shared/permission-guard";
 import { ReasonDialog } from "@/components/shared/reason-dialog";
 import { ResourceList } from "@/components/shared/resource-list";
+import { RowLink } from "@/components/shared/row-link";
 import { FilterDropdown, SimpleSelect } from "@/components/shared/simple-select";
 import { EmptyState, ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -75,9 +76,7 @@ export function OpeningBalancesPage() {
       isFlexible: true,
       cell: ({ id, party, balanceDate }) => (
         <>
-          <Link to={`${PATH}/${id}`} className="block truncate font-medium hover:underline">
-            {party.name}
-          </Link>
+          <RowLink to={`${PATH}/${id}`}>{party.name}</RowLink>
           <span className="block truncate text-xs text-muted-foreground">
             {PARTIES[party.kind].label} · {formatDate(balanceDate)}
           </span>

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Outlet } from "react-router";
 import { cn } from "cn";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { useRememberPages } from "@/navigation";
 import { AppHeader } from "./app-header";
 import { AppSidebar } from "./app-sidebar";
 
@@ -12,6 +13,7 @@ const DESKTOP = "(min-width: 1024px)";
 export function AppLayout() {
   const [isCollapsed, setIsCollapsed] = useState(() => localStorage.getItem(COLLAPSED) === "true");
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  useRememberPages();
 
   const toggle = () => {
     if (!window.matchMedia(DESKTOP).matches) return setIsDrawerOpen(true);
@@ -27,11 +29,16 @@ export function AppLayout() {
       >
         Skip to the content
       </a>
-      <aside className={cn("sticky top-0 hidden h-dvh shrink-0 border-r lg:block", isCollapsed ? "w-14" : "w-64")}>
+      <aside
+        className={cn(
+          "sticky top-0 hidden h-dvh shrink-0 transition-[width] duration-200 lg:block",
+          isCollapsed ? "w-16" : "w-64",
+        )}
+      >
         <AppSidebar isCollapsed={isCollapsed} />
       </aside>
       <Sheet open={isDrawerOpen} onOpenChange={setIsDrawerOpen}>
-        <SheetContent side="left" className="w-72 gap-0 p-0">
+        <SheetContent side="left" className="w-72 gap-0 border-r-0 p-0 [&>button]:top-4.5 [&>button]:text-white">
           <SheetTitle className="sr-only">Navigation</SheetTitle>
           <SheetDescription className="sr-only">The modules of Shop ERP</SheetDescription>
           <AppSidebar onNavigate={() => setIsDrawerOpen(false)} />

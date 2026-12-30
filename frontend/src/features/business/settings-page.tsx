@@ -12,7 +12,7 @@ import { priceBasis, timeIn } from "./labels";
 const OTHER_SETTINGS: readonly { label: string; to: string; require: Requirement }[] = [
   { label: "Payment methods", to: "/payment-methods", require: ["settings:view"] },
   { label: "Default accounts", to: "/default-accounts", require: ["financial-accounts:manage"] },
-  { label: "Financial accounts", to: "/financial-accounts", require: VIEW_ACCOUNTS },
+  { label: "Cash and bank accounts", to: "/financial-accounts", require: VIEW_ACCOUNTS },
   {
     label: "Expense categories",
     to: "/expense-categories",

@@ -9,6 +9,7 @@ const unitPrice = new Intl.NumberFormat("en-IN", { style: "currency", currency: 
 const quantity = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 });
 const rate = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 4 });
 const day = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "UTC" });
+const longDay = new Intl.DateTimeFormat("en-IN", { dateStyle: "full", timeZone: "UTC" });
 const moment = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
 
 export const NO_VALUE = "—";
@@ -23,6 +24,8 @@ export const formatPercent = (value: string) => `${rate.format(text(value))}%`;
 export const formatCount = (value: number) => quantity.format(value);
 /** A date of a document, `YYYY-MM-DD`, which has no time zone. */
 export const formatDate = (value: string) => day.format(new Date(`${value}T00:00:00Z`));
+/** The same with the day of the week and the whole month. */
+export const formatLongDate = (value: string) => longDay.format(new Date(`${value}T00:00:00Z`));
 /** A moment, in the time zone of the device. */
 export const formatTimestamp = (value: string) => moment.format(new Date(value));
 

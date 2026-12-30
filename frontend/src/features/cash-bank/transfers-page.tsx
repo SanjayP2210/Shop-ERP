@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { PermissionGuard } from "@/components/shared/permission-guard";
 import { PostingFilters } from "@/components/shared/posting-filters";
 import { ResourceList } from "@/components/shared/resource-list";
+import { RowLink } from "@/components/shared/row-link";
 import { EmptyState } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
@@ -44,9 +45,9 @@ function TransferTable() {
       isFlexible: true,
       cell: ({ id, fromAccount, toAccount, transferNumber, transferDate, status }) => (
         <>
-          <Link to={`/account-transfers/${id}`} className="block truncate font-medium hover:underline">
+          <RowLink to={`/account-transfers/${id}`}>
             {fromAccount.name} <ArrowRight aria-label="to" className="inline size-3.5" /> {toAccount.name}
-          </Link>
+          </RowLink>
           <RecordNumber number={transferNumber} date={transferDate} status={status} />
         </>
       ),
@@ -73,7 +74,7 @@ function TransferTable() {
   ];
   return (
     <ResourceList
-      label="Transfers"
+      label="Account transfers"
       params={params}
       query={transfers}
       columns={columns}
@@ -100,7 +101,7 @@ export function AccountTransfersPage() {
   return (
     <>
       <PageHeader
-        title="Transfers"
+        title="Account transfers"
         description="Money that was moved between the cash and bank accounts of the business. It is neither income nor expense."
         actions={mayView && newButton}
       />

@@ -37,7 +37,7 @@ export function StockOverviewPage() {
         actions={
           <Button variant="outline" asChild>
             <Link to="/stock">
-              <Boxes /> Stock list
+              <Boxes /> Available stock
             </Link>
           </Button>
         }

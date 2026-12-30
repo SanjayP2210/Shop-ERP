@@ -6,6 +6,7 @@ import { PermissionGuard } from "@/components/shared/permission-guard";
 import { ResourceList } from "@/components/shared/resource-list";
 import { RowActions } from "@/components/shared/row-actions";
 import { type Option, STATUS_OPTIONS } from "@/components/shared/options";
+import { RowLink } from "@/components/shared/row-link";
 import { FilterDropdown } from "@/components/shared/simple-select";
 import { EmptyState } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -63,9 +64,7 @@ export function PartyListPage<
       isFlexible: true,
       cell: (row) => (
         <>
-          <Link to={`${base}/${row.id}`} className="block truncate font-medium hover:underline">
-            {row.name}
-          </Link>
+          <RowLink to={`${base}/${row.id}`}>{row.name}</RowLink>
           <span className="block truncate text-xs text-muted-foreground">
             {typeName(row)}
             <span className="@2xl:hidden"> · {String(row[codeField])}</span>

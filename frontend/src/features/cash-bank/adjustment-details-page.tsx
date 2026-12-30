@@ -37,7 +37,7 @@ export function AccountAdjustmentDetailsPage() {
       <PageHeader
         title={adjustmentNumber}
         description={`${type} · ${account.name}`}
-        parents={[{ label: "Adjustments", to: "/account-adjustments" }]}
+        parents={[{ label: "Account adjustments", to: "/account-adjustments" }]}
         badge={<StatusBadge status={adjustment.status} />}
         actions={
           mayReverse &&

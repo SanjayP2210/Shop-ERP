@@ -4,15 +4,14 @@ import { matchRoutes } from "react-router";
 import { describe, expect, it } from "vitest";
 import { routes } from "@/app/routes";
 import { REPORT_AREAS } from "@/features/reports";
-import { visibleNavigation } from "@/layouts/navigation";
+import { NAVIGATION, QUICK_ACTIONS, pagesOf, visibleNavigation } from "@/navigation";
 import { PERMISSION_CODES, type Requirement, isAllowed } from "@/lib/permissions";
 import { PERMISSIONS } from "../../backend/src/modules/access/permission-catalogue.ts";
 import { page, permissionsOf } from "./support/api";
 import { openAs } from "./support/render-app";
 import { category } from "./support/records";
 
-const labels = (granted: readonly string[]) =>
-  visibleNavigation(granted).flatMap(({ items }) => items.map(({ label }) => label));
+const paths = (granted: readonly string[]) => pagesOf(visibleNavigation(granted)).map(({ to }) => to);
 
 describe("permissions", () => {
   it("uses only codes that the API has", () => {
@@ -46,7 +45,8 @@ const enoughFor = (requirement: Requirement = []): (readonly string[])[] =>
 describe("navigation", () => {
   it("offers a page only to users for whom it opens, also in the list of reports", () => {
     const offered = [
-      ...visibleNavigation(PERMISSION_CODES).flatMap(({ items }) => items),
+      ...pagesOf(visibleNavigation(PERMISSION_CODES)),
+      ...QUICK_ACTIONS,
       ...REPORT_AREAS.flatMap(({ links }) => links),
     ].flatMap(({ to, require }) => (to ? [{ to, require }] : []));
     expect(offered.length).toBeGreaterThan(60);
@@ -58,64 +58,55 @@ describe("navigation", () => {
   });
 
   it("shows an owner everything", () => {
-    expect(labels(permissionsOf("BUSINESS_OWNER"))).toEqual(
-      expect.arrayContaining(["Suppliers", "Purchase Bill", "Transfers", "Expenses", "Users & Members", "Audit Logs"]),
-    );
+    expect(paths(permissionsOf("BUSINESS_OWNER"))).toEqual(pagesOf(NAVIGATION).map(({ to }) => to));
   });
 
   it("follows the permissions of staff", () => {
-    const staff = labels(permissionsOf("STAFF"));
-    expect(staff).toEqual(
-      expect.arrayContaining([
-        "Product Master",
-        "Suppliers",
-        "Customers",
-        "Customer Receipts",
-        "Reports Menu",
-        "Sales Report",
-      ]),
-    );
-    for (const hidden of [
-      "Purchase Returns",
-      "Sales Returns",
-      "Supplier Payments",
-      "Financial Accounts",
-      "Account Statements",
-      "Default Accounts",
-      "Transfers",
-      "Adjustments",
-      "Expenses",
-      "Expense Categories",
-      "Purchase Report",
-      "GST Summary",
-      "Payment Report",
-      "Expense Report",
-      "Stock Value Report",
-      "Admin Overview",
-      "Business Profile",
-      "Business Settings",
-      "Payment Methods",
-      "Users & Members",
-      "Roles & Permissions",
-      "Audit Logs",
-    ]) {
-      expect(staff).not.toContain(hidden);
-    }
+    const staff = paths(permissionsOf("STAFF"));
+    const shown = ["/products", "/suppliers", "/customers", "/customer-receipts", "/reports", "/sales-report"];
+    expect(staff).toEqual(expect.arrayContaining(shown));
+    const hidden = [
+      "/purchase-returns",
+      "/sales-returns",
+      "/supplier-payments",
+      "/financial-accounts",
+      "/account-statements",
+      "/default-accounts",
+      "/account-transfers",
+      "/account-adjustments",
+      "/expenses",
+      "/expense-categories",
+      "/purchase-report",
+      "/gst-summary",
+      "/payment-report",
+      "/expense-report",
+      "/stock-value-report",
+      "/administration",
+      "/business-profile",
+      "/business-settings",
+      "/payment-methods",
+      "/members",
+      "/roles",
+      "/audit-logs",
+    ];
+    // A path that no page has would be missing for everybody, and prove nothing.
+    expect(pagesOf(NAVIGATION).map(({ to }) => to)).toEqual(expect.arrayContaining(hidden));
+    expect(staff.filter((path) => hidden.includes(path))).toEqual([]);
   });
 
   it("links every module, the audit log too", async () => {
     await openAs(undefined, "/categories", { "GET /product-categories": () => page([category]) });
     const main = await screen.findByRole("navigation", { name: "Main" });
     expect(within(main).getByRole("link", { name: "Categories" })).toHaveAttribute("aria-current", "page");
-    expect(within(main).getByRole("link", { name: "Audit Logs" })).toHaveAttribute("href", "/audit-logs");
+    expect(within(main).getByRole("link", { name: "Audit log" })).toHaveAttribute("href", "/audit-logs");
     expect(within(main).queryByText(/soon/i)).not.toBeInTheDocument();
   });
 
   it("collapses the sidebar and remembers it", async () => {
     const { user } = await openAs(undefined, "/categories", { "GET /product-categories": () => page([category]) });
     await user.click(await screen.findByRole("button", { name: "Toggle navigation" }));
-    expect(screen.queryByText("Sale Bill")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "11. Product Master" })).toBeInTheDocument();
+    expect(screen.queryByText("Audit log")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Products & catalogue" })).toBeInTheDocument();
     expect(localStorage.getItem("shop-erp.sidebar-collapsed")).toBe("true");
   });
 
@@ -125,10 +116,10 @@ describe("navigation", () => {
       "GET /customers": () => page([]),
     });
     await user.click(await screen.findByRole("button", { name: "Search" }));
-    await user.type(screen.getByPlaceholderText(/Find a page/), "city & co");
+    await user.type(screen.getByPlaceholderText(/Search pages/), "city & co");
     expect(screen.queryByText(/^Products:/)).not.toBeInTheDocument();
-    await user.click(screen.getByText(/^Customers:/));
-    expect(await screen.findByRole("heading", { name: "Customers" })).toBeInTheDocument();
+    await user.click(await screen.findByText(/^Customers:/));
+    expect(await screen.findByRole("heading", { name: "Customer list" })).toBeInTheDocument();
     expect(location()).toBe("/customers?search=city+%26+co");
   });
 });

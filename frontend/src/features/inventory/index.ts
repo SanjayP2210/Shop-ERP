@@ -6,7 +6,7 @@ export { BatchSelect } from "./batch-select";
 export { BatchesPage } from "./batches-page";
 export { LowStockPage } from "./low-stock-page";
 export { StockMovementsPage } from "./movements-page";
-export { StockDetailsPage } from "./stock-details-page";
+export { CurrentStock, StockDetailsPage } from "./stock-details-page";
 export { StockOverviewPage } from "./stock-overview-page";
 export { StockPage } from "./stock-page";
 export { StockValuationPage } from "./valuation-page";

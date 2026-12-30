@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import { type Ref, useState } from "react";
 import { Combobox } from "./combobox";
 import { ApiError } from "@/lib/api-client";
@@ -34,6 +35,7 @@ export function RecordSelect<Row extends Named>({
   noneLabel?: string;
   placeholder?: string;
   className?: string;
+  icon?: LucideIcon;
   id?: string;
   disabled?: boolean;
   "aria-invalid"?: boolean;

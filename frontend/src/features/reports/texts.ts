@@ -8,7 +8,7 @@ export function linkTo(path: string, filters: Record<string, string | undefined>
   return `${path}?${new URLSearchParams(given).toString()}`;
 }
 
-export const REPORTS_CRUMB = { label: "Reports", to: "/reports" };
+export const REPORTS_CRUMB = { label: "All reports", to: "/reports" };
 
 export const plural = (count: number, noun: string) => `${formatCount(count)} ${noun}${count === 1 ? "" : "s"}`;
 export const money = (value: Decimal) => formatMoney(value.toFixed(2));
