@@ -483,7 +483,7 @@ function Welcome() {
   const today = useToday();
   const name = state.status === "signed-in" ? state.profile.user.name : "";
   useEffect(() => {
-    document.title = "Dashboard · Shop ERP";
+    document.title = "Dashboard · ShopLedgix";
   }, []);
   return (
     <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">

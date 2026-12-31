@@ -19,7 +19,7 @@ export function SelectBusinessPage() {
   const [error, setError] = useState<string>();
 
   useEffect(() => {
-    document.title = "Choose a business · Shop ERP";
+    document.title = "Choose a business · ShopLedgix";
   }, []);
 
   if (state.status !== "signed-in") return <Navigate to="/login" replace />;

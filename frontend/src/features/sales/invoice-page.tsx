@@ -26,7 +26,7 @@ export function InvoicePage() {
   const number = isConfirmed && `${invoiceTitle(sale)} ${sale.invoiceNumber}`;
   useEffect(() => {
     // Browsers suggest it as the name of a saved PDF.
-    document.title = number || "Invoice · Shop ERP";
+    document.title = number || "Invoice · ShopLedgix";
   }, [number]);
 
   const retry = () => {

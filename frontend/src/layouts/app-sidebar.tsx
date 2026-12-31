@@ -1,4 +1,4 @@
-import { ChevronDown, History, ShoppingBag, Star } from "lucide-react";
+import { ChevronDown, History, Star } from "lucide-react";
 import { useId, useState } from "react";
 import { Link } from "react-router";
 import { cn } from "cn";
@@ -298,10 +298,13 @@ export function AppSidebar({ isCollapsed = false, onNavigate }: { isCollapsed?: 
           isCollapsed && "justify-center px-0",
         )}
       >
-        <span className="rounded-md bg-primary p-1.5 text-white">
-          <ShoppingBag className="size-4" aria-hidden />
-        </span>
-        {!isCollapsed && <span className="font-semibold text-white">Shop ERP</span>}
+        {/* The name beside it says what the picture is, except when the menu is collapsed. */}
+        <img src="/favicon.svg" alt={isCollapsed ? "ShopLedgix" : ""} className="size-9 shrink-0" />
+        {!isCollapsed && (
+          <span className="text-lg font-bold text-[#6fcf4f]">
+            Shop<span className="text-[#4db1f7]">Ledgix</span>
+          </span>
+        )}
       </div>
       {/* Relative, or its texts for screen readers make every page as tall as the whole menu. */}
       <nav

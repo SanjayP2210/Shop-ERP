@@ -68,7 +68,7 @@ export function RolesPage() {
         description={
           <>
             {mayViewMembers
-              ? "The roles that members of this business have. Shop ERP cannot list all roles yet, so a role that nobody has is missing here."
+              ? "The roles that members of this business have. ShopLedgix cannot list all roles yet, so a role that nobody has is missing here."
               : "Only your own role is shown. Other roles are only known from the members, and your role does not let you see those."}{" "}
             Roles and their permissions cannot be changed here.
           </>

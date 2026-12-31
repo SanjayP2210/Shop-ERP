@@ -23,7 +23,7 @@ const QUESTIONS: Record<string, { field: string; title: string; confirmLabel: st
 };
 
 const MONEY_HAS_MOVED =
-  "Record it only if the money has really moved. Shop ERP does not collect or send money. It cannot be edited afterwards, only reversed.";
+  "Record it only if the money has really moved. ShopLedgix does not collect or send money. It cannot be edited afterwards, only reversed.";
 
 /**
  * Records money once. It is reviewed first. If no usable answer arrives, it may be recorded or not. Then only the
