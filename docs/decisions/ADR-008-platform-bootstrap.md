@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-28). Not implemented. No command of this ADR exists. [Revisions](#revisions).
+**Approved** by the maintainer on 2026-12-31. Implemented, with the [differences](#revisions) of that date. How to use it: [runbook](../deployment/staging-runbook.md#platform-administrators).
 
 ## Context
 
@@ -10,29 +10,29 @@ No endpoint creates the first user of an installation; the [staging runbook](../
 
 ## Decision
 
-The server command creates a **pending** account and a one-time setup link. The person chooses the password and enrols the authenticator in the portal. No command ever handles a password, and no session exists before both are done.
+The server command creates a **pending** account and a one-time setup link. The person chooses the password on the page that it opens. No command ever handles a password, and no session exists before.
 
 ### Commands
 
 | Command | Inputs | Does |
 | --- | --- | --- |
-| `npm run platform:bootstrap-admin` | `--email`, `--name`, `--operator`; the host name typed at a prompt | Creates the first administrator, or issues a new link for that same pending one |
-| `npm run platform:recover-admin` | `--email`, `--operator`, `--reason`; `--new --name` or `--cancel-pending`; host name | Resets an administrator, creates a replacement, or cancels a mistyped pending one |
-| `npm run platform:unlock-admin` | `--email`, `--operator`, `--reason` | Clears a sign-in lock |
+| `npm run platform:bootstrap-admin` | `--site`, `--email`, `--name`, `--operator` | Creates the first administrator, or issues a new link for that same pending one |
+| `npm run platform:recover-admin` | `--site`, `--email`, `--operator`, `--reason` | Resets an administrator: password and sessions are gone, and a link is issued |
+| The same with `--new --name` | The same | Creates one more, for when nobody who can sign in is left |
+| The same with `--cancel-pending` | `--email`, `--operator`, `--reason` | Closes an account that nobody has set up, for example because of a mistyped address |
 
-Identity is given explicitly; there is no default and no value from the environment.
+On the server, `./staging.sh platform-admin` runs them and supplies `--site`. There is no command to unlock an account: a lock ends by itself after at most 15 minutes, and a reset removes it.
 
 ### Who may run them
 
-Whoever can start containers on the server. The command cannot authenticate the person: the operator name is what they typed. It connects as the platform database role, never as the schema owner, and needs an interactive terminal.
+Whoever can start containers on the server. The command cannot authenticate the person: the operator name is what they typed. It connects as the platform database role, never as the schema owner, and refuses to print a link anywhere but to a terminal.
 
-They run in a one-off `platform-admin` service on the `migrate` image, with `env/platform.env` (`PLATFORM_DATABASE_URL`, `PLATFORM_MFA_KEY`, `PLATFORM_HOST`) and **log driver `none`**, so that the printed link is not stored.
+On staging they run in a one-off `platform-admin` service on the `migrate` image, which gets only `PLATFORM_DATABASE_URL` and has **log driver `none`**, so that the printed link is not stored.
 
 ### Checks
 
-- The typed host name equals `PLATFORM_HOST`.
-- Bootstrap: no administrator has ever completed setup, and no pending one has another email. A transaction-level advisory lock stops two runs from both passing.
-- Recovery: a reason is given; `--new` and `--cancel-pending` ask for confirmation.
+- Bootstrap: no administrator has ever completed setup, and no pending one has another email. A transaction-level advisory lock stops two runs from both passing. A refusal is audited.
+- Recovery: a reason is given.
 
 ### Setup token
 
@@ -40,7 +40,7 @@ They run in a one-off `platform-admin` service on the `migrate` image, with `env
 | --- | --- |
 | Creation | 256 random bits; only its SHA-256 is stored; 30 minutes |
 | Delivery | Printed once to the terminal as a link. Never written to a file or log |
-| Use | `setup/start` returns the authenticator secret; `setup/complete` takes password and code. Rate limited |
+| Use | `POST /platform/auth/setup` takes the token and the password. Rate limited |
 | End | Deleted on success. A new token replaces the old one. Expired tokens are refused |
 
 ### Failure handling
@@ -50,30 +50,29 @@ They run in a one-off `platform-admin` service on the `migrate` image, with `env
 | The command fails | Nothing is saved: account, token and audit record are one transaction |
 | Link lost or expired | Run bootstrap again with the same email: a new link |
 | Wrong email | `recover-admin --cancel-pending`, then bootstrap again |
-| Wrong password rules or code | The token stays until it expires; attempts are limited |
-| Someone else used the link | The intended person finds it used. `recover-admin` for that account, and review the audit log. Someone who only opened it can keep the authenticator secret: open risk NF-10 |
+| Password refused | The token stays until it expires; attempts are limited |
+| Someone else used the link | The intended person finds it used. `recover-admin` for that account, and review the audit log |
 
 ### Audit events
 
-`platform.bootstrap.create`, `platform.bootstrap.reissue`, `platform.bootstrap.refused`, `platform.recovery.reset`, `platform.recovery.create`, `platform.recovery.cancel`, `platform.recovery.unlock`, `platform.setup.complete`, `platform.setup.refused`; actor `OPERATOR` for commands.
+`platform.bootstrap.create`, `platform.bootstrap.reissue`, `platform.bootstrap.refused`, `platform.recovery.reset`, `platform.recovery.create`, `platform.recovery.cancel`, `platform.setup.complete`, `platform.setup.refused`; actor `OPERATOR` for commands.
 
 ### Operating instructions
 
-1. Set the platform host, its DNS record and `env/platform.env`.
+1. Enable the platform once: `./staging.sh enable-platform`.
 2. Run bootstrap and open the link at once, on the person's own device.
-3. Set the password, scan the code, store the recovery codes offline.
-4. Sign in, then create a second administrator.
-5. Check the audit log for the events.
+3. Set the password and sign in.
+4. Check the audit log for the events.
 
 ### Recovery
 
-`recover-admin` deletes the password, factor, recovery codes and any setup token of the account, ends its sessions, sets it to pending and issues a link. Use it only when no other administrator can act. Who may, and who is told, is [OD-14](../architecture/platform-super-admin-architecture.md#open-decisions).
+`recover-admin` deletes the password and any setup token of the account, ends its sessions, sets it to pending and issues a link. Use it only when no other administrator can act. Who may, and who is told, is [OD-14](../architecture/platform-super-admin-architecture.md#open-decisions).
 
 ## Alternatives considered
 
 | Alternative | Assessment |
 | --- | --- |
-| Password and TOTP on the terminal | No link to protect. But the person must be at the server, and secrets pass through the operator's terminal |
+| Password on the terminal | No link to protect. But the person must be at the server, and the password passes through the operator's terminal |
 | Manual SQL | No password rules, no second factor, no reliable record. Rejected |
 | Credentials in environment variables | Stored in files and process listings. Rejected |
 | A public first-run page | An exposed endpoint that creates the most privileged account. Rejected |
@@ -90,7 +89,7 @@ They run in a one-off `platform-admin` service on the `migrate` image, with `env
 
 ## Consequences
 
-- The runbook gains a provisioning section when the command exists, and not before.
+- Until the portal manages administrators (R-G), every administrator comes from these commands.
 
 ## Open questions
 
@@ -103,3 +102,4 @@ They run in a one-off `platform-admin` service on the `migrate` image, with `env
 | 2026-12-28 | First version: password and TOTP typed on the terminal |
 | 2026-12-28 | Task 1.1: replaced by a pending account with a setup token; recovery and unlock commands specified |
 | 2026-12-28 | Task 1.2: open risk NF-10 noted |
+| 2026-12-31 | Approved and implemented. No authenticator to enrol. The site is an argument instead of a host name typed at a prompt; no `unlock-admin` |

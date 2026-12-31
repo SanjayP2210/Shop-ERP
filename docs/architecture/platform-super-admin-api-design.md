@@ -1,21 +1,21 @@
 # Platform Super Admin: API Design
 
-**Status: Proposed (2026-12-28). None of these endpoints exists.** Context: [security design](platform-super-admin-security-design.md).
+**Status: section A is implemented (R-B, 2026-12-31). The rest is proposed.** Context: [security design](platform-super-admin-security-design.md).
 
 ## Conventions
 
 As in [Backend foundation](backend-foundation.md#requests-and-responses): prefix `/api/v1`, the success envelope `{ success, message, data, meta }`, the error body with `code`, `errors` and `requestId`, DTOs that reject unknown fields, lists with `page`, `pageSize` (at most 100) and `total`, date filters `from` and `to`. Paths below start with `/api/v1/platform`.
 
-**Access** column: `public` (no token; same-origin or CSRF check and rate limit), `signed-in` (any administrator), or the permission without its `platform:` prefix. **S** means a new TOTP code. A route with none of these is refused.
+**Access** column: `public` (no token; same-origin or CSRF check and rate limit), `signed-in` (any administrator), or the permission without its `platform:` prefix. **S** marks a sensitive action; whether it asks for the password again is [OD-20](platform-super-admin-architecture.md#open-decisions). A route with none of these is refused.
 
 | Status and code, on every signed-in route | Meaning |
 | --- | --- |
 | `400 VALIDATION_FAILED` | Invalid input |
 | `401 UNAUTHORIZED` | No valid platform token or session |
 | `403 FORBIDDEN` | Permission missing |
-| `403 STEP_UP_REQUIRED` | **S** without a valid code |
-| `403 MFA_REPLACEMENT_REQUIRED` | Restricted session after a recovery code |
 | `429 TOO_MANY_REQUESTS` | Rate limit |
+| `404 NOT_FOUND` | This installation has no platform |
+| `503 PLATFORM_UNAVAILABLE` | Its connection cannot be used |
 
 Every change and refusal is written to the platform audit log; **B** marks changes also written to the business's audit log. A "reason" is 1 to 500 characters without control characters.
 
@@ -23,17 +23,13 @@ Every change and refusal is written to the platform audit log; **B** marks chang
 
 | Endpoint | Access | Body | `data` | Errors |
 | --- | --- | --- | --- | --- |
-| `POST /auth/login` | public | `email`, `password`, `code` or `recoveryCode` | `accessToken`, `tokenType`, `expiresIn`, `administrator`, `permissions`, `restricted` | `401 INVALID_CREDENTIALS` for every failure |
+| `POST /auth/login` | public | `email`, `password` | `accessToken`, `tokenType`, `expiresIn`, `administrator`, `permissions` | `401 INVALID_CREDENTIALS` for every failure |
 | `POST /auth/refresh` | public, cookie and CSRF header | none | As sign-in | `401 SESSION_ENDED`, `409 REFRESH_CONFLICT` |
 | `POST /auth/logout` | public, cookie and CSRF header | none | `null` | |
 | `POST /auth/logout-all` | signed-in | none | `null` | |
-| `GET /auth/me` | signed-in, also restricted | | `administrator`, `permissions`, `restricted` | |
-| `POST /auth/change-password` | signed-in **S** | `currentPassword`, `newPassword` | `null` | `400` as for business users |
-| `POST /auth/recovery-codes` | signed-in **S** | none | New `codes`, once | |
-| `POST /auth/mfa/start` | signed-in **S**, also restricted (no code then) | `password` | `totpUri`, `expiresAt`; replaces any pending one | `400` |
-| `POST /auth/mfa/confirm` | signed-in, also restricted | `code` of the new authenticator | `recoveryCodes`; all sessions end | `400 MFA_CODE_INVALID`, `409 MFA_REPLACEMENT_EXPIRED` |
-| `POST /auth/setup/start` | public | `token` | `totpUri` | `400 SETUP_TOKEN_INVALID` |
-| `POST /auth/setup/complete` | public | `token`, `password`, `code` | `recoveryCodes`; no session | `400 SETUP_TOKEN_INVALID`, `VALIDATION_FAILED` |
+| `GET /auth/me` | signed-in | | `administrator`, `permissions` | |
+| `POST /auth/change-password` | signed-in | `currentPassword`, `newPassword` | `null` | `400` as for business users |
+| `POST /auth/setup` | public | `token`, `newPassword` | `null`; no session | `400 SETUP_TOKEN_INVALID`, `VALIDATION_FAILED` |
 
 ## B. Dashboard
 

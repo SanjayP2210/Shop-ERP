@@ -55,11 +55,11 @@ Task IDs use `<phase>.<sequence>`. Task statuses are `NOT STARTED`, `IN PROGRESS
 | Stage | Status |
 | --- | --- |
 | Architecture design | Merged (PR #41). [Independent AI reviews](architecture/platform-super-admin-security-review.md): approved with conditions; implementation blockers are in the risk register |
-| Decisions | ADR-005, 009, 011, 012 and OD-04, 05, 08, 18 approved on 2026-12-28 (`docs/platform-super-admin-decision-approvals`). Ending old sessions extended to closure and member disabling; storage open (OD-19). OD-16 deferred: no runtime platform connection in R-A. ADR-006, 007, 008, 010 and the other open decisions await approval |
-| Implementation | R-A, the [database foundation](platform-super-admin-implementation-roadmap.md#r-a-identity-and-database-foundation-mvp): in review (`feature/platform-super-admin-r-a-foundation`). Nobody can sign in to the platform, and the application does not use it |
-| Database changes | One [migration](architecture/platform-super-admin-database-design.md), `platform_foundation`, and the database role `shop_erp_platform` |
-| Testing | Database tests of R-A ([risk register](architecture/platform-super-admin-security-review.md#risk-register)). [Independent AI review](architecture/platform-super-admin-security-review.md#reviews-so-far) of the code: approved with conditions, findings fixed. D-4 closed for the application role on 2026-12-31 |
-| Deployment | Not Started. Needs a [release before it](deployment/staging-runbook.md#add-the-platform-roles) (NF-08), roles created by an operator, and approval |
+| Decisions | ADR-005 to 009, 011 and 012 approved. Decided on 2026-12-31: password only, on the existing site, in the existing process, first administrator by a server command (AD-110 to AD-113). [Open](architecture/platform-super-admin-architecture.md#open-decisions) before R-E: email provider, OD-11, 13, 17, 19, 20 |
+| Implementation | R-A, the database foundation: merged (PR #44). R-B and R-C, [sign-in and server commands](platform-super-admin-implementation-roadmap.md#r-b-authentication-and-authorization-mvp): in review (`feature/platform-sign-in`). An administrator can sign in and manage the own account, and nothing else yet |
+| Database changes | Two [migrations](architecture/platform-super-admin-database-design.md), `platform_foundation` and `platform_sign_in`, and the database role `shop_erp_platform` |
+| Testing | Database, API, unit and frontend tests of R-A to R-C ([risk register](architecture/platform-super-admin-security-review.md#risk-register)). The code of R-A had an independent AI review; that of R-B and R-C has not |
+| Deployment | R-A is on staging since 2026-12-31. R-B and R-C are not. After their release an operator [enables the platform](deployment/staging-runbook.md#platform-administrators) |
 
 [Requirements](requirements/platform-super-admin-requirements.md), [architecture](architecture/platform-super-admin-architecture.md) and [roadmap](platform-super-admin-implementation-roadmap.md). Each further task needs its own approval.
 

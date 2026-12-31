@@ -55,7 +55,8 @@ export function createPlatformClient(connectionString: string, onPoolError?: (er
 export async function assertPlatformRole(client: Pick<PrismaClient, "$queryRaw">): Promise<void> {
   const [role] = await client.$queryRaw<{ fits: boolean }[]>`
     SELECT pg_has_role(r.oid, 'shop_erp_platform', 'USAGE') AND NOT (
-      r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR pg_has_role(r.oid, 'shop_erp_app', 'USAGE') OR EXISTS (
+      r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR pg_has_role(r.oid, 'shop_erp_app', 'USAGE')
+      OR pg_has_role(r.oid, 'pg_read_all_data', 'USAGE') OR EXISTS (
         SELECT FROM pg_class c
         WHERE c.relkind = 'r' AND c.relnamespace = current_schema()::regnamespace AND pg_has_role(c.relowner, 'USAGE')
       )

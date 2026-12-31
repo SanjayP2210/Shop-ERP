@@ -27,7 +27,7 @@ Let the operators of Shop ERP manage the platform: the businesses on it, their f
 
 | ID | Requirement | Release |
 | --- | --- | --- |
-| PF-01 | Sign in to a separate portal with email, password and a second factor; sign out; end all sessions; change password | MVP |
+| PF-01 | Sign in to a separate portal with email and password; sign out; end all sessions; change password | MVP |
 | PF-02 | Create the first administrator by a server command that issues a one-time setup link, only when none has ever been set up; a separate command recovers | MVP |
 | PF-03 | Dashboard: businesses in total, active, inactive and suspended; users in total and enabled; platform administrators; recent platform activity; health summary | MVP |
 | PF-04 | List, search and filter businesses by name, code, status and creation date | MVP |
@@ -39,7 +39,7 @@ Let the operators of Shop ERP manage the platform: the businesses on it, their f
 | PF-10 | Disable and enable an owner's membership, keeping one owner who can sign in | MVP |
 | PF-11 | Send invitations by email and verify the address; reset forgotten passwords by email | Invitations by email approved on 2026-12-31. Provider, delivery and password reset need approval ([OD-03](../architecture/platform-super-admin-architecture.md#open-decisions)) |
 | PF-20 | Refuse manual invitation links outside an isolated test environment | MVP |
-| PF-12 | Create, disable, enable, reset and unlock platform administrators; end their sessions; replace one's own authenticator | MVP |
+| PF-12 | Create, disable, enable, reset and unlock platform administrators; end their sessions | MVP |
 | PF-13 | View and filter platform audit records | MVP |
 | PF-14 | Request, approve, use and revoke [support access](#support-access) | Phase 2 |
 | PF-15 | Monitoring page: API, database and deployed version | Phase 2 |

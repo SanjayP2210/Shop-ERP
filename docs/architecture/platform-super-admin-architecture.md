@@ -1,6 +1,6 @@
 # Platform Super Admin: Architecture
 
-**Status: ADR-005, 009, 011 and 012 [approved](#decided) (2026-12-28); the rest is proposed. Of the "Proposed architecture" only the database foundation (R-A) exists.** [Requirements](../requirements/platform-super-admin-requirements.md) | [Testing and CI](../platform-super-admin-testing.md) | [Security review](platform-super-admin-security-review.md) | [Security](platform-super-admin-security-design.md) | [Database](platform-super-admin-database-design.md) | [API](platform-super-admin-api-design.md) | [Screens](../frontend/platform-super-admin-ui-design.md) | [Roadmap](../platform-super-admin-implementation-roadmap.md)
+**Status: ADR-005, 009, 011 and 012 [approved](#decided) (2026-12-28); ADR-006, 007 and 008 on 2026-12-31; the rest is proposed. Of the "Proposed architecture" the database foundation (R-A) and the sign-in (R-B, R-C) exist.** [Requirements](../requirements/platform-super-admin-requirements.md) | [Testing and CI](../platform-super-admin-testing.md) | [Security review](platform-super-admin-security-review.md) | [Security](platform-super-admin-security-design.md) | [Database](platform-super-admin-database-design.md) | [API](platform-super-admin-api-design.md) | [Screens](../frontend/platform-super-admin-ui-design.md) | [Roadmap](../platform-super-admin-implementation-roadmap.md)
 
 ## Current implementation
 
@@ -71,16 +71,12 @@ React 19, Vite, Tailwind CSS with shadcn/ui components, NestJS, Prisma, PostgreS
 
 ## Proposed architecture
 
-The diagram shows one application. Whether the platform runs in it or as its own process is [open](#deferred-od-16).
+One application, with a connection of its own for the platform ([OD-16](#decided)).
 
 ```mermaid
 flowchart LR
-    subgraph hosts[Caddy]
-      BH[Business host]
-      PH[Platform host]
-    end
-    BH --> BP[Business Portal]
-    PH --> PP[Platform Portal]
+    BH[Caddy, one site] --> BP[Business Portal]
+    BH -->|/platform| PP[Platform Portal]
     BP -->|/api/v1| BG
     PP -->|/api/v1/platform| PG
     subgraph API[One NestJS application]
@@ -91,14 +87,14 @@ flowchart LR
     PM -->|role shop_erp_platform| DB
 ```
 
-- One modular monolith, one database. Whether it runs as one process or two is [OD-16](#deferred-od-16).
+- One modular monolith, one process, one database.
 - A `platform` module with its own controllers, guards, sessions and database connection. It reuses the pure helpers of `auth` through that module's exports.
 - Platform identity, tokens and permissions are separate ([ADR-005](../decisions/ADR-005-platform-identity.md), [006](../decisions/ADR-006-platform-authentication.md), [007](../decisions/ADR-007-platform-authorization.md)).
 - The platform manages the registry and identities. It has no database right on business records.
 - Creating a business is one platform transaction that sets the new tenant for the tenant-owned configuration rows.
 - Once an owner has activated a business, owner management is designed to give the platform role and API no way into it ([ADR-012](../decisions/ADR-012-business-lifecycle-and-owner-provisioning.md)).
 - Support access, in Phase 2, is the only way to business records, and reads them with the tenant role inside a read-only transaction ([ADR-010](../decisions/ADR-010-support-access.md)).
-- The portal is a second Vite entry in `frontend/`, sharing components, with its own routes, session and navigation.
+- The portal is the feature `frontend/src/features/platform`, with its own routes, session and navigation. Its code is downloaded only on its pages.
 
 ### Module boundaries
 
@@ -123,7 +119,7 @@ Owners of tables stay as they are. **The existing services cannot serve a platfo
 | --- | --- |
 | A business flaw does not easily become a platform flaw, and the reverse | More code and tests than a flag on `users` |
 | The platform connection cannot read business records directly | A second role and connection to provision, also on the existing staging VM |
-| Nothing changes for shop users except the token audience | A second host name and frontend entry |
+| Nothing changes for shop users | |
 
 ## Existing accounts
 
@@ -131,52 +127,47 @@ No existing user, role or membership is changed. A platform administrator is a n
 
 ## Open decisions
 
-Each needs the maintainer's approval before the task that depends on it. Recommendations are not decisions. OD-04, 05, 08 and 18 are [decided](#decided), and OD-03 in part.
+Each needs the maintainer's approval before the task that depends on it. Recommendations are not decisions. OD-01, 04, 05, 06, 08, 09, 16 and 18 are [decided](#decided), and OD-03 in part.
 
 | ID | Question | Recommendation | Needed by |
 | --- | --- | --- | --- |
-| OD-01 | Own host name for the Platform Portal, or a path on the business host? | Own host name | R-B |
 | OD-02 | Who approves support access? | An owner of the business; no emergency override | R-I |
 | OD-03 | Invitations go by email ([decided](#decided)). Which email provider and delivery architecture? Messaging is [out of scope](../requirements/business-requirements.md#out-of-scope) today | Approve both before production ([trade-offs](#trade-offs-of-the-larger-decisions)). Manual links are for tests only | R-E |
-| OD-06 | Second factor: TOTP now, security keys later? | TOTP, mandatory | R-B |
 | OD-07 | How is an activated business recovered when all owners are locked out? | Not from the portal in the MVP; a written, two-person server procedure | Production |
-| OD-09 | Session lifetimes | 10 minute token, 30 minutes idle, 8 hours | R-B |
 | OD-10 | Is support access needed in the first release? | No: Phase 2 | Planning |
 | OD-11 | What does an owner see about the operator who acted? | "Platform operator", reason and time | R-E |
 | OD-12 | Restrict the platform host to known IP addresses? | Yes, where addresses are fixed | R-L1 |
 | OD-13 | May the platform deactivate a business, besides suspending it? | No: suspension covers it | R-E |
 | OD-14 | Who may run recovery on the server, and who is told? | A named person, with a second one informed | R-C |
 | OD-15 | Do sensitive administrator operations need a second person's approval? | Notify all administrators now; require approval once there are three | R-G |
-| OD-16 | One API process with two database connections, or a separate platform process? | **Deferred** by the maintainer on 2026-12-28: neither is selected. R-A creates and tests the role and grants, and opens no runtime connection ([wording](#deferred-od-16)) | R-B. Does not block R-A |
 | OD-17 | Are claim-code invitations accepted for owners without email? | Not for the MVP; revisit if real owners lack email | R-E |
 | OD-19 | How are the reactivation time of a business and the membership time stored ([controls 2 and 3](platform-super-admin-security-design.md#controls))? Their behaviour is decided | A separate value for the reactivation, which leaves OD-18 as worded, and one value on the membership. Validate in PostgreSQL first | R-E |
+| OD-20 | Do sensitive actions, such as suspending a business, ask for the password again? Before, a code of the authenticator was planned | Yes: it stops somebody at an unattended computer | R-E |
 
 ### Decided
 
-Approved by the maintainer on 2026-12-28, and OD-03 on 2026-12-31.
+Approved by the maintainer on 2026-12-28, and OD-01, 03, 06, 09 and 16 on 2026-12-31.
 
 | ID | Status | Decision |
 | --- | --- | --- |
+| OD-01 | **Decided** | The portal is on the existing site, below `/platform`. No host name of its own |
 | OD-03 | **Decided in part** | Invitations reach owners by email. The provider and the delivery architecture stay open. This does not decide password reset by email |
 | OD-04 | **Resolved** | One status enum: `ACTIVE`, `INACTIVE`, `SUSPENDED` ([ADR-012](../decisions/ADR-012-business-lifecycle-and-owner-provisioning.md#approval)) |
 | OD-05 | **Resolved** | Separate database roles, credentials and connections ([ADR-011](../decisions/ADR-011-platform-tenant-data-isolation.md#approval)) |
+| OD-06 | **Decided** | No second factor: a password only ([ADR-006](../decisions/ADR-006-platform-authentication.md)) |
+| OD-09 | **As recommended** | 10 minute token, 30 minutes idle, 8 hours. Built with the recommended values; the maintainer did not name others |
 | OD-08 | **Approved with conditions** | Append-only and protected; nothing deleted automatically in R-A. The retention period and IP address collection are deferred to review ([ADR-009](../decisions/ADR-009-platform-audit-logging.md#approval)) |
+| OD-16 | **Decided** | One API process with two database connections. The platform is optional, and a fault in its connection does not stop businesses |
 | OD-18 | **Approved** | A business-level `sessions_valid_after` time, set atomically with a suspension, permanently invalidates sessions created before it, for that business only. Reactivation does not reset it ([rules](platform-super-admin-security-design.md#ending-business-access-of-existing-sessions)). Built in R-E, with a migration |
 | NF-06 scope | **Approved** | The same applies when an owner closes the business, and per membership when a member is disabled. A session opened during a suspension does not work after reactivation. Always for that business only ([controls](platform-super-admin-security-design.md#controls)). Storage: OD-19 |
 
-The maintainer also approved ADR-005, 009, 011 and 012. ADR-006, 007, 008 and 010 are still proposed.
-
-### Deferred: OD-16
-
-R-A may create and validate the separate platform PostgreSQL role and grants. It must not establish a production or runtime platform database connection inside the NestJS application. The platform connection is limited to controlled tests and database validation.
-
-The runtime architecture stays open: **(A)** a separate platform service or process, or **(B)** a separate platform connection in the existing NestJS process. Neither is selected. Where this design draws one application or names the `platform` module's connection, it shows option B as an illustration, not a decision.
+The maintainer also approved ADR-005, 009, 011 and 012, and on 2026-12-31 ADR-006, 007 and 008. ADR-010 is still proposed.
 
 ### Trade-offs of the larger decisions
 
 | Decision | One choice | The other |
 | --- | --- | --- |
-| OD-16 Process | One process: least to run and deploy. A code-execution fault in a public business route also exposes the platform connection, signing key and MFA key | Separate service: contains that fault. One more service, health check, secret file and memory on a 4 GB VM. Phase 2 support access would still need the business role |
+| OD-16 Process | One process: least to run and deploy. A code-execution fault in a public business route also exposes the platform connection and signing key. **Chosen** | Separate service: contains that fault. One more service, health check, secret file and memory on a 4 GB VM. Phase 2 support access would still need the business role |
 | OD-03 Email | Own SMTP through a provider, sent after commit from the API: simple, but needs outbound access for a service that has none today | A separate sender with a queue: keeps the API closed, needs a worker that does not exist, and must not store tokens in plain text |
 | OD-17 Claim codes | Serve owners without email, no credential held by the administrator | A new public page and binding step to secure, open to social engineering |
 | OD-14 Recovery | One named server operator: fast | Two people: slower, but no silent takeover |
@@ -188,10 +179,11 @@ The runtime architecture stays open: **(A)** a separate platform service or proc
 
 | Risk | Mitigation | Remains |
 | --- | --- | --- |
-| A platform account is taken over | Second factor, short sessions, step-up, audit, separate host | Phishing of TOTP codes |
+| A platform account is taken over | Long password, lock, short sessions, audit | Whoever knows the password can sign in |
+| A script in the Business Portal uses the open session of an operator | Content Security Policy; the refresh cookie is `HttpOnly` | Possible, because both are one site |
 | Administrator takes an owner account through a link | Manual links refused outside test environments; email sends the link to the owner | The administrator chooses the address |
 | Administrator takes a colleague's new or reset account through its link | Audit records who issued it | Spoilt attribution until email exists |
-| Compromised API process | Restricted database roles, container limits | It can do what each connection it holds can. Whether that includes the platform's is OD-16 |
+| Compromised API process | Restricted database roles, container limits | It can do what each connection it holds can. That includes the platform's |
 | Direct database or server access | Outside the application: limit who has it | Not prevented by this design |
-| A missed guard on a new route | Fail-closed guards and route inventory tests | Those tests come with R-B; [CI](../platform-super-admin-testing.md#ci-today) then runs them |
+| A missed guard on a new route | Fail-closed guards and route inventory tests | The tests try every route with the other kind of token |
 | Provisioning on the existing staging VM breaks its checks | Update `staging.sh` with the migration, rehearse a restore | Manual role creation step |

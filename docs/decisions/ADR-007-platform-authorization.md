@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** (2026-12-28). Not implemented. [Revisions](#revisions).
+**Approved** by the maintainer on 2026-12-31: one role. Implemented in R-B; no route needs a permission before R-E. [Revisions](#revisions).
 
 ## Context
 
@@ -15,7 +15,7 @@ Business routes declare `@Permissions`, `@AnyPermission`, `@Roles`, `@Authentica
 - Platform routes are under `/api/v1/platform`. Each declares one platform rule: a permission, signed-in, or platform-public (sign-in, refresh, sign-out and setup). The business `@Public()` marker is not used for them.
 - A platform guard refuses any platform route without one of these rules. The business guards do not evaluate platform routes, and the platform guard does not evaluate business routes.
 - Platform endpoints may take a business ID. This does not change AD-22, which is about business endpoints.
-- Sensitive actions require a new TOTP code with the request (step-up). The list is the [API design](../architecture/platform-super-admin-api-design.md).
+- There is no step-up with a code, because there is no second factor. Whether sensitive actions ask for the password again is [OD-20](../architecture/platform-super-admin-architecture.md#open-decisions), needed for R-E.
 - `platform:owners:invite` replaces the earlier `owners:reset-password`: the platform resets no password.
 
 ## Alternatives considered
@@ -49,3 +49,4 @@ Business routes declare `@Permissions`, `@AnyPermission`, `@Roles`, `@Authentica
 | --- | --- |
 | 2026-12-28 | First version, then changes from the first security review |
 | 2026-12-28 | Task 1.1: three explicit platform route rules; `owners:invite` |
+| 2026-12-31 | Approved. Step-up with a code removed |

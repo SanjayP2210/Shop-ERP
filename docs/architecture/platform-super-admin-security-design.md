@@ -1,6 +1,6 @@
 # Platform Super Admin: Security Design
 
-**Status: Proposed (2026-12-28). Not implemented.** Context: [architecture](platform-super-admin-architecture.md). Review history: [security review](platform-super-admin-security-review.md).
+**Status: sign-in, tokens, sessions and the server commands are approved and implemented (R-B, 2026-12-31). The rest is proposed.** Context: [architecture](platform-super-admin-architecture.md). Review history: [security review](platform-super-admin-security-review.md).
 
 ## Authorization boundaries
 
@@ -14,31 +14,28 @@ No platform record grants a business permission, and no business record grants a
 
 ## Tokens
 
-Today a business access token is HS256 with `sub`, `sid` and `tid`; no issuer, audience or type is set or checked.
-
 | Check | Business token | Platform token |
 | --- | --- | --- |
 | Algorithm | `HS256`, pinned | `HS256`, pinned |
 | Signature key | `JWT_ACCESS_SECRET` | `PLATFORM_JWT_SECRET`; startup fails if equal |
-| Issuer `iss` | `shop-erp/business-auth` | `shop-erp/platform-auth` |
-| Audience `aud` | `shop-erp-business` | `shop-erp-platform` |
-| Type (header `typ`) | `business-access+jwt` | `platform-access+jwt` |
-| Lifetime `exp`, `iat` required | 15 minutes | 10 minutes |
-| Claims | `sub`, `sid`, `tid` | `sub`, `sid`, `amr`; never `tid` |
-| Session, on every request | In `sessions`: open, user `ACTIVE` | In `platform_sessions`: open, administrator `ACTIVE`, setup complete |
-| Second factor | None today | The session's `mfa_verified_at`; the claim alone is not trusted |
+| Issuer `iss` | None | `shop-erp/platform-auth` |
+| Audience `aud` | None | `shop-erp-platform` |
+| Type (header `typ`) | `JWT` | `platform-access+jwt` |
+| Lifetime | 15 minutes | 10 minutes |
+| Claims | `sub`, `sid`, `tid` | `sub`, `sid`; never `tid` |
+| Session, on every request | In `sessions`: open, user `ACTIVE` | In `platform_sessions`: open, administrator `ACTIVE` |
 | Context | Membership, role and business `ACTIVE` | Permissions from the role, read from the database |
 
 Rejections, all `401`:
 
-1. A business route refuses any token that fails one business check, so every platform token.
+1. A business route refuses every platform token: the key is another one, and the session is in another table.
 2. A platform route refuses any token that fails one platform check, so every business token.
 3. A platform token carries no business, and `select-business` does not accept it.
 4. The two refresh cookies have different names and paths, and each token exists only in its own table.
 
-Each rejection rests on several independent checks (key, audience, issuer, type, session table), so one missed check does not open the door.
+Business tokens did not change, so nobody was signed out.
 
-**Rollout.** Tokens issued before the new claims are refused once. The frontend already refreshes on `401`, and refresh tokens are unchanged, so nobody is signed out.
+**The platform is optional.** Without `PLATFORM_DATABASE_URL` and `PLATFORM_JWT_SECRET` its routes answer `404`. If its connection does not work, or uses a role with other rights, they answer `503`, the reason is in the log, and businesses work as always.
 
 ## Authentication
 
@@ -46,70 +43,48 @@ Each rejection rests on several independent checks (key, audience, issuer, type,
 | --- | --- |
 | Identifier | Email only |
 | Password | 14 to 128 characters; the existing common and personal checks; Argon2id as today; no forced rotation |
-| Second factor | TOTP (RFC 6238), mandatory. A code is accepted once. Secret encrypted with AES-256-GCM under `PLATFORM_MFA_KEY`, which is not in the database or its dumps |
-| Recovery codes | Ten single-use codes, shown once, stored hashed |
-| Sign-in | Password and code in one request; one answer for every failure |
-| Refresh | Opaque, hashed, rotated; reuse revokes. Checks the session and the administrator again. Never raises what the session may do |
+| Second factor | **None**, decided by the maintainer on 2026-12-31 ([ADR-006](../decisions/ADR-006-platform-authentication.md)) |
+| Sign-in | One answer for every failure, after the same minimum time |
+| Refresh | Opaque, hashed, rotated; reuse revokes. Checks the session and the administrator again |
 | Sign-out | Ends the session; "everywhere" ends all |
-| Expiry | 30 minutes idle, 8 hours at most |
-| Revocation | Deactivation, reset, password or factor change end sessions at once, including one that is just being opened ([order](#sign-in-and-revocation-at-the-same-moment)) |
-| Rate limit | Per address and account, stricter than business sign-in; also on setup, password change and step-up |
-| Lockout | After 5 failures, a delay doubling from 1 to 15 minutes, stored in the database. Never permanent. Failed step-up codes count. Unlocked by another administrator or the server command |
-| Step-up | A new TOTP code with the action (`X-Platform-Otp`) on every endpoint marked **S** in the [API design](platform-super-admin-api-design.md). Nothing is remembered. Recovery codes do not count |
+| Expiry | 30 minutes idle, 8 hours at most. Use is counted when the access token is renewed, so every 10 minutes |
+| Revocation | Deactivation and a reset end every session at once, including one that is just being opened ([order](#sign-in-and-revocation-at-the-same-moment)). A password change ends all others |
+| Rate limit | Per address 20 a minute, per account 10 in 15 minutes; also on setup and password change |
+| Lock | After 5 wrong passwords in a row for 1 minute, then 2, 4, 8 and always 15, stored in the database. Never permanent: attempts during a lock do not count. Open sessions are not affected. The right password is refused too |
+
+Who knows the email address of an administrator can keep that account locked by trying wrong passwords (NF-14). Sessions that are open go on, and the lock ends 15 minutes after the last counted attempt at the latest. Limiting the pages to known addresses is OD-12.
 
 ### Sign-in and revocation at the same moment
 
-A sign-in that checked the old credential must not open a session after a revocation, and a setup link must not outlive one. So each operation below **first locks the row of the administrator whose sign-in, credential or status it concerns** in `platform_administrators` with `FOR NO KEY UPDATE`, in a `READ COMMITTED` transaction, holds it until it commits, and reads everything it checks in **new statements after it has the lock**. That row always exists, also before setup, when there is no credential.
+A sign-in that checked the old password must not open a session after a revocation, and a setup link must not outlive one. So each operation below **first locks the row of the administrator whose sign-in, password or status it concerns** in `platform_administrators` with `FOR NO KEY UPDATE`, in a `READ COMMITTED` transaction, holds it until it commits, and reads everything it checks in **new statements after it has the lock**. That row always exists, also before setup, when there is no password.
 
 | Operation | Under the lock |
 | --- | --- |
-| Sign-in, with a TOTP or a recovery code | Password hash unchanged since it was verified, account `ACTIVE`, no lockout. Then check the code, mark it used and insert the session. A failure is counted and committed |
-| Step-up | Check the code and mark it used. Committed by itself **before** the action, so that no transaction holds the rows of two administrators and two who act on each other cannot deadlock. A code is spent even if the action then fails |
-| Setup, start and completion | Account `PENDING`, and the token still there, the same and not expired. Completion creates the credential, sets `ACTIVE` and deletes the token |
-| Start and confirmation of a new authenticator, password change, new recovery codes | Session still open. Make the change, then end sessions where the operation does |
-| Sign-out everywhere, revoking sessions | End the sessions |
-| Disabling, reset, enabling, recovery command | Change the status, credential or token, then end the sessions |
-| Reissuing a setup link (bootstrap command) | Account still `PENDING`. Replace the token |
-| Unlocking | Clear the lockout |
+| Sign-in | Password hash unchanged since it was verified, account `ACTIVE`, no lock. A failure is counted and committed. Then insert the session |
+| Setup | Account `PENDING`, and the token still there, the same and not expired. Creates the password, sets `ACTIVE` and deletes the token |
+| Password change | Session still open, password hash unchanged. Make the change, then end the other sessions |
+| Sign-out everywhere | End the sessions |
+| Reset, cancelling, and later disabling and enabling | Change the status, password or token, then end the sessions |
+| Reissuing a setup link | Replace the token |
 
 Whichever comes second sees what the first committed: a revocation ends the new session, and a sign-in or setup that comes later is refused with its usual answer. Passwords are hashed before the lock is taken, so that slow hashing does not hold it. An operation that also needs the lock for the last administrator takes that one first.
 
 Business sign-in uses the same idea for password changes only: it locks the credential and does not read the account's status again. That is existing behaviour and not part of this design.
 
-### Replacing the authenticator
+### Forgotten password
 
-The working authenticator stays in force until the new one is proven. The new secret waits in `platform_mfa_replacements`, apart from the active one, encrypted under the same separately kept key.
-
-| Step | Rule |
-| --- | --- |
-| Start | Password, and a current code (a restricted recovery session needs only the password). Locks the [administrator's row](#sign-in-and-revocation-at-the-same-moment), then creates or replaces the one pending secret, bound to this session, for 10 minutes |
-| Confirm | A code of the **new** authenticator, in the same open session. Takes the same lock and checks the pending row again |
-| Success, one transaction | New secret becomes active, its code marked used, new recovery codes, pending row deleted, **every session ended** including this one, audit record |
-| Wrong code | Counted and committed; after 5 the pending row is deleted. The old authenticator is unchanged |
-| Abandoned | Refused once expired; deleted at the next start or sign-in, and by the [cleanup](platform-super-admin-database-design.md#cleanup-of-platform-sessions) |
-| Cancelled | Sign-out, password change, reset or disabling deletes it |
-
-A second start replaces the first, whose confirmation then fails. If confirmation keeps failing, sign in with the old authenticator, or with another recovery code, and start again. Recovery codes change only on success.
-
-### MFA recovery
-
-- Signing in with a recovery code gives a **restricted session**: it can only replace the authenticator, read `me` and sign out. A recovery code is useless without the password.
-- Without authenticator and codes, another administrator resets the account, or the [server command](../decisions/ADR-008-platform-bootstrap.md) is used. Never by email alone.
-
-### Ways around the second factor, closed
-
-No session comes from setup, password change or refresh without a verified factor. There is no "remember this device". The factor cannot be removed, only replaced.
+The [server command](../decisions/ADR-008-platform-bootstrap.md) issues a link, later also another administrator (R-G). Never by email alone.
 
 ## Administrator lifecycle
 
 | Action | Who | Effect |
 | --- | --- | --- |
-| Create | An administrator with step-up, or the bootstrap command | `PENDING`, setup token; no access |
+| Create | An administrator (R-G), or a server command | `PENDING`, setup token; no access |
 | Activate after setup | The person, with the token | `ACTIVE`, only from `PENDING` |
 | Disable | Another administrator | `INACTIVE`, all sessions ended, any setup token deleted |
-| Enable again | Another administrator | `ACTIVE` if it has a password and factor, else `PENDING` without a token: a reset issues a new one |
+| Enable again | Another administrator | `ACTIVE` if it has a password, else `PENDING` without a token: a reset issues a new one |
 | Revoke sessions, unlock | Another administrator | |
-| Reset password and factor | Another administrator, or the server | Credential, codes and earlier token deleted, sessions ended; `PENDING`, new token |
+| Reset the password | Another administrator, or the server | Credential and earlier token deleted, sessions ended; `PENDING`, new token |
 | Remove | Disable. Records are never deleted | |
 
 - Nobody changes their own status or resets themself. At least one `ACTIVE` administrator remains; concurrent changes are serialised by a lock.
@@ -275,8 +250,8 @@ All are tests of R-E. "Old" means created before the event.
 
 ## Browser
 
-- Own host; host-only `Secure`, `HttpOnly`, `SameSite=Strict` cookie; the existing `Origin` and `X-CSRF-Protection` checks.
-- Platform routes answer only on the platform host, business routes only on the business host. This stops browser cross-use; it is not authentication.
+- The site of the businesses, below `/platform`. Host-only `Secure`, `HttpOnly`, `SameSite=Strict` cookie; the existing `Origin` and `X-CSRF-Protection` checks.
+- No link leads from a business to these pages or back.
 - Today's Content Security Policy; `Cache-Control: no-store`.
 - Links carry the token in the URL fragment, which servers and proxies do not receive. The pages load no third-party code.
 
@@ -308,22 +283,23 @@ The platform log is separate from business audit logs in table, writer, permissi
 
 | Recorded | Actions, all `platform.*` |
 | --- | --- |
-| Authentication | Sign-in success and failure, sign-out, refresh token reuse, lockout, failed step-up, refused permission |
-| Credentials | Setup token issued, used, refused; password and factor changes; recovery code use; reset; unlock |
-| Server commands | Bootstrap, recovery, unlock |
+| Authentication | Sign-in success and failure, sign-out, refresh token reuse, lock |
+| Credentials | Setup token issued, used, refused; password changes, also failed ones; reset |
+| Server commands | Bootstrap and its refusal, recovery, cancelling |
 | Administrators | Create, disable, enable, sessions revoked |
 | Businesses and owners | Create, suspend, lift, reactivate; owner add, disable, enable; invitation issue and revoke |
 | Support (Phase 2) | Request, approval, refusal, cancel, revoke |
 
 - Each entry: actor, action, target, business, time, outcome, request ID, reason, and the changed values from an allow-list. An IP address is **not collected** until a privacy and legal review allows it ([OD-08](platform-super-admin-architecture.md#decided)).
 - No record is deleted automatically. The retention period is a production policy still to be set.
+- Failed sign-ins without an account, and unknown setup links, can be caused by anybody. Of these at most 30 an hour are recorded; the log of the server has all.
 - A change and its record commit together. **Failures and refusals are written in their own transaction**, so a rollback cannot remove them.
 - Never recorded: passwords, codes, tokens, links, hashes, secrets, or what was typed into a failed sign-in.
 - Nobody can change or delete entries through the application. The schema owner and the server operator can; off-host backups are the check. A fault in the platform process could insert false entries.
 
 ## Secrets
 
-- New secrets: `PLATFORM_JWT_SECRET`, `PLATFORM_MFA_KEY`, `PLATFORM_DATABASE_URL`. New settings: `DEPLOYMENT_ENVIRONMENT`, `PLATFORM_MANUAL_INVITATIONS`. All are validated at startup. None is added in R-A: `PLATFORM_DATABASE_URL` waits for [OD-16](platform-super-admin-architecture.md#open-decisions).
+- Secrets since R-B: `PLATFORM_JWT_SECRET` and `PLATFORM_DATABASE_URL`, both or neither, validated at startup ([list](backend-environment.md#application-variables)). R-E adds the settings `DEPLOYMENT_ENVIRONMENT` and `PLATFORM_MANUAL_INVITATIONS`.
 - Monitoring returns states and versions only.
 
 ## Support access controls (Phase 2, not in the first release)
@@ -349,7 +325,7 @@ No emergency override.
 | SR-04 | No direct access to business records | The [database tests](platform-super-admin-database-design.md#proof-by-tests) pass |
 | SR-05 | The business role cannot touch platform identity | Select and insert on platform tables are denied, except the Phase 2 support decision |
 | SR-06 | Tenant isolation is unchanged | The existing isolation tests pass |
-| SR-07 | A second factor is required | No session without a verified factor; a used code is refused; a recovery-code session can only replace the authenticator |
+| SR-07 | Withdrawn on 2026-12-31: there is no second factor | |
 | SR-08 | Guessing is limited | The sixth failure is delayed; answers do not reveal whether an account exists |
 | SR-09 | Revocation is immediate | The next request after disabling, sign-out, revoking or reset is refused, also in a session whose sign-in overlapped it. A setup link of a disabled or reset account is refused |
 | SR-10 | One first administrator | A second or concurrent bootstrap changes nothing; none is possible after any setup completed |
@@ -361,9 +337,9 @@ No emergency override.
 | SR-15 | An activated business is closed to the platform role and API | After first activation, adding a member, inviting and changing its configuration are refused, also when attempted in parallel with activation. Of what the platform prepared before, no invitation and no membership but the redeemer's stays active; the configuration stays. Nobody can use a business that was never activated |
 | SR-16 | Support access expires and is revocable | Refused after expiry, revocation and sign-out |
 | SR-17 | Support access is read-only and recorded | No support route changes data; each request has a record |
-| SR-18 | Step-up is enforced | A marked action without a new code answers `403 STEP_UP_REQUIRED` |
+| SR-18 | Withdrawn on 2026-12-31: there is no code for a step-up. See OD-20 | |
 | SR-19 | Invitations work once, before activation only | A used, revoked or expired token, one for an account with a password or for an activated business is refused; revoked and used marks cannot be cleared, nor expiry extended |
 | SR-20 | No IDOR | An ID of another business or a non-owner in a path answers `404` |
 | SR-21 | Audit records cannot be altered | Update, delete and truncate are refused to every application role |
-| SR-22 | Replacing an authenticator is safe | The old one works until the new one is confirmed; failure, expiry and a second start change nothing active; success ends all sessions, one being opened at that moment included, and is audited |
+| SR-22 | Withdrawn on 2026-12-31: there is no authenticator | |
 | SR-23 | Manual links exist only in tests | Outside `test`, unset and misspelt values included: startup fails with the switch on, no link is returned and none can be redeemed. `staging.sh` refuses `test` |

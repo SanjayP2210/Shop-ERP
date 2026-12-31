@@ -326,6 +326,33 @@ Once, on a server from before Platform Super Admin, whose `01-roles.sh` did not 
 
 Going back keeps the roles: a `staging.sh` from step 1 or later accepts a database with and without them. Do not copy an older one.
 
+### Platform administrators
+
+After the release of a version with platform sign-in. Each step needs approval. Until step 1, the application has no platform, and nothing changes for businesses.
+
+1. Enable it once, as root on the VM. This gives the database login of the platform a password, writes `env/platform.env`, adds two settings to `env/api.env` and restarts the API:
+
+   ```bash
+   cd /opt/shop-erp && ./staging.sh enable-platform
+   ```
+
+   If it stops, run it again. Afterwards do not copy a `staging.sh` from before this version: it expects a login without a password, and stops at every command.
+
+2. Create the first administrator. The link is shown once, works once and for 30 minutes. Give it only to that person:
+
+   ```bash
+   ./staging.sh platform-admin bootstrap-admin --email <EMAIL> --name "<NAME>" --operator "<YOUR NAME>"
+   ```
+
+3. The person opens the link, sets a password of at least 14 characters and signs in at `https://<HOST>/platform`.
+
+| Later | Command, after `./staging.sh platform-admin` |
+| --- | --- |
+| The link was lost or has expired | The same as in step 2, with the same address |
+| The address was wrong | `recover-admin --cancel-pending --email <EMAIL> --operator "<YOU>" --reason "<WHY>"`, then step 2 |
+| The password was forgotten | `recover-admin --email <EMAIL> --operator "<YOU>" --reason "<WHY>"`. Ends every session of that person |
+| Nobody who can sign in is left | `recover-admin --new --email <EMAIL> --name "<NAME>" --operator "<YOU>" --reason "<WHY>"` |
+
 Old images stay on the disk. Remove those of old versions with `docker rmi`, but keep the previous one.
 
 ## Troubleshooting
