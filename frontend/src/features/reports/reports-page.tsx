@@ -13,7 +13,10 @@ export function ReportsPage() {
   })).filter(({ links }) => links.length > 0);
   return (
     <>
-      <PageHeader title="Reports" description="What was sold, bought, paid and spent, and what is in stock and owed." />
+      <PageHeader
+        title="All reports"
+        description="What was sold, bought, paid and spent, and what is in stock and owed."
+      />
       <div className="space-y-8">
         {areas.map(({ label, links }) => (
           <section key={label} aria-label={label}>

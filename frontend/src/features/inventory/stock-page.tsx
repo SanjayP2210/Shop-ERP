@@ -5,9 +5,10 @@ import { ResourceList } from "@/components/shared/resource-list";
 import { FilterDropdown } from "@/components/shared/simple-select";
 import { EmptyState } from "@/components/shared/states";
 import { StatusBadge, StatusText } from "@/components/shared/status-badge";
+import { SummaryFilter, SummaryFilters } from "@/components/shared/summary-filters";
 import { NO_VALUE, formatDate, formatQuantity } from "@/lib/format";
 import { useListParams } from "@/lib/use-list-params";
-import { EXPIRY_DAYS, type Stock, useStock } from "./api";
+import { EXPIRY_DAYS, STOCK, type Stock, useStock } from "./api";
 import { AVAILABILITY_OPTIONS } from "./labels";
 import { ProductCell } from "./product-cell";
 import { CategoryFilter } from "./product-filters";
@@ -99,7 +100,11 @@ const COLUMNS: Column<Stock, (typeof SORTABLE)[number]>[] = [
     id: "available",
     header: "Available",
     align: "right",
-    cell: ({ availableQuantity, unit }) => `${formatQuantity(availableQuantity)} ${unit}`,
+    cell: ({ availableQuantity, unit }) => (
+      <span className="font-semibold">
+        {formatQuantity(availableQuantity)} {unit}
+      </span>
+    ),
   },
   {
     id: "availability",
@@ -114,7 +119,31 @@ export function StockPage() {
   const query = useStock({ ...params.query, withinDays: EXPIRY_DAYS });
   return (
     <>
-      <PageHeader title="Stock list" description="Available is what can be sold: the stock without expired batches." />
+      <PageHeader title="Available stock" description="What can be sold now: the stock without expired batches." />
+      <SummaryFilters label="Products by stock">
+        <SummaryFilter label="All products" path={STOCK} filters={{}} params={params} />
+        <SummaryFilter
+          label="In stock"
+          tone="success"
+          path={STOCK}
+          filters={{ availability: "IN_STOCK" }}
+          params={params}
+        />
+        <SummaryFilter
+          label="Low stock"
+          tone="warning"
+          path={STOCK}
+          filters={{ availability: "LOW_STOCK" }}
+          params={params}
+        />
+        <SummaryFilter
+          label="Out of stock"
+          tone="bad"
+          path={STOCK}
+          filters={{ availability: "OUT_OF_STOCK" }}
+          params={params}
+        />
+      </SummaryFilters>
       <ResourceList
         label="Stock"
         searchLabel="Search by name or code"

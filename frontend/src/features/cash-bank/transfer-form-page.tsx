@@ -23,7 +23,7 @@ import { type AccountOption, type Transfer, useAccountOptions, useRecordTransfer
 import { BalancesNow } from "./balances-now";
 import { MatchingRecord } from "./matching-record";
 
-const CRUMB = { label: "Transfers", to: "/account-transfers" };
+const CRUMB = { label: "Account transfers", to: "/account-transfers" };
 
 const schemaFor = (today: string) =>
   z.object({

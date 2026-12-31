@@ -14,7 +14,7 @@ import { ACCOUNT_KINDS, maskedNumber, signedAmount } from "./labels";
 import { StatementTable } from "./statement-table";
 import { useAccountStatus } from "./use-account-status";
 
-const CRUMB = { label: "Financial accounts", to: "/financial-accounts" };
+const CRUMB = { label: "Cash and bank accounts", to: "/financial-accounts" };
 
 export function FinancialAccountDetailsPage() {
   const { id = "" } = useParams();

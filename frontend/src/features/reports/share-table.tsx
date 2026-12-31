@@ -1,6 +1,6 @@
 import type { Decimal } from "decimal.js";
-import { Link } from "react-router";
 import type { Column } from "@/components/shared/data-table";
+import { RowLink } from "@/components/shared/row-link";
 import { Exact } from "@/lib/amounts";
 import { formatPercent } from "@/lib/format";
 import { type CsvFile, ReportTable, Small } from "./report-parts";
@@ -55,9 +55,7 @@ export function ShareTable({
       isFlexible: true,
       cell: ({ name, note, to }) => (
         <>
-          <Link to={to} className="block truncate font-medium hover:underline">
-            {name}
-          </Link>
+          <RowLink to={to}>{name}</RowLink>
           <Small>{note}</Small>
         </>
       ),

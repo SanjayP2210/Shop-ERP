@@ -169,7 +169,7 @@ describe("counter sale", () => {
 
   it("is in the menu of staff, and closed without the permission to add debtors", async () => {
     await openAs(permissionsOf("STAFF"), "/counter-sale", routes);
-    expect(await screen.findByRole("link", { name: "Counter Sell" })).toHaveAttribute("href", "/counter-sale");
+    expect(await screen.findByRole("link", { name: "Counter sale" })).toHaveAttribute("href", "/counter-sale");
   });
 
   it("is refused without the permission to add debtors", async () => {

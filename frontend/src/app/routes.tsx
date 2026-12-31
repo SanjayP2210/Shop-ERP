@@ -17,6 +17,7 @@ const guarded = (require: Requirement, children: RouteObject[]): RouteObject => 
 });
 
 const catalog = () => import("@/features/catalog");
+const productPage = () => import("@/features/product-page");
 const suppliers = () => import("@/features/suppliers");
 const customers = () => import("@/features/customers");
 const purchases = () => import("@/features/purchases");
@@ -69,7 +70,7 @@ export const routes: RouteObject[] = [
                       { path: "/products", lazy: async () => ({ Component: (await catalog()).ProductsPage }) },
                       {
                         path: "/products/:id",
-                        lazy: async () => ({ Component: (await catalog()).ProductDetailsPage }),
+                        lazy: async () => ({ Component: (await productPage()).ProductPage }),
                       },
                     ],
                   ),

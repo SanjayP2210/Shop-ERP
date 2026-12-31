@@ -1,64 +1,91 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { visibleNavigation } from "@/layouts/navigation";
+import { NAVIGATION, QUICK_ACTIONS, isGroup, pagesOf, visibleNavigation } from "@/navigation";
 import { permissionsOf } from "./support/api";
-import { MENU, currentPages, linksIn, mainMenu, names, navigation, routes } from "./support/main-menu";
+import { currentPages, group, linksIn, names, navigation, openGroups, routes } from "./support/main-menu";
 import { openAs } from "./support/render-app";
 
+const PAGES = pagesOf(NAVIGATION);
+const star = (name: string) => screen.findByRole("button", { name: `${name}: favourite`, pressed: false });
+
 describe("main menu", () => {
-  it("is first, with the approved items in their order, without numbers", async () => {
+  it("shows groups, and only the pages of the group that is open", async () => {
     await openAs(undefined, "/categories", routes);
-    const links = linksIn(await mainMenu());
-    expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual(
-      MENU.map(([name, path]) => [name, path]),
-    );
-    expect((await navigation()).querySelector("section")).toBe(await mainMenu());
-    // The names are those that assistive technology gets.
-    expect(within(await mainMenu()).getByRole("link", { name: "Dashboard" })).toBe(links[0]);
+    expect(await openGroups()).toEqual(["Products & catalogue"]);
+    expect(names(linksIn(await navigation()))).toEqual([
+      "Dashboard",
+      "Products",
+      "Categories",
+      "Brands",
+      "Units",
+      "Audit log",
+    ]);
+    expect(await currentPages()).toEqual(["Categories"]);
   });
 
-  it("has every page once in the whole navigation", () => {
-    const paths = visibleNavigation(permissionsOf("BUSINESS_OWNER")).flatMap(({ items }) => items.map(({ to }) => to));
-    expect(new Set(paths).size).toBe(paths.length);
+  it("has every page once, each with its own name", () => {
+    expect(new Set(PAGES.map(({ to }) => to)).size).toBe(PAGES.length);
+    expect(new Set(PAGES.map(({ label }) => label)).size).toBe(PAGES.length);
   });
 
   it.each([
-    ["/sales-bills/sale-1", "Sale Bill"],
-    ["/purchase-bills/new", "Purchase Bill"],
-    ["/stock/product-1", "Stock"],
-    ["/stock-overview", "Stock Overview"],
-    ["/products/product-1", "Product Master"],
-  ])("marks for %s only %s", async (path, name) => {
+    ["/sales-bills/sale-1", "Sales", "Sales bills"],
+    ["/sales-bills/new", "Sales", "New sales bill"],
+    ["/counter-sale", "Sales", "Counter sale"],
+    ["/purchase-bills/new", "Purchases", "Purchase bills"],
+    ["/stock/product-1", "Inventory", "Available stock"],
+    ["/stock-overview", "Inventory", "Stock overview"],
+  ])("opens the right group for the address %s, and marks one page", async (path, name, current) => {
     await openAs(undefined, path, routes);
-    expect(await currentPages()).toEqual([name]);
+    expect(await openGroups()).toEqual([name]);
+    expect(await currentPages()).toEqual([current]);
   });
 
-  it("leaves out what a user may not see, and keeps the order", async () => {
-    await openAs(permissionsOf("STAFF"), "/categories", routes);
-    expect(names(linksIn(await mainMenu()))).toEqual(
-      MENU.map(([name]) => name).filter((name) => !/Creditor (Outstanding|Payments)/.test(name)),
-    );
+  it("opens one other group at a time, and closes it when another page is opened", async () => {
+    const { user, location } = await openAs(undefined, "/categories", routes);
+    await user.click(await group("Sales"));
+    await user.click(await group("Reports"));
+    expect(await openGroups()).toEqual(["Products & catalogue", "Reports"]);
+    await user.click(within(await navigation()).getByText("All reports"));
+    await waitFor(() => expect(location()).toBe("/reports"));
+    await waitFor(async () => expect(await openGroups()).toEqual(["Reports"]));
+    await user.click(await group("Reports"));
+    expect(await openGroups()).toEqual([]);
   });
 
-  it("offers only the dashboard to a user without the permissions of the others", async () => {
+  it("offers nothing that the user may not open", async () => {
     await openAs(["categories:view"], "/categories", routes);
-    expect(names(linksIn(await mainMenu()))).toEqual(["Dashboard"]);
+    expect(names(linksIn(await navigation()))).toEqual(["Dashboard", "Categories", "Brands", "Units"]);
+    const staff = pagesOf(visibleNavigation(permissionsOf("STAFF"))).map(({ to }) => to);
+    for (const path of ["/supplier-outstanding", "/stock-valuation", "/audit-logs"]) expect(staff).not.toContain(path);
   });
 
-  it("offers a counter sale only to users who may enter one", async () => {
-    await openAs(["sales:view", "sales:create"], "/categories", routes);
-    expect(names(linksIn(await mainMenu()))).toEqual(["Dashboard", "Sale Bill"]);
+  it("offers a counter sale only to users who may also add a debtor", () => {
+    const paths = (granted: string[]) => pagesOf(visibleNavigation(granted)).map(({ to }) => to);
+    const seller = ["sales:view", "sales:create", "customers:view", "products:view"];
+    expect(paths(seller)).toContain("/sales-bills/new");
+    expect(paths(seller)).not.toContain("/counter-sale");
+    expect(paths([...seller, "customers:create"])).toContain("/counter-sale");
   });
 
-  it("shows icons with names and the open page when it is collapsed", async () => {
-    const { user } = await openAs(undefined, "/sales-bills", routes);
+  // The dashboard greets the user instead. The business pages have no heading before their record is there.
+  const others = ["/", "/business-profile", "/business-settings"];
+  it.each(PAGES.filter(({ to }) => !others.includes(to)).map(({ to, label }) => [to, label]))(
+    "%s has the name of the menu, %s, as its heading",
+    async (path, name) => {
+      await openAs(undefined, path, routes);
+      // The code of a page is loaded when it is first opened, which takes longer on a busy machine.
+      expect(await screen.findByText(name, { selector: "h1" }, { timeout: 10_000 })).toBeInTheDocument();
+      expect(await currentPages()).toEqual([name]);
+    },
+  );
+
+  it("opens the pages of a group beside it when it is collapsed", async () => {
+    const { user, location } = await openAs(undefined, "/categories", routes);
     await user.click(await screen.findByLabelText("Toggle navigation"));
-    const links = linksIn(await mainMenu());
-    expect(names(links)).toEqual(MENU.map(([name]) => name));
-    expect(links.map((link) => link.textContent)).toEqual(MENU.map(() => ""));
-    expect(links[2]).toHaveAttribute("aria-current", "page");
-    expect(links[2]).toHaveClass("h-9", "text-primary");
-    expect(links[3]).not.toHaveClass("text-primary");
+    await user.click(await group("Reports"));
+    await user.click(await screen.findByRole("menuitem", { name: "All reports" }));
+    await waitFor(() => expect(location()).toBe("/reports"));
   });
 
   it("is in the drawer of a small screen, which closes when a page opens", async () => {
@@ -66,18 +93,61 @@ describe("main menu", () => {
     const { user, location } = await openAs(undefined, "/categories", routes);
     await user.click(await screen.findByLabelText("Toggle navigation"));
     const drawer = await screen.findByRole("dialog", { name: "Navigation" });
-    const links = linksIn(within(drawer).getByLabelText("Main Menu", { selector: "section" }));
-    expect(names(links)).toEqual(MENU.map(([name]) => name));
-    await user.click(within(drawer).getByText("Reports Menu"));
+    await user.click(within(drawer).getByText("Reports"));
+    await user.click(within(drawer).getByText("All reports"));
     await waitFor(() => expect(drawer).not.toBeInTheDocument());
     await waitFor(() => expect(location()).toBe("/reports"));
   });
+});
 
-  it("is found by the search under the name of the page too", async () => {
-    const { user, location } = await openAs(undefined, "/categories", routes);
-    await user.click(await screen.findByLabelText("Search"));
-    await user.type(screen.getByPlaceholderText(/Find a page/), "sales bills");
-    await user.click(screen.getByRole("option", { name: "Sale Bill" }));
-    await waitFor(() => expect(location()).toBe("/sales-bills"));
+describe("favourites and recent pages", () => {
+  it("keeps a favourite at the top of the menu until it is taken away", async () => {
+    const { user } = await openAs(undefined, "/categories", routes);
+    const [button] = await screen.findAllByRole("button", { name: "Categories: favourite" });
+    if (button) await user.click(button);
+    const favourites = within(await navigation()).getByLabelText("Favourites", { selector: "section" });
+    expect(names(linksIn(favourites))).toEqual(["Categories"]);
+    // The open page is still marked only once.
+    expect(await currentPages()).toEqual(["Categories"]);
+    if (button) await user.click(button);
+    expect(favourites).not.toBeInTheDocument();
   });
+
+  it("never shows a favourite or recent page without its permission, or one that does not exist", async () => {
+    const saved = JSON.stringify(["/audit-logs", "/gone", "/brands"]);
+    localStorage.setItem("shop-erp.favourites.user-1.business-0", saved);
+    localStorage.setItem("shop-erp.recent-pages.user-1.business-0", saved);
+    const { user } = await openAs(["categories:view"], "/categories", routes);
+    const favourites = within(await navigation()).getByLabelText("Favourites", { selector: "section" });
+    expect(names(linksIn(favourites))).toEqual(["Brands"]);
+    await user.click(await group("Recently visited"));
+    expect(names(linksIn(await navigation()))).not.toContain("Audit log");
+  });
+
+  it("ignores what another user of the browser saved, and what cannot be read", async () => {
+    localStorage.setItem("shop-erp.favourites.user-2.business-0", '["/brands"]');
+    localStorage.setItem("shop-erp.favourites.user-1.business-0", "{broken");
+    await openAs(undefined, "/categories", routes);
+    expect(within(await navigation()).queryByText("Favourites")).not.toBeInTheDocument();
+    expect((await star("Brands")).closest("li")).toBeInTheDocument();
+  });
+
+  it("remembers pages without the IDs and searches in their address", async () => {
+    const { router } = await openAs(undefined, "/customers/customer-1?search=Secret", routes);
+    await waitFor(() => expect(localStorage.getItem("shop-erp.recent-pages.user-1.business-0")).toBe('["/customers"]'));
+    await router.navigate("/categories");
+    await waitFor(() =>
+      expect(localStorage.getItem("shop-erp.recent-pages.user-1.business-0")).toMatch(/^."\/categories/),
+    );
+    await router.navigate("/customers");
+    await waitFor(() =>
+      expect(localStorage.getItem("shop-erp.recent-pages.user-1.business-0")).toBe('["/customers","/categories"]'),
+    );
+    expect(JSON.stringify({ ...localStorage })).not.toMatch(/customer-1|Secret/);
+  });
+});
+
+it("has quick actions with names and paths of their own", () => {
+  expect(new Set(QUICK_ACTIONS.map(({ to }) => to)).size).toBe(QUICK_ACTIONS.length);
+  expect(NAVIGATION.flatMap(({ entries }) => entries).filter(isGroup).length).toBeGreaterThan(5);
 });

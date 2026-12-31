@@ -1,5 +1,7 @@
-import { Bell, Building2, ChevronDown, LogOut, PanelLeft } from "lucide-react";
+import { Bell, Building2, ChevronDown, LogOut, PanelLeft, Plus } from "lucide-react";
+import { Fragment, Suspense, lazy, useState } from "react";
 import { Link } from "react-router";
+import { LoadingSkeleton } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -13,7 +15,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useSignOut } from "@/features/auth";
 import { useMembership } from "@/lib/permissions";
 import { useSession } from "@/lib/session";
-import { GlobalSearch } from "./global-search";
+import { useQuickActions } from "@/navigation";
+import { CommandCentre } from "./command-centre";
+
+// With the code of the dashboard, which is not needed before somebody looks.
+const Attention = lazy(async () => ({ default: (await import("@/features/dashboard")).Attention }));
 
 const initials = (name: string) =>
   name
@@ -21,6 +27,53 @@ const initials = (name: string) =>
     .slice(0, 2)
     .map((word) => word.charAt(0).toUpperCase())
     .join("");
+
+/** What the user may start, from every page. */
+function NewMenu() {
+  const actions = useQuickActions();
+  if (actions.length === 0) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" aria-label="Create new" className="max-sm:size-(--control-height) max-sm:px-0">
+          <Plus /> <span className="hidden sm:inline">New</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        {actions.map(({ to, label, icon: Icon, isDaily }, index) => (
+          <Fragment key={to}>
+            {!isDaily && actions[index - 1]?.isDaily && <DropdownMenuSeparator />}
+            <DropdownMenuItem asChild>
+              <Link to={to}>
+                <Icon /> {label}
+              </Link>
+            </DropdownMenuItem>
+          </Fragment>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** What waits for somebody, from every page. Nothing is sent to the user; this is looked up when it is opened. */
+function AttentionMenu() {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <Popover open={isOpen} onOpenChange={setIsOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label="Needs attention">
+          <Bell />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" aria-label="Needs attention" className="w-88 max-w-[calc(100vw-1rem)] p-0">
+        <p className="border-b px-4 py-3 text-sm font-semibold">Needs attention</p>
+        <Suspense fallback={<LoadingSkeleton lines={3} />}>
+          <Attention onOpen={() => setIsOpen(false)} />
+        </Suspense>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 export function AppHeader({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   const state = useSession();
@@ -30,7 +83,7 @@ export function AppHeader({ onToggleSidebar }: { onToggleSidebar: () => void }) 
   const { user, memberships } = state.profile;
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3 sm:px-4">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-card/95 px-3 backdrop-blur sm:px-4">
       <Button variant="ghost" size="icon" aria-label="Toggle navigation" onClick={onToggleSidebar}>
         <PanelLeft />
       </Button>
@@ -40,18 +93,9 @@ export function AppHeader({ onToggleSidebar }: { onToggleSidebar: () => void }) 
           {membership.businessName}
         </span>
       </p>
-      <GlobalSearch />
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label="Notifications">
-            <Bell />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="text-sm">
-          <p className="font-medium">Notifications</p>
-          <p className="mt-1 text-muted-foreground">Coming soon. There are no notifications in this version.</p>
-        </PopoverContent>
-      </Popover>
+      <CommandCentre />
+      <NewMenu />
+      <AttentionMenu />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" className="px-1.5" aria-label={`Account of ${user.name}`}>

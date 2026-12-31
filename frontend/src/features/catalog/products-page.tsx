@@ -1,4 +1,4 @@
-import { Eye, Pencil, Plus, Power } from "lucide-react";
+import { Boxes, Eye, Pencil, Plus, Power } from "lucide-react";
 import { Link } from "react-router";
 import type { Column } from "@/components/shared/data-table";
 import { PageHeader } from "@/components/shared/page-header";
@@ -7,6 +7,7 @@ import { RecordSelect } from "@/components/shared/record-select";
 import { ResourceList } from "@/components/shared/resource-list";
 import { RowActions } from "@/components/shared/row-actions";
 import { STATUS_OPTIONS } from "@/components/shared/options";
+import { RowLink } from "@/components/shared/row-link";
 import { FilterDropdown } from "@/components/shared/simple-select";
 import { EmptyState } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -33,9 +34,7 @@ export function ProductsPage() {
       isFlexible: true,
       cell: ({ id, name, brand, productCode }) => (
         <>
-          <Link to={`/products/${id}`} className="block truncate font-medium text-foreground hover:underline">
-            {name}
-          </Link>
+          <RowLink to={`/products/${id}`}>{name}</RowLink>
           <span className="block truncate text-xs text-muted-foreground">
             <span className="@2xl:hidden">{productCode} </span>
             {brand?.name}
@@ -73,7 +72,7 @@ export function ProductsPage() {
       id: "sellingPrice",
       header: "Selling price",
       align: "right",
-      cell: ({ sellingPrice }) => formatUnitPrice(sellingPrice),
+      cell: ({ sellingPrice }) => <span className="font-semibold">{formatUnitPrice(sellingPrice)}</span>,
     },
     {
       id: "mrp",
@@ -95,6 +94,13 @@ export function ProductsPage() {
               <Eye /> View
             </Link>
           </DropdownMenuItem>
+          <PermissionGuard require={["inventory:view"]}>
+            <DropdownMenuItem asChild>
+              <Link to={`/stock/${product.id}`}>
+                <Boxes /> Stock
+              </Link>
+            </DropdownMenuItem>
+          </PermissionGuard>
           {actions.canEdit && (
             <DropdownMenuItem asChild>
               <Link to={`/products/${product.id}/edit`}>

@@ -206,7 +206,7 @@ describe("new receipt", () => {
     await record(user);
     await screen.findByText("RCT/26-27/00001 is recorded");
     expect(screen.queryByRole("link", { name: "Open the receipt" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Debtor ledger" })).toBeInTheDocument();
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "Debtor ledger" })).toBeInTheDocument();
     expect(api.to("GET /payments/receipt-1")).toHaveLength(0);
   });
 });

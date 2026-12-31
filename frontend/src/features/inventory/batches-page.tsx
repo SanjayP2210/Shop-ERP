@@ -106,7 +106,7 @@ export function BatchesPage() {
   return (
     <>
       <PageHeader
-        title="Batch and expiry"
+        title="Batches and expiry"
         description="Batches in the order in which they expire. The expiry date is the last day on which goods may be used."
       />
       <ResourceList

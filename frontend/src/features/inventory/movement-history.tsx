@@ -129,7 +129,7 @@ export function MovementHistory({
 
   return (
     <ResourceList
-      label="Stock movements"
+      label="Stock history"
       params={params}
       query={query}
       columns={columns}

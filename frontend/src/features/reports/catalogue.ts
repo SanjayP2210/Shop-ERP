@@ -108,13 +108,13 @@ export const REPORT_AREAS: readonly ReportArea[] = [
         require: VIEW_ACCOUNTS,
       },
       {
-        label: "Transfers",
+        label: "Account transfers",
         to: "/account-transfers",
         about: "Money moved between cash and bank accounts.",
         require: VIEW_ACCOUNTS,
       },
       {
-        label: "Adjustments",
+        label: "Account adjustments",
         to: "/account-adjustments",
         about: "Opening balances, count differences and money of the owner.",
         require: VIEW_ACCOUNTS,
@@ -131,7 +131,12 @@ export const REPORT_AREAS: readonly ReportArea[] = [
         about: "Quantity, average cost and value of each product.",
         require: ["inventory:view", "inventory:view-cost"],
       },
-      { label: "Stock list", to: "/stock", about: "How much there is of each product.", require: ["inventory:view"] },
+      {
+        label: "Available stock",
+        to: "/stock",
+        about: "How much there is of each product.",
+        require: ["inventory:view"],
+      },
       {
         label: "Low stock",
         to: "/low-stock",
@@ -139,13 +144,13 @@ export const REPORT_AREAS: readonly ReportArea[] = [
         require: ["inventory:view"],
       },
       {
-        label: "Batch and expiry",
+        label: "Batches and expiry",
         to: "/batches",
         about: "Batches that have expired or soon will.",
         require: ["inventory:view"],
       },
       {
-        label: "Stock movements",
+        label: "Stock history",
         to: "/stock-movements",
         about: "Everything that changed the stock of one product.",
         require: ["inventory:view", "products:view"],

@@ -10,9 +10,11 @@ import { PermissionGuard } from "@/components/shared/permission-guard";
 import { RecordSelect } from "@/components/shared/record-select";
 import { ResourceList } from "@/components/shared/resource-list";
 import { RowActions } from "@/components/shared/row-actions";
+import { RowLink } from "@/components/shared/row-link";
 import { FilterDropdown } from "@/components/shared/simple-select";
 import { EmptyState } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { SummaryFilter, SummaryFilters } from "@/components/shared/summary-filters";
 import { WhatsAppRowButton } from "@/components/shared/whatsapp-share-dialog";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -41,7 +43,7 @@ const FILTERS = {
 
 export function PurchaseBillsPage() {
   const params = useListParams({ sortable: SORTABLE, defaultOrder: "desc", filters: FILTERS });
-  const { status, paymentStatus } = params.filters;
+  const { status, paymentStatus, supplierId, dateFrom, dateTo } = params.filters;
   const query = bills.useList({
     ...params.query,
     // Nothing is owed for a draft, but the API would list it as unpaid.
@@ -57,9 +59,7 @@ export function PurchaseBillsPage() {
       isFlexible: true,
       cell: ({ id, supplierName, purchaseNumber, purchaseDate }) => (
         <>
-          <Link to={`/purchase-bills/${id}`} className="block truncate font-medium text-foreground hover:underline">
-            {supplierName}
-          </Link>
+          <RowLink to={`/purchase-bills/${id}`}>{supplierName}</RowLink>
           <DocumentNumber number={purchaseNumber} date={purchaseDate} />
         </>
       ),
@@ -74,7 +74,7 @@ export function PurchaseBillsPage() {
       id: "invoiceDate",
       header: "Bill date",
       sort: "invoiceDate",
-      hideBelow: "5xl",
+      hideBelow: "6xl",
       cell: ({ invoiceDate, modifiedBillDate }) => (
         <>
           {formatDate(invoiceDate)}
@@ -98,11 +98,20 @@ export function PurchaseBillsPage() {
         id: "taxable",
         header: "Taxable",
         align: "right",
-        hideBelow: "5xl",
+        hideBelow: "6xl",
         cell: ({ taxableAmount }) => formatAmount(taxableAmount),
       },
-      { id: "gst", header: "GST", align: "right", hideBelow: "5xl", cell: ({ totalTax }) => formatAmount(totalTax) },
-      { id: "total", header: "Total", align: "right", cell: ({ grandTotal }) => formatAmount(grandTotal) },
+      {
+        id: "total",
+        header: "Bill amount",
+        align: "right",
+        cell: ({ grandTotal, totalTax }) => (
+          <>
+            <span className="font-semibold">{formatAmount(grandTotal)}</span>
+            <span className="hidden text-xs text-muted-foreground @3xl:block">GST {formatAmount(totalTax)}</span>
+          </>
+        ),
+      },
       {
         id: "outstanding",
         header: "Outstanding",
@@ -170,6 +179,25 @@ export function PurchaseBillsPage() {
         description="Invoices of creditors. Confirming one brings its goods into stock."
         actions={addButton}
       />
+      <SummaryFilters label="Purchase bills by state">
+        <SummaryFilter label="All bills" path="/purchase-bills" filters={{}} params={params} />
+        <SummaryFilter label="Drafts" path="/purchase-bills" filters={{ status: "DRAFT" }} params={params} />
+        <SummaryFilter
+          label="Unpaid"
+          tone="bad"
+          path="/purchase-bills"
+          // Nothing is owed for a draft, but the API would count it as unpaid.
+          filters={{ status: "CONFIRMED", paymentStatus: "UNPAID" }}
+          params={params}
+        />
+        <SummaryFilter
+          label="Partly paid"
+          tone="warning"
+          path="/purchase-bills"
+          filters={{ status: "CONFIRMED", paymentStatus: "PARTIALLY_PAID" }}
+          params={params}
+        />
+      </SummaryFilters>
       <ResourceList
         label="Purchase bills"
         searchLabel="Search by number, invoice or creditor"
@@ -192,20 +220,27 @@ export function PurchaseBillsPage() {
               onChange={(value) => params.setFilter("paymentStatus", value)}
               options={PAYMENT_OPTIONS}
             />
-            <PermissionGuard require={["suppliers:view"]}>
-              <RecordSelect
-                resource={suppliers}
-                label="Creditor"
-                noneLabel="All creditors"
-                placeholder="All creditors"
-                value={params.filters.supplierId ?? ""}
-                onChange={(id) => params.setFilter("supplierId", id)}
-                className="w-48"
-              />
-            </PermissionGuard>
-            <DateRangeFilter from={params.filters.dateFrom} to={params.filters.dateTo} onChange={params.setFilter} />
           </>
         }
+        moreFilters={{
+          active: [supplierId, dateFrom, dateTo].filter(Boolean).length,
+          children: (
+            <>
+              <PermissionGuard require={["suppliers:view"]}>
+                <RecordSelect
+                  resource={suppliers}
+                  label="Creditor"
+                  noneLabel="All creditors"
+                  placeholder="All creditors"
+                  value={supplierId ?? ""}
+                  onChange={(id) => params.setFilter("supplierId", id)}
+                  className="w-48"
+                />
+              </PermissionGuard>
+              <DateRangeFilter from={dateFrom} to={dateTo} onChange={params.setFilter} />
+            </>
+          ),
+        }}
         empty={
           <EmptyState title="No purchase bills yet" action={addButton}>
             Enter the invoice of a creditor to bring goods into stock.

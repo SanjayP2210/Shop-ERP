@@ -126,7 +126,7 @@ describe("sales bill list", () => {
     for (const text of ["INV/26-27/00001", "₹2,580.36", "₹309.64", "₹2,890.00", "Unpaid", "Not dispatched"]) {
       expect(row).toHaveTextContent(text);
     }
-    expect(api.to("GET /sales")[0]?.query).toEqual({
+    expect(api.toList("GET /sales")[0]?.query).toEqual({
       page: "1",
       pageSize: "25",
       sortBy: "createdAt",
@@ -141,6 +141,7 @@ describe("sales bill list", () => {
     await waitFor(() => expect(last()).toMatchObject({ search: "INV" }));
     await user.click(screen.getByRole("combobox", { name: "Dispatch" }));
     await user.click(await screen.findByRole("option", { name: "Partly dispatched" }));
+    await user.click(screen.getByRole("button", { name: "More filters" }));
     await user.click(screen.getByRole("combobox", { name: "Debtor" }));
     await user.click(await screen.findByRole("option", { name: /Example Hospital/ }));
     await user.type(screen.getByLabelText("To"), "2026-12-31");

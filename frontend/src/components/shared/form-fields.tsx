@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { SURFACE } from "./panel";
 
 interface FieldTexts {
   label: string;
@@ -63,7 +64,7 @@ export function TextField({
       {(control) => (
         <div className="relative">
           {prefix && (
-            <span aria-hidden className="absolute top-2 left-3 text-sm text-muted-foreground">
+            <span aria-hidden className="absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">
               {prefix}
             </span>
           )}
@@ -146,7 +147,7 @@ export function FormSection({
   children: ReactNode;
 }) {
   return (
-    <section aria-label={title} className="rounded-lg border bg-card p-5 shadow-xs">
+    <section aria-label={title} className={cn(SURFACE, "p-5")}>
       <h2 className="font-semibold">{title}</h2>
       {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
       <div className={cn("mt-4", isGrid && "grid gap-4 sm:grid-cols-2 lg:grid-cols-3")}>{children}</div>

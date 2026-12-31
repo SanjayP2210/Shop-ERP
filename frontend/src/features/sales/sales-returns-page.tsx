@@ -9,6 +9,7 @@ import { PermissionGuard } from "@/components/shared/permission-guard";
 import { RecordSelect } from "@/components/shared/record-select";
 import { ResourceList } from "@/components/shared/resource-list";
 import { RowActions } from "@/components/shared/row-actions";
+import { RowLink } from "@/components/shared/row-link";
 import { FilterDropdown } from "@/components/shared/simple-select";
 import { EmptyState } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -44,9 +45,7 @@ export function SalesReturnsPage() {
       isFlexible: true,
       cell: ({ id, sale, returnNumber, returnDate }) => (
         <>
-          <Link to={`/sales-returns/${id}`} className="block truncate font-medium text-foreground hover:underline">
-            {sale.customerName}
-          </Link>
+          <RowLink to={`/sales-returns/${id}`}>{sale.customerName}</RowLink>
           <DocumentNumber number={returnNumber} date={returnDate} />
         </>
       ),

@@ -1,4 +1,4 @@
-import { Trash2 } from "lucide-react";
+import { ScanBarcode, Trash2 } from "lucide-react";
 import { type KeyboardEvent, useRef, useState } from "react";
 import {
   type Control,
@@ -74,7 +74,7 @@ function LineAmount({ control, index }: { control: Control<SaleForm, unknown, Sa
   // The line that was just removed is watched once more.
   const line = useWatch({ control, name: `items.${index}` }) as SaleLineForm | undefined;
   const amount = line && lineAmount(line);
-  return <span className="font-medium tabular-nums">{amount === undefined ? NO_VALUE : formatMoney(amount)}</span>;
+  return <span className="font-semibold tabular-nums">{amount === undefined ? NO_VALUE : formatMoney(amount)}</span>;
 }
 
 /** What is in stock of the product, or of its batch. Saving a draft is possible without stock. */
@@ -140,26 +140,28 @@ function ReasonField({ form: { control }, index, error }: { form: Form; index: n
   if (!line || !isZeroRate(line.gstRate)) return null;
   const { noGstReason, gstRate } = line.product;
   if (noGstReason && isZeroRate(gstRate ?? "")) {
-    return <p className="self-center text-xs text-muted-foreground">No GST: {reasonLabel(noGstReason)}</p>;
+    return <p className="col-span-full text-xs text-muted-foreground">No GST: {reasonLabel(noGstReason)}</p>;
   }
   return (
-    <Controller
-      control={control}
-      name={`items.${index}.gstTreatment`}
-      render={({ field }) => (
-        <NoGstReasonField
-          value={field.value}
-          onChange={field.onChange}
-          disabled={!canChangeRate}
-          hint={
-            canChangeRate
-              ? "Needed before an invoice under GST is confirmed. What the product says counts first"
-              : "An owner or admin has to say it, here or in the product"
-          }
-          error={error}
-        />
-      )}
-    />
+    <div className="col-span-full max-w-sm">
+      <Controller
+        control={control}
+        name={`items.${index}.gstTreatment`}
+        render={({ field }) => (
+          <NoGstReasonField
+            value={field.value}
+            onChange={field.onChange}
+            disabled={!canChangeRate}
+            hint={
+              canChangeRate
+                ? "Needed before an invoice under GST is confirmed. What the product says counts first"
+                : "An owner or admin has to say it, here or in the product"
+            }
+            error={error}
+          />
+        )}
+      />
+    </div>
   );
 }
 
@@ -201,19 +203,20 @@ function Line({
   };
   return (
     <li aria-label={`Line ${index + 1}: ${product.name}`} className="@container py-4 first:pt-0" onKeyDown={onKeyDown}>
-      <div className="mb-3 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium">
+      {/* Narrow: the product above its fields. Wide: everything in one row, so that many products stay in sight. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,32rem)_auto]">
+        <div className="min-w-0 @4xl:pt-1">
+          <p className="line-clamp-2 text-sm font-medium">
             <span className="mr-2 text-muted-foreground">{index + 1}.</span>
             {product.name}
           </p>
-          <p className="truncate text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             {[product.code, product.unit, mrp && `MRP ${formatUnitPrice(mrp)}`].filter(Boolean).join(" · ")}
           </p>
           {canViewStock && <StockNote control={control} index={index} product={product} productId={productId} />}
           {errors?.productId?.message && <p className="text-xs text-destructive">{errors.productId.message}</p>}
         </div>
-        <div className="flex shrink-0 items-center gap-2 text-sm">
+        <div className="flex shrink-0 items-center gap-1 text-sm @4xl:order-last @4xl:min-w-32 @4xl:justify-end @4xl:pt-7">
           <LineAmount control={control} index={index} />
           <Button
             type="button"
@@ -225,67 +228,72 @@ function Line({
             <Trash2 />
           </Button>
         </div>
-      </div>
-      <div className="grid grid-cols-2 items-start gap-3 @xl:grid-cols-4 @3xl:grid-cols-6">
-        {hasBatch && (
-          <FormField
-            label="Batch"
+        <div className="col-span-2 grid grid-cols-2 items-start gap-3 @md:grid-cols-4 @4xl:col-span-1">
+          {hasBatch && (
+            <FormField
+              label="Batch"
+              required
+              error={errors?.batchId?.message}
+              hint={canViewStock ? undefined : "Your role does not show batches"}
+              className="col-span-full"
+            >
+              {(props) =>
+                // The picker asks for batches even while disabled, which the API would refuse.
+                !canViewStock ? (
+                  <Input {...props} disabled />
+                ) : (
+                  <Controller
+                    control={control}
+                    name={`items.${index}.batchId`}
+                    render={({ field }) => (
+                      <BatchSelect
+                        {...props}
+                        sellable
+                        productId={productId}
+                        placeholder="Choose the batch…"
+                        value={field.value}
+                        triggerRef={field.ref}
+                        onChange={(id, batch) => {
+                          field.onChange(id);
+                          setValue(`items.${index}.mrp`, batch?.mrp ?? product.mrp ?? "");
+                          setValue(`items.${index}.product.batchNumber`, batch?.batchNumber);
+                          setValue(`items.${index}.product.expiryDate`, batch?.expiryDate);
+                        }}
+                      />
+                    )}
+                  />
+                )
+              }
+            </FormField>
+          )}
+          <DecimalField
+            label={`Quantity (${product.unit})`}
             required
-            error={errors?.batchId?.message}
-            hint={canViewStock ? undefined : "Your role does not show batches"}
-            className="col-span-2"
-          >
-            {(props) =>
-              // The picker asks for batches even while disabled, which the API would refuse.
-              !canViewStock ? (
-                <Input {...props} disabled />
-              ) : (
-                <Controller
-                  control={control}
-                  name={`items.${index}.batchId`}
-                  render={({ field }) => (
-                    <BatchSelect
-                      {...props}
-                      sellable
-                      productId={productId}
-                      placeholder="Choose the batch…"
-                      value={field.value}
-                      triggerRef={field.ref}
-                      onChange={(id, batch) => {
-                        field.onChange(id);
-                        setValue(`items.${index}.mrp`, batch?.mrp ?? product.mrp ?? "");
-                        setValue(`items.${index}.product.batchNumber`, batch?.batchNumber);
-                        setValue(`items.${index}.product.expiryDate`, batch?.expiryDate);
-                      }}
-                    />
-                  )}
-                />
-              )
-            }
-          </FormField>
-        )}
-        <DecimalField
-          label={`Quantity (${product.unit})`}
-          required
-          error={errors?.quantity?.message}
-          {...register(`items.${index}.quantity`)}
-        />
-        <PriceField form={form} index={index} error={errors?.unitPrice?.message} pricesIncludeTax={pricesIncludeTax} />
-        <DecimalField
-          label="GST rate (%)"
-          required
-          readOnly={!canChangeRate}
-          hint={canChangeRate ? undefined : "That of the product"}
-          error={errors?.gstRate?.message}
-          {...register(`items.${index}.gstRate`)}
-        />
-        <ReasonField form={form} index={index} error={errors?.gstTreatment?.message} />
-        <DecimalField
-          label="Line discount"
-          prefix="₹"
-          error={errors?.discountAmount?.message}
-          {...register(`items.${index}.discountAmount`)}
-        />
+            error={errors?.quantity?.message}
+            {...register(`items.${index}.quantity`)}
+          />
+          <PriceField
+            form={form}
+            index={index}
+            error={errors?.unitPrice?.message}
+            pricesIncludeTax={pricesIncludeTax}
+          />
+          <DecimalField
+            label="GST rate (%)"
+            required
+            readOnly={!canChangeRate}
+            hint={canChangeRate ? undefined : "That of the product"}
+            error={errors?.gstRate?.message}
+            {...register(`items.${index}.gstRate`)}
+          />
+          <DecimalField
+            label="Line discount"
+            prefix="₹"
+            error={errors?.discountAmount?.message}
+            {...register(`items.${index}.discountAmount`)}
+          />
+          <ReasonField form={form} index={index} error={errors?.gstTreatment?.message} />
+        </div>
       </div>
     </li>
   );
@@ -309,7 +317,7 @@ export function SalesLines({ form, basis }: { form: Form; basis: PriceBasis }) {
       description="Search by name or code. Press Enter in a line to add the next product."
     >
       {fields.length > 0 && (
-        <ol className="mb-4 divide-y border-b">
+        <ol className="mb-4 divide-y border-b" aria-label="Products of the bill">
           {fields.map((field, index) => (
             <Line
               key={field.id}
@@ -331,11 +339,12 @@ export function SalesLines({ form, basis }: { form: Form; basis: PriceBasis }) {
         resource={products}
         status="ACTIVE"
         label="Add product"
-        placeholder="Add a product…"
+        placeholder="Search or scan a product to add it…"
+        icon={ScanBarcode}
         value=""
         triggerRef={picker}
         keepFocus
-        className="max-w-xl"
+        className="h-11 border-primary/50"
         aria-invalid={Boolean(problem)}
         describe={({ productCode, unit, sellingPrice, mrp }) =>
           [productCode, unit.symbol, `Price ${formatUnitPrice(sellingPrice)}`, mrp && `MRP ${formatUnitPrice(mrp)}`]

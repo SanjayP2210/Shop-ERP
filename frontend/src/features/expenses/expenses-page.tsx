@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { PermissionGuard } from "@/components/shared/permission-guard";
 import { PostingFilters } from "@/components/shared/posting-filters";
 import { ResourceList } from "@/components/shared/resource-list";
+import { RowLink } from "@/components/shared/row-link";
 import { FilterDropdown } from "@/components/shared/simple-select";
 import { EmptyState } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -75,9 +76,7 @@ function ExpenseTable() {
       isFlexible: true,
       cell: ({ id, category, expenseNumber, expenseDate, payeeName, description, status }) => (
         <>
-          <Link to={`/expenses/${id}`} className="block truncate font-medium hover:underline">
-            {category.name}
-          </Link>
+          <RowLink to={`/expenses/${id}`}>{category.name}</RowLink>
           <RecordNumber number={expenseNumber} date={expenseDate} status={status}>
             <span className="@3xl:hidden">{(payeeName ?? description) && ` · ${payeeName ?? description}`}</span>
           </RecordNumber>

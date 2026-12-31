@@ -1,4 +1,4 @@
-import { Check, ChevronsUpDown, Plus } from "lucide-react";
+import { Check, ChevronsUpDown, type LucideIcon, Plus } from "lucide-react";
 import { type Ref, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ export function Combobox({
   message,
   disabled,
   className,
+  icon: Icon,
   triggerRef,
   keepFocus = false,
   onAdd,
@@ -41,6 +42,8 @@ export function Combobox({
   message?: string;
   disabled?: boolean;
   className?: string;
+  /** Before the text, to say what is searched for. */
+  icon?: LucideIcon;
   triggerRef?: Ref<HTMLButtonElement>;
   /** Leaves the focus where the caller puts it after a choice, instead of returning it to the button. */
   keepFocus?: boolean;
@@ -102,7 +105,10 @@ export function Combobox({
           className={cn("w-full justify-between bg-card font-normal", !selected && "text-muted-foreground", className)}
           {...aria}
         >
-          <span className="truncate">{selected ?? placeholder}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            {Icon && <Icon className="text-muted-foreground" aria-hidden />}
+            <span className="truncate">{selected ?? placeholder}</span>
+          </span>
           <ChevronsUpDown className="opacity-50" aria-hidden />
         </Button>
       </PopoverTrigger>

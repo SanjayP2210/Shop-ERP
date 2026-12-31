@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -29,15 +29,26 @@ const HIDE = {
   "3xl": "hidden @3xl:table-cell",
   "4xl": "hidden @4xl:table-cell",
   "5xl": "hidden @5xl:table-cell",
+  "6xl": "hidden @6xl:table-cell",
 };
 
 const style = ({ align, isFlexible, hideBelow }: Pick<Column<unknown>, "align" | "isFlexible" | "hideBelow">) =>
   cn(
-    "px-3 first:pl-4 last:pr-4",
-    isFlexible && "w-full max-w-0 min-w-28 @4xl:w-2/5",
+    "px-2.5 first:pl-4 last:pr-4",
+    isFlexible && "w-full max-w-0 min-w-32 @2xl:min-w-40",
     align === "right" && "text-right tabular-nums",
     hideBelow && HIDE[hideBelow],
   );
+
+/**
+ * Opens the record of a row, if the row has a `RowLink` and the click was not meant for something else in it. Clicks in
+ * menus and dialogs of the row arrive here too, although they are elsewhere on the page.
+ */
+function openRow({ currentTarget, target }: MouseEvent<HTMLTableRowElement>) {
+  if (!(target instanceof Element) || !currentTarget.contains(target)) return;
+  if (target.closest("a, button, input, label, [role=combobox]") || window.getSelection()?.toString()) return;
+  currentTarget.querySelector<HTMLAnchorElement>("a[data-row-link]")?.click();
+}
 
 /** The table of every list: rows, or why there are none. */
 export function DataTable<Row, Sort extends string = never>({
@@ -72,7 +83,7 @@ export function DataTable<Row, Sort extends string = never>({
     <div className="@container">
       <Table aria-label={label} aria-busy={!rows || isRefreshing}>
         <TableHeader>
-          <TableRow className="bg-muted/40 hover:bg-muted/40">
+          <TableRow className="bg-muted/60 hover:bg-muted/60">
             {columns.map((column) => {
               const sorted = column.sort && sort?.by === column.sort ? sort.order : undefined;
               const Icon = sorted === "asc" ? ArrowUp : sorted === "desc" ? ArrowDown : ChevronsUpDown;
@@ -102,9 +113,9 @@ export function DataTable<Row, Sort extends string = never>({
         <TableBody className={cn("transition-opacity", isRefreshing && "opacity-50")}>
           {rows
             ? rows.map((row) => (
-                <TableRow key={rowKey(row)}>
+                <TableRow key={rowKey(row)} className="has-[a[data-row-link]]:cursor-pointer" onClick={openRow}>
                   {columns.map((column) => (
-                    <TableCell key={column.id} className={cn(style(column), "py-2.5")}>
+                    <TableCell key={column.id} className={cn(style(column), "py-3")}>
                       {column.cell(row)}
                     </TableCell>
                   ))}
@@ -113,7 +124,7 @@ export function DataTable<Row, Sort extends string = never>({
             : Array.from({ length: skeletonRows }, (_, index) => (
                 <TableRow key={index}>
                   {columns.map((column) => (
-                    <TableCell key={column.id} className={cn(style(column), "py-3")}>
+                    <TableCell key={column.id} className={cn(style(column), "py-4")}>
                       <Skeleton className="h-4 w-full max-w-32" />
                     </TableCell>
                   ))}

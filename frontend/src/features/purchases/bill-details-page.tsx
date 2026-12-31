@@ -7,6 +7,7 @@ import { AmountSummary, Row } from "@/components/shared/amounts";
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionGuard } from "@/components/shared/permission-guard";
 import { PrintedBill } from "@/components/shared/printed-bill";
+import { RowLink } from "@/components/shared/row-link";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { useDraftActions } from "@/components/shared/use-draft-actions";
@@ -155,9 +156,7 @@ function ReturnsOfBill({ bill }: { bill: BillDetails }) {
             header: "Return",
             isFlexible: true,
             cell: ({ id, returnNumber }) => (
-              <Link to={`/purchase-returns/${id}`} className="block truncate font-medium hover:underline">
-                {returnNumber ?? NO_NUMBER}
-              </Link>
+              <RowLink to={`/purchase-returns/${id}`}>{returnNumber ?? NO_NUMBER}</RowLink>
             ),
           },
           { id: "date", header: "Date", hideBelow: "sm", cell: ({ returnDate }) => formatDate(returnDate) },

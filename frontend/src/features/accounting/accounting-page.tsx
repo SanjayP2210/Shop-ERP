@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { type Column, DataTable } from "@/components/shared/data-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { PermissionGuard } from "@/components/shared/permission-guard";
+import { RowLink } from "@/components/shared/row-link";
 import { StatCard } from "@/components/shared/stat-card";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
@@ -53,9 +54,7 @@ const COLUMNS: Column<Payment>[] = [
     isFlexible: true,
     cell: ({ id, party, paymentNumber }) => (
       <>
-        <Link to={`/payments/${id}`} className="block truncate font-medium hover:underline">
-          {party.name}
-        </Link>
+        <RowLink to={`/payments/${id}`}>{party.name}</RowLink>
         <span className="block truncate text-xs text-muted-foreground">{paymentNumber}</span>
       </>
     ),
@@ -103,7 +102,7 @@ export function AccountingPage() {
   const can = useCan();
   return (
     <>
-      <PageHeader title="Accounting" description="What is owed, and the money that was recorded." />
+      <PageHeader title="Accounting overview" description="What is owed, and the money that was recorded." />
       <div className="mb-5 flex flex-wrap gap-2">
         {TYPES.map((type) => (
           <PermissionGuard key={type} require={requirementOf(MONEY[type].createNeeds)}>

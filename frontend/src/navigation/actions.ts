@@ -1,0 +1,145 @@
+import {
+  ArrowLeftRight,
+  ClipboardList,
+  FilePlus,
+  HandCoins,
+  type LucideIcon,
+  Package,
+  PackageCheck,
+  ShoppingCart,
+  SlidersHorizontal,
+  Truck,
+  Undo2,
+  UserPlus,
+  Wallet,
+} from "lucide-react";
+import type { NavigationPage } from "./pages";
+
+/** Something to do, on a page of its own. */
+export interface QuickAction extends NavigationPage {
+  icon: LucideIcon;
+  /** Part of everyday work, so it is on the dashboard and first in the search. */
+  isDaily?: boolean;
+}
+
+/** What users start most, in the order of a day in the shop. Paths and permissions are those of `app/routes.tsx`. */
+export const QUICK_ACTIONS: readonly QuickAction[] = [
+  {
+    label: "Counter sale",
+    icon: ShoppingCart,
+    to: "/counter-sale",
+    about: "Sell to a customer in the shop",
+    require: ["sales:create", "customers:view", "products:view", "customers:create"],
+    keywords: "counter sell walk-in pos billing",
+    isDaily: true,
+  },
+  {
+    label: "New sales bill",
+    icon: FilePlus,
+    to: "/sales-bills/new",
+    about: "Bill a debtor from the list",
+    require: ["sales:create", "customers:view", "products:view"],
+    keywords: "create invoice credit sale",
+    isDaily: true,
+  },
+  {
+    label: "New purchase bill",
+    icon: ClipboardList,
+    to: "/purchase-bills/new",
+    about: "Enter the bill of a creditor",
+    require: ["purchases:create", "suppliers:view", "products:view"],
+    keywords: "create purchase invoice buy",
+    isDaily: true,
+  },
+  {
+    label: "Receive debtor payment",
+    icon: HandCoins,
+    to: "/customer-receipts/new",
+    about: "Record money from a debtor",
+    require: ["customer-receipts:create", "customers:view"],
+    keywords: "new customer receipt create collection debtor",
+    isDaily: true,
+  },
+  {
+    label: "Make creditor payment",
+    icon: Wallet,
+    to: "/supplier-payments/new",
+    about: "Record money paid to a creditor",
+    require: ["supplier-payments:create", "inventory:view-cost", "suppliers:view"],
+    keywords: "new supplier payment create pay creditor",
+    isDaily: true,
+  },
+  {
+    label: "Add product",
+    icon: Package,
+    to: "/products/new",
+    about: "With prices, GST and stock rules",
+    require: ["products:create"],
+    keywords: "new item create",
+    isDaily: true,
+  },
+  {
+    label: "Add debtor",
+    icon: UserPlus,
+    to: "/customers/new",
+    about: "Contact, GSTIN and addresses",
+    require: ["customers:create"],
+    keywords: "new create customer",
+  },
+  {
+    label: "Add creditor",
+    icon: Truck,
+    to: "/suppliers/new",
+    about: "Contact, GSTIN and address",
+    require: ["suppliers:create"],
+    keywords: "new create vendor supplier",
+  },
+  {
+    label: "New dispatch",
+    icon: PackageCheck,
+    to: "/dispatches/new",
+    about: "Send out the goods of a bill",
+    require: ["dispatches:create", "sales:view"],
+    keywords: "create delivery",
+  },
+  {
+    label: "New sales return",
+    icon: Undo2,
+    to: "/sales-returns/new",
+    about: "Take goods back from a debtor",
+    require: ["sales-returns:create", "sales:view"],
+    keywords: "create credit note",
+  },
+  {
+    label: "New purchase return",
+    icon: Undo2,
+    to: "/purchase-returns/new",
+    about: "Send goods back to a creditor",
+    require: ["purchase-returns:create", "purchases:view"],
+    keywords: "create debit note",
+  },
+  {
+    label: "New stock adjustment",
+    icon: SlidersHorizontal,
+    to: "/stock-adjustments/new",
+    about: "Opening stock, count, damage or loss",
+    require: ["inventory:view", "inventory:adjust", "products:view"],
+    keywords: "create stock correction",
+  },
+  {
+    label: "New expense",
+    icon: Wallet,
+    to: "/expenses/new",
+    about: "Rent, electricity and other costs",
+    require: ["expenses:create"],
+    keywords: "create spending",
+  },
+  {
+    label: "New account transfer",
+    icon: ArrowLeftRight,
+    to: "/account-transfers/new",
+    about: "Move money between own accounts",
+    require: ["account-transactions:create"],
+    keywords: "create deposit withdrawal",
+  },
+];

@@ -1,4 +1,11 @@
-import { type QueryClient, keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import * as z from "zod";
 import { ApiError, type FieldError, type QueryValues } from "./api-client";
 import { api } from "./session";
@@ -62,8 +69,11 @@ export function pageOf<Row>(
 export const getCount = async (path: string, query: QueryValues, signal?: AbortSignal): Promise<number> =>
   (await getPage(path, z.unknown(), { ...query, page: 1, pageSize: 1 }, signal)).total;
 
-export const useCount = (path: string, query: QueryValues = {}) =>
-  useQuery({ queryKey: [path, "count", query], queryFn: ({ signal }) => getCount(path, query, signal) });
+/** For several counts at once. Alone, `useCount` is simpler. */
+export const countQuery = (path: string, query: QueryValues = {}) =>
+  queryOptions({ queryKey: [path, "count", query], queryFn: ({ signal }) => getCount(path, query, signal) });
+
+export const useCount = (path: string, query: QueryValues = {}) => useQuery(countQuery(path, query));
 
 /**
  * Loads again what shows changed records.

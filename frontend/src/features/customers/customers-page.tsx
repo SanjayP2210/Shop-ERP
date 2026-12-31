@@ -5,7 +5,7 @@ export function CustomersPage() {
   return (
     <PartyListPage
       noun="customer"
-      title="Debtors"
+      title="Debtor list"
       description="Hospitals, clinics, doctors and everybody else who buys from the business."
       resource={customers}
     />

@@ -1,4 +1,5 @@
 import { History, Pencil, Power } from "lucide-react";
+import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { Detail, DetailsCard, DetailsList } from "@/components/shared/details";
 import { PageHeader } from "@/components/shared/page-header";
@@ -8,11 +9,14 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { formatPercent, formatTimestamp, formatUnitPrice } from "@/lib/format";
 import { isZeroRate, reasonLabel } from "@/lib/gst-treatment";
-import { products } from "./api";
+import { type Product, products } from "./api";
 import { useProductActions } from "./use-product-actions";
 import { PRODUCTS_CRUMB } from "./crumb";
 
-export function ProductDetailsPage() {
+/**
+ * @param more What other modules know about the product. The catalogue cannot ask them, because they build on it.
+ */
+export function ProductDetails({ more }: { more: (product: Product) => ReactNode }) {
   const { id = "" } = useParams();
   const { data: product, error, refetch } = products.useDetails(id);
   const actions = useProductActions();
@@ -88,6 +92,7 @@ export function ProductDetailsPage() {
           </DetailsList>
         </DetailsCard>
       </div>
+      {more(product)}
       {actions.dialog}
     </>
   );

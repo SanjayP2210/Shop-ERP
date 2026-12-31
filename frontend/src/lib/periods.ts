@@ -15,6 +15,12 @@ export const firstOfMonth = (date: string) => `${date.slice(0, 7)}-01`;
 /** From April to March, as in backend/src/modules/settings/financial-year.ts. */
 const financialYearOf = (date: string) => Number(date.slice(0, 4)) - (date.slice(5) < "04-01" ? 1 : 0);
 
+/** The financial year of a date as its documents name it, for example `2026-27`. */
+export function financialYearName(date: string): string {
+  const year = financialYearOf(date);
+  return `${year}-${String((year + 1) % 100).padStart(2, "0")}`;
+}
+
 const daysBefore = (date: string, days: number) => {
   const { year, month, day } = partsOf(date);
   return dateOf(year, month, day - days);

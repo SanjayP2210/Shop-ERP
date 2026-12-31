@@ -115,7 +115,7 @@ function useStockList<Row>(path: string, row: z.ZodType<Row>, query: QueryValues
   });
 }
 
-const STOCK = "/inventory/stock-status";
+export const STOCK = "/inventory/stock-status";
 const VALUATION = "/inventory/valuation";
 const BATCHES = "/inventory/batches";
 
@@ -195,7 +195,7 @@ async function findProduct<Row extends { productId: string }>(
     if (found) return found;
     if (page * PAGE_SIZE >= total) return null;
   }
-  throw new ApiError(0, "TOO_MANY_MATCHES", "Too many products have a similar name. Find it in the stock list.");
+  throw new ApiError(0, "TOO_MANY_MATCHES", "Too many products have a similar name. Find it under Available stock.");
 }
 
 export const useProductStock = (product: ProductName | undefined) =>

@@ -33,7 +33,7 @@ import {
 import { BalancesNow } from "./balances-now";
 import { ADJUSTMENT_KINDS, ADJUSTMENT_TYPE_OPTIONS, ENTRY_TYPES, formatChange, signedAmount } from "./labels";
 
-const CRUMB = { label: "Adjustments", to: "/account-adjustments" };
+const CRUMB = { label: "Account adjustments", to: "/account-adjustments" };
 
 const schemaFor = (today: string) =>
   z

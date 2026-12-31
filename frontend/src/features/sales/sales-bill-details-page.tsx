@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { PermissionGuard } from "@/components/shared/permission-guard";
 import { PrintedBill } from "@/components/shared/printed-bill";
 import { ReasonDialog } from "@/components/shared/reason-dialog";
+import { RowLink } from "@/components/shared/row-link";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { useDraftActions } from "@/components/shared/use-draft-actions";
@@ -158,11 +159,7 @@ function DispatchesOfSale({ sale }: { sale: SaleDetails }) {
             id: "number",
             header: "Dispatch",
             isFlexible: true,
-            cell: ({ id, dispatchNumber }) => (
-              <Link to={`/dispatches/${id}`} className="block truncate font-medium hover:underline">
-                {dispatchNumber}
-              </Link>
-            ),
+            cell: ({ id, dispatchNumber }) => <RowLink to={`/dispatches/${id}`}>{dispatchNumber}</RowLink>,
           },
           { id: "date", header: "Date", hideBelow: "sm", cell: ({ dispatchDate }) => formatDate(dispatchDate) },
           { id: "status", header: "Status", cell: ({ status }) => <StatusBadge status={status} /> },
@@ -195,11 +192,7 @@ function ReturnsOfSale({ query }: { query: ReturnType<typeof useReturnsOfSale> }
             id: "number",
             header: "Credit note",
             isFlexible: true,
-            cell: ({ id, returnNumber }) => (
-              <Link to={`/sales-returns/${id}`} className="block truncate font-medium hover:underline">
-                {returnNumber ?? NO_NUMBER}
-              </Link>
-            ),
+            cell: ({ id, returnNumber }) => <RowLink to={`/sales-returns/${id}`}>{returnNumber ?? NO_NUMBER}</RowLink>,
           },
           { id: "date", header: "Date", hideBelow: "sm", cell: ({ returnDate }) => formatDate(returnDate) },
           { id: "total", header: "Credit", align: "right", cell: ({ grandTotal }) => formatMoney(grandTotal) },

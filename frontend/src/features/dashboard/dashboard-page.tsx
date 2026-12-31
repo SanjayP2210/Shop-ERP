@@ -1,16 +1,24 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { Boxes, ClipboardList, HandCoins, Package, ShoppingCart, Truck, Users, Wallet } from "lucide-react";
-import type { ReactNode } from "react";
+import { Boxes, ClipboardList, HandCoins, Package, ShoppingCart, Truck, Users, Wallet, Warehouse } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router";
+import { cn } from "cn";
 import { type Column, DataTable } from "@/components/shared/data-table";
-import { PageHeader } from "@/components/shared/page-header";
+import { Panel, SURFACE } from "@/components/shared/panel";
 import { PermissionGuard } from "@/components/shared/permission-guard";
+import { RowLink } from "@/components/shared/row-link";
 import { StatCard } from "@/components/shared/stat-card";
 import { StatusBadge, StatusText } from "@/components/shared/status-badge";
-import { NO_VALUE, formatCount, formatDate, formatMoney, formatQuantity } from "@/lib/format";
-import { useMembership } from "@/lib/permissions";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { isPositive } from "@/lib/amounts";
+import { useToday } from "@/lib/business";
+import { NO_VALUE, formatCount, formatDate, formatLongDate, formatMoney, formatQuantity } from "@/lib/format";
+import { financialYearName } from "@/lib/periods";
+import { type Requirement, isAllowed, useAllowed, useMembership } from "@/lib/permissions";
 import { type Page, useCount } from "@/lib/resource";
 import { useSession } from "@/lib/session";
+import { useQuickActions } from "@/navigation";
 import {
   EXPIRY_DAYS,
   useExpiring,
@@ -23,6 +31,8 @@ import {
   useTodaysPurchases,
   useTodaysSales,
 } from "./api";
+import { Attention } from "./attention";
+import { useHasAttention } from "./tasks";
 
 const count = (value: number) => ({ value: formatCount(value) });
 const plural = (value: number, noun: string) => `${formatCount(value)} ${noun}${value === 1 ? "" : "s"}`;
@@ -56,12 +66,16 @@ function todaysTotal(noun: string) {
         };
 }
 
+/** The bills behind the figure of today. */
+const ofToday = (list: string, today: string | undefined) =>
+  today ? `${list}?${new URLSearchParams({ status: "CONFIRMED", dateFrom: today, dateTo: today }).toString()}` : list;
+
 function TodaysSalesCard() {
   return (
     <StatCard
       label="Today's sales"
       icon={ShoppingCart}
-      to="/sales-bills"
+      to={ofToday("/sales-bills", useToday())}
       query={useTodaysSales()}
       show={todaysTotal("invoice")}
     />
@@ -73,64 +87,66 @@ function TodaysPurchasesCard() {
     <StatCard
       label="Today's purchases"
       icon={ClipboardList}
-      to="/purchase-bills"
+      to={ofToday("/purchase-bills", useToday())}
       query={useTodaysPurchases()}
       show={todaysTotal("bill")}
     />
   );
 }
 
+/** What the pages behind the figures ask for, which is not always what the figures do. */
+const OUTSTANDING_PAGES = {
+  customers: "/customer-outstanding",
+  suppliers: "/supplier-outstanding",
+};
+
 function OutstandingCard({ kind, label }: { kind: "customers" | "suppliers"; label: string }) {
+  const canOpen = useAllowed(kind === "customers" ? [] : ["supplier-ledgers:view"]);
   return (
     <StatCard
       label={label}
       icon={kind === "customers" ? HandCoins : Wallet}
+      to={canOpen ? OUTSTANDING_PAGES[kind] : undefined}
       query={useOutstanding(kind)}
       show={({ due, credit, isComplete }) => ({
         value: `${isComplete ? "" : "At least "}${formatMoney(due)}`,
-        note: Number(credit) === 0 ? undefined : `Without unused advances and credits of ${formatMoney(credit)}`,
+        note: isPositive(credit) ? `Without unused advances and credits of ${formatMoney(credit)}` : undefined,
       })}
     />
   );
 }
 
-function Panel<Row>({
-  title,
+function RecordTable<Row>({
+  label,
   query,
   columns,
   rowKey,
   empty,
 }: {
-  title: string;
+  label: string;
   query: UseQueryResult<Page<Row>>;
   columns: readonly Column<Row>[];
   rowKey: (row: Row) => string;
   empty: string;
 }) {
-  const total = query.data?.total ?? 0;
-  const shown = query.data?.rows.length ?? 0;
   return (
-    <section aria-label={title} className="overflow-hidden rounded-lg border bg-card shadow-xs">
-      <div className="flex items-baseline justify-between gap-2 border-b px-4 py-3">
-        <h2 className="font-semibold">{title}</h2>
-        {total > shown && (
-          <span className="text-xs text-muted-foreground">
-            {shown} of {formatCount(total)}
-          </span>
-        )}
-      </div>
-      <DataTable
-        label={title}
-        columns={columns}
-        rows={query.data?.rows}
-        rowKey={rowKey}
-        error={query.error}
-        onRetry={() => void query.refetch()}
-        skeletonRows={3}
-        empty={<p className="px-4 py-8 text-center text-sm text-muted-foreground">{empty}</p>}
-      />
-    </section>
+    <DataTable
+      label={label}
+      columns={columns}
+      rows={query.data?.rows}
+      rowKey={rowKey}
+      error={query.error}
+      onRetry={() => void query.refetch()}
+      skeletonRows={3}
+      empty={<p className="px-4 py-8 text-center text-sm text-muted-foreground">{empty}</p>}
+    />
   );
+}
+
+/** How much of a longer list is shown. */
+function shownOf({ data }: UseQueryResult<Page<unknown>>) {
+  if (!data || data.total <= data.rows.length) return undefined;
+  return `${data.rows.length} of ${formatCount(data.total)}`;
 }
 
 /** What a row is about. The status is also here while the panel has no room for its column. */
@@ -160,8 +176,8 @@ const NO_NUMBER = "No number yet";
 
 function RecentSales() {
   return (
-    <Panel
-      title="Recent sales"
+    <RecordTable
+      label="Recent sales"
       query={useRecentSales()}
       rowKey={({ id }) => id}
       empty="No sales yet."
@@ -172,11 +188,7 @@ function RecentSales() {
           isFlexible: true,
           cell: ({ id, customerName, invoiceNumber, status }) => (
             <Subject
-              name={
-                <Link to={`/sales-bills/${id}`} className="hover:underline">
-                  {customerName}
-                </Link>
-              }
+              name={<RowLink to={`/sales-bills/${id}`}>{customerName}</RowLink>}
               detail={invoiceNumber ?? NO_NUMBER}
               status={status}
             />
@@ -192,8 +204,8 @@ function RecentSales() {
 
 function RecentPurchases() {
   return (
-    <Panel
-      title="Recent purchases"
+    <RecordTable
+      label="Recent purchases"
       query={useRecentPurchases()}
       rowKey={({ id }) => id}
       empty="No purchases yet."
@@ -204,11 +216,7 @@ function RecentPurchases() {
           isFlexible: true,
           cell: ({ id, supplierName, purchaseNumber, status }) => (
             <Subject
-              name={
-                <Link to={`/purchase-bills/${id}`} className="hover:underline">
-                  {supplierName}
-                </Link>
-              }
+              name={<RowLink to={`/purchase-bills/${id}`}>{supplierName}</RowLink>}
               detail={purchaseNumber ?? NO_NUMBER}
               status={status}
             />
@@ -226,75 +234,92 @@ function RecentPurchases() {
 function ProductName({ id, name }: { id: string; name: string }) {
   return (
     <PermissionGuard require={["products:view"]} fallback={name}>
-      <Link to={`/products/${id}`} className="hover:underline">
-        {name}
-      </Link>
+      <RowLink to={`/products/${id}`}>{name}</RowLink>
     </PermissionGuard>
   );
 }
 
 function LowStock() {
+  const query = useLowStock();
   return (
     <Panel
-      title="Low stock products"
-      query={useLowStock()}
-      rowKey={({ productId }) => productId}
-      empty="No product is at or below its minimum stock level."
-      columns={[
-        {
-          id: "product",
-          header: "Product",
-          isFlexible: true,
-          cell: ({ productId, name, productCode, availability }) => (
-            <Subject name={<ProductName id={productId} name={name} />} detail={productCode} status={availability} />
-          ),
-        },
-        {
-          id: "available",
-          header: "Available",
-          align: "right",
-          cell: ({ availableQuantity, unit }) => `${formatQuantity(availableQuantity)} ${unit}`,
-        },
-        {
-          id: "minimum",
-          header: "Minimum",
-          align: "right",
-          hideBelow: "md",
-          cell: ({ minimumStockLevel }) => (minimumStockLevel === null ? NO_VALUE : formatQuantity(minimumStockLevel)),
-        },
-        { ...status, cell: ({ availability }) => <StatusBadge status={availability} /> },
-      ]}
-    />
+      title={"Low stock products"}
+      note={shownOf(query)}
+      link={{ to: "/low-stock", label: "All low stock products" }}
+    >
+      <RecordTable
+        label={"Low stock products"}
+        query={query}
+        rowKey={({ productId }) => productId}
+        empty="No product is at or below its minimum stock level."
+        columns={[
+          {
+            id: "product",
+            header: "Product",
+            isFlexible: true,
+            cell: ({ productId, name, productCode, availability }) => (
+              <Subject name={<ProductName id={productId} name={name} />} detail={productCode} status={availability} />
+            ),
+          },
+          {
+            id: "available",
+            header: "Available",
+            align: "right",
+            cell: ({ availableQuantity, unit }) => `${formatQuantity(availableQuantity)} ${unit}`,
+          },
+          {
+            id: "minimum",
+            header: "Minimum",
+            align: "right",
+            hideBelow: "md",
+            cell: ({ minimumStockLevel }) =>
+              minimumStockLevel === null ? NO_VALUE : formatQuantity(minimumStockLevel),
+          },
+          { ...status, cell: ({ availability }) => <StatusBadge status={availability} /> },
+        ]}
+      />
+    </Panel>
   );
 }
 
 function Expiring() {
+  const query = useExpiring();
   return (
     <Panel
       title={`Expiring within ${EXPIRY_DAYS} days`}
-      query={useExpiring()}
-      rowKey={({ id }) => id}
-      empty={`No stock has expired or expires within ${EXPIRY_DAYS} days.`}
-      columns={[
-        {
-          id: "product",
-          header: "Product",
-          isFlexible: true,
-          cell: ({ product, batchNumber, status }) => (
-            <Subject name={<ProductName {...product} />} detail={`Batch ${batchNumber}`} status={status} />
-          ),
-        },
-        {
-          id: "quantity",
-          header: "Quantity",
-          align: "right",
-          hideBelow: "sm",
-          cell: ({ quantity, product }) => `${formatQuantity(quantity)} ${product.unit}`,
-        },
-        { id: "expiry", header: "Expires", cell: ({ expiryDate }) => (expiryDate ? formatDate(expiryDate) : NO_VALUE) },
-        status,
-      ]}
-    />
+      note={shownOf(query)}
+      link={{ to: "/batches", label: "All batches by expiry date" }}
+    >
+      <RecordTable
+        label={`Expiring within ${EXPIRY_DAYS} days`}
+        query={query}
+        rowKey={({ id }) => id}
+        empty={`No stock has expired or expires within ${EXPIRY_DAYS} days.`}
+        columns={[
+          {
+            id: "product",
+            header: "Product",
+            isFlexible: true,
+            cell: ({ product, batchNumber, status }) => (
+              <Subject name={<ProductName {...product} />} detail={`Batch ${batchNumber}`} status={status} />
+            ),
+          },
+          {
+            id: "quantity",
+            header: "Quantity",
+            align: "right",
+            hideBelow: "sm",
+            cell: ({ quantity, product }) => `${formatQuantity(quantity)} ${product.unit}`,
+          },
+          {
+            id: "expiry",
+            header: "Expires",
+            cell: ({ expiryDate }) => (expiryDate ? formatDate(expiryDate) : NO_VALUE),
+          },
+          status,
+        ]}
+      />
+    </Panel>
   );
 }
 
@@ -308,8 +333,8 @@ function RecentPayments({
   party: string;
 }) {
   return (
-    <Panel
-      title={title}
+    <RecordTable
+      label={title}
       query={useRecentPayments(type)}
       rowKey={({ id }) => id}
       empty={type === "CUSTOMER_RECEIPT" ? "No receipts yet." : "No payments yet."}
@@ -318,7 +343,13 @@ function RecentPayments({
           id: "party",
           header: party,
           isFlexible: true,
-          cell: (row) => <Subject name={row.party.name} detail={row.paymentNumber} status={row.status} />,
+          cell: ({ id, party, paymentNumber, status }) => (
+            <Subject
+              name={<RowLink to={`/payments/${id}`}>{party.name}</RowLink>}
+              detail={paymentNumber}
+              status={status}
+            />
+          ),
         },
         { id: "method", header: "Method", hideBelow: "3xl", cell: ({ paymentMethod }) => paymentMethod.name },
         { id: "date", header: "Date", hideBelow: "2xl", cell: ({ paymentDate }) => formatDate(paymentDate) },
@@ -329,13 +360,161 @@ function RecentPayments({
   );
 }
 
-export function DashboardPage() {
+interface Activity {
+  id: string;
+  label: string;
+  require: Requirement;
+  /** The page with all of them. */
+  to: string;
+  content: () => ReactNode;
+}
+
+const ACTIVITIES: readonly Activity[] = [
+  { id: "sales", label: "Sales", require: ["sales:view"], to: "/sales-bills", content: RecentSales },
+  { id: "purchases", label: "Purchases", require: ["purchases:view"], to: "/purchase-bills", content: RecentPurchases },
+  {
+    id: "receipts",
+    label: "Receipts",
+    require: ["payments:view"],
+    to: "/customer-receipts",
+    content: () => <RecentPayments type="CUSTOMER_RECEIPT" title="Recent debtor receipts" party="Debtor" />,
+  },
+  {
+    id: "payments",
+    label: "Payments",
+    require: ["payments:view"],
+    to: "/supplier-payments",
+    content: () => <RecentPayments type="SUPPLIER_PAYMENT" title="Recent creditor payments" party="Creditor" />,
+  },
+];
+
+/** The latest records, one kind at a time. Only the kind that is open is loaded. */
+function RecentActivity({ activities }: { activities: readonly Activity[] }) {
+  const [first] = activities;
+  const [chosen, setChosen] = useState(first?.id);
+  const open = activities.find(({ id }) => id === chosen) ?? first;
+  if (!open) return null;
+  return (
+    <section aria-label="Recent activity" className={cn(SURFACE, "overflow-hidden")}>
+      <Tabs value={open.id} onValueChange={setChosen}>
+        <div className="flex min-h-13 flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2">
+          <h2 className="font-semibold">Recent activity</h2>
+          <TabsList aria-label="Kind of activity">
+            {activities.map(({ id, label }) => (
+              <TabsTrigger key={id} value={id}>
+                {label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <Button asChild variant="link" size="sm" className="ml-auto px-0">
+            <Link to={open.to} aria-label={`All ${open.label.toLowerCase()}`}>
+              View all
+            </Link>
+          </Button>
+        </div>
+        {activities.map(({ id, content: Content }) => (
+          <TabsContent key={id} value={id}>
+            <Content />
+          </TabsContent>
+        ))}
+      </Tabs>
+    </section>
+  );
+}
+
+/** Part of the page of the stock, for the quick actions. */
+const VIEW_STOCK = {
+  label: "View stock",
+  about: "What can be sold now",
+  icon: Warehouse,
+  to: "/stock",
+};
+
+function QuickActions() {
+  const actions = useQuickActions().filter(({ isDaily }) => isDaily);
+  const canViewStock = useAllowed(["inventory:view"]);
+  const tiles = [...actions, ...(canViewStock ? [VIEW_STOCK] : [])];
+  if (tiles.length === 0) return null;
+  return (
+    <section aria-label="Quick actions" className="mb-6">
+      <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
+        {tiles.map(({ label, about, icon: Icon, to }, index) => (
+          <li key={to} className="flex">
+            <Link
+              to={to}
+              className={cn(
+                "flex w-full items-center gap-3 rounded-lg border p-3 shadow-xs transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                // One of them stands out: what the shop does all day.
+                index === 0
+                  ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90"
+                  : "bg-card hover:border-primary/40 hover:bg-accent",
+              )}
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  "flex size-9 shrink-0 items-center justify-center rounded-md",
+                  index === 0 ? "bg-white/15" : "bg-accent text-primary",
+                )}
+              >
+                <Icon className="size-4.5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm leading-tight font-semibold">{label}</span>
+                <span
+                  className={cn("hidden text-xs sm:block", index === 0 ? "text-white/90" : "text-muted-foreground")}
+                >
+                  {about}
+                </span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const greetingAt = (hour: number) => (hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening");
+
+function Welcome() {
   const state = useSession();
   const membership = useMembership();
+  const today = useToday();
   const name = state.status === "signed-in" ? state.profile.user.name : "";
+  useEffect(() => {
+    document.title = "Dashboard · Shop ERP";
+  }, []);
+  return (
+    <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-primary">Dashboard</p>
+        <h1 className="text-2xl leading-8 font-semibold tracking-tight break-words">
+          {greetingAt(new Date().getHours())}, {name}
+        </h1>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          This is {membership?.businessName} today, and what you can do next.
+        </p>
+      </div>
+      {today && (
+        <p className="text-sm text-muted-foreground sm:text-right">
+          <span className="block font-medium text-foreground">{formatLongDate(today)}</span>
+          Financial year {financialYearName(today)}
+        </p>
+      )}
+    </header>
+  );
+}
+
+/** Follows the permissions of the user, not the name of the role: what they may not see leaves no gap. */
+export function DashboardPage() {
+  const granted = useMembership()?.permissions ?? [];
+  const hasAttention = useHasAttention();
+  const activities = ACTIVITIES.filter(({ require }) => isAllowed(granted, require));
   return (
     <>
-      <PageHeader title="Dashboard" description={`Welcome, ${name}. This is ${membership?.businessName} today.`} />
+      <Welcome />
+      <QuickActions />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <PermissionGuard require={["sales:view"]}>
           <TodaysSalesCard />
@@ -349,6 +528,26 @@ export function DashboardPage() {
         <PermissionGuard require={["reports:view-financial", "inventory:view-cost"]}>
           <OutstandingCard kind="suppliers" label="Creditor outstanding" />
         </PermissionGuard>
+      </div>
+      <div className={cn("mt-5 grid items-start gap-5", hasAttention && activities.length > 0 && "xl:grid-cols-3")}>
+        {hasAttention && (
+          <Panel title="Needs attention" className="xl:order-last">
+            <Attention />
+          </Panel>
+        )}
+        {activities.length > 0 && (
+          <div className="min-w-0 xl:col-span-2">
+            <RecentActivity activities={activities} />
+          </div>
+        )}
+      </div>
+      <PermissionGuard require={["inventory:view"]}>
+        <div className="mt-5 grid items-start gap-5 xl:grid-cols-2">
+          <LowStock />
+          <Expiring />
+        </div>
+      </PermissionGuard>
+      <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <PermissionGuard require={["products:view"]}>
           <TotalCard label="Total products" path="/products" icon={Package} />
         </PermissionGuard>
@@ -360,22 +559,6 @@ export function DashboardPage() {
         </PermissionGuard>
         <PermissionGuard require={["suppliers:view"]}>
           <TotalCard label="Total creditors" path="/suppliers" icon={Truck} />
-        </PermissionGuard>
-      </div>
-      <div className="mt-5 grid items-start gap-5 xl:grid-cols-2">
-        <PermissionGuard require={["sales:view"]}>
-          <RecentSales />
-        </PermissionGuard>
-        <PermissionGuard require={["purchases:view"]}>
-          <RecentPurchases />
-        </PermissionGuard>
-        <PermissionGuard require={["inventory:view"]}>
-          <LowStock />
-          <Expiring />
-        </PermissionGuard>
-        <PermissionGuard require={["payments:view"]}>
-          <RecentPayments type="CUSTOMER_RECEIPT" title="Recent debtor receipts" party="Debtor" />
-          <RecentPayments type="SUPPLIER_PAYMENT" title="Recent creditor payments" party="Creditor" />
         </PermissionGuard>
       </div>
     </>

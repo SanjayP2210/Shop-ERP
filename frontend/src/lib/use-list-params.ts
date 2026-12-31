@@ -74,6 +74,7 @@ export function useListParams<Filter extends string, Sort extends string = never
   const setSearch = useCallback((search: string) => change({ search }, true), [change]);
 
   const { filters, ...rest } = current;
+  const names = Object.keys(allowed) as Filter[];
   const query: QueryValues = { ...rest, ...(!sortable && { sortOrder: undefined }), ...filters };
   return {
     ...current,
@@ -90,7 +91,16 @@ export function useListParams<Filter extends string, Sort extends string = never
         sortBy: by,
         sortOrder: current.sortBy !== by ? defaultOrder : current.sortOrder === "asc" ? "desc" : "asc",
       }),
-    clearFilters: () =>
-      change(Object.fromEntries(["search", ...Object.keys(allowed)].map((name) => [name, undefined]))),
+    clearFilters: () => change(Object.fromEntries(["search", ...names].map((name) => [name, undefined]))),
+    /** Exactly these filters, without a search. */
+    showOnly: (values: Partial<Record<Filter, string>>) =>
+      change(
+        Object.fromEntries<string | undefined>([
+          ["search", undefined],
+          ...names.map((name) => [name, values[name]] as const),
+        ]),
+      ),
+    isShowingOnly: (values: Partial<Record<Filter, string>>) =>
+      current.search === "" && names.every((name) => filters[name] === values[name]),
   };
 }

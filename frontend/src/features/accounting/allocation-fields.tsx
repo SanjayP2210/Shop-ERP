@@ -82,7 +82,7 @@ export function AllocationFields({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-9"
+                    className="h-(--control-height)"
                     aria-label={`Fill in ${name}`}
                     disabled={disabled || fill?.lessThanOrEqualTo(0)}
                     onClick={() => set(document, most)}

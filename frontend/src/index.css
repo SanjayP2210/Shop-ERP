@@ -2,37 +2,58 @@
 @import "tw-animate-css";
 @import "@fontsource-variable/inter";
 
-/* The light theme. A dark one only needs the same variables under .dark. */
+/*
+ * The design tokens. docs/ux-redesign/DESIGN-SYSTEM.md says when each is used. Components use these names and never a
+ * colour of their own. A dark theme only needs the same variables under .dark.
+ */
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --radius: 0.5rem;
-  --background: oklch(0.985 0.002 247.8);
-  --foreground: oklch(0.21 0.034 264.7);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.034 264.7);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.034 264.7);
-  --primary: oklch(0.511 0.096 186.4);
-  --primary-foreground: oklch(0.985 0.01 180);
-  --secondary: oklch(0.967 0.003 264.5);
-  --secondary-foreground: oklch(0.278 0.033 256.8);
-  --muted: oklch(0.967 0.003 264.5);
-  --muted-foreground: oklch(0.5 0.027 264.4);
-  --accent: oklch(0.967 0.01 200);
-  --accent-foreground: oklch(0.278 0.033 256.8);
-  --destructive: oklch(0.55 0.22 27.3);
-  --success: oklch(0.45 0.11 155);
-  --success-muted: oklch(0.96 0.035 160);
-  --warning: oklch(0.47 0.11 60);
-  --warning-muted: oklch(0.97 0.045 90);
-  --border: oklch(0.915 0.006 264.5);
-  --input: oklch(0.86 0.01 261);
-  --ring: oklch(0.6 0.1 186);
+  --radius: 0.625rem;
+  /* The height of every button, field and select in its normal size. */
+  --control-height: 2.5rem;
+  --background: #f7f9fa;
+  --foreground: #172b3a;
+  --card: #ffffff;
+  --card-foreground: #172b3a;
+  --popover: #ffffff;
+  --popover-foreground: #172b3a;
+  --primary: #087f70;
+  --primary-foreground: #ffffff;
+  --secondary: #edf2f4;
+  --secondary-foreground: #24404f;
+  --muted: #f1f5f6;
+  --muted-foreground: #526672;
+  --accent: #e8f4f2;
+  --accent-foreground: #0a4f46;
+  --destructive: #c22f2f;
+  --destructive-muted: #fdeeee;
+  --success: #17703f;
+  --success-muted: #e8f6ee;
+  --warning: #8a4f05;
+  --warning-muted: #fdf3e1;
+  --info: #1c5ca3;
+  --info-muted: #e9f1fb;
+  --border: #dce5e8;
+  --input: #b9c8cf;
+  --ring: #087f70;
+  /* The navigation: deep navy, so that it is never taken for a part of the page. */
+  --sidebar: #172b3a;
+  --sidebar-foreground: #d5e0e6;
+  --sidebar-muted: #9ab0bc;
+  --sidebar-accent: #223c4e;
+  --sidebar-border: #2a4557;
 }
 
 @theme inline {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  /* Supporting text. The 12 pixels of Tailwind are hard to read for a whole day. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --shadow-xs: 0 1px 2px 0 rgb(23 43 58 / 0.05);
+  --shadow-sm: 0 1px 3px 0 rgb(23 43 58 / 0.08), 0 1px 2px -1px rgb(23 43 58 / 0.06);
+  --shadow-md: 0 6px 16px -4px rgb(23 43 58 / 0.12), 0 2px 4px -2px rgb(23 43 58 / 0.06);
+  --shadow-lg: 0 16px 32px -8px rgb(23 43 58 / 0.18), 0 4px 8px -4px rgb(23 43 58 / 0.08);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -52,13 +73,21 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-muted: var(--destructive-muted);
   --color-success: var(--success);
   --color-success-muted: var(--success-muted);
   --color-warning: var(--warning);
   --color-warning-muted: var(--warning-muted);
+  --color-info: var(--info);
+  --color-info-muted: var(--info-muted);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-border: var(--sidebar-border);
 }
 
 /* The invoice. On the screen it looks like the sheet of paper that it becomes. */
@@ -110,6 +139,18 @@
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
+  }
+}
+
+/* For users who ask their system for less movement. Nothing on a page waits for an animation to end. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

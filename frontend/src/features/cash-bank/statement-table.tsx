@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router";
 import { type Column, DataTable } from "@/components/shared/data-table";
+import { RowLink } from "@/components/shared/row-link";
 import { isPositive } from "@/lib/amounts";
 import { NO_VALUE, formatDate, formatMoney } from "@/lib/format";
 import { type Requirement, VIEW_ACCOUNTS, useAllowed } from "@/lib/permissions";
@@ -19,9 +19,7 @@ function EntryNumber({ entry: { documentNumber, document } }: { entry: Statement
   const target = DOCUMENTS[document.type];
   const mayOpen = useAllowed(target?.view ?? []);
   return target && mayOpen ? (
-    <Link to={`${target.path}/${document.id}`} className="block truncate font-medium hover:underline">
-      {documentNumber}
-    </Link>
+    <RowLink to={`${target.path}/${document.id}`}>{documentNumber}</RowLink>
   ) : (
     <span className="block truncate font-medium">{documentNumber}</span>
   );
