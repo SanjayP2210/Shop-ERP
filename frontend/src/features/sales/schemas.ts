@@ -4,13 +4,20 @@ import {
   amountOrZero,
   hasMoreDecimals,
   isNumber,
+  isSameNumber,
   optionalDecimal,
   optionalText,
+  percentage,
+  isMobileNumber,
+  phone,
   positiveDecimal,
   requiredDate,
   requiredLine,
 } from "@/lib/validation";
+import { isZeroRate } from "@/lib/gst-treatment";
 import { addQuantities, lineAmount, pendingDispatch, previewSale } from "./calculation";
+
+const REQUIRED = "This field is required";
 
 /** What a line shows of its product and needs to check it. Not sent. */
 export interface LineProduct {
@@ -20,8 +27,15 @@ export interface LineProduct {
   /** Unknown for a line of a saved draft, whose product may have changed since. The API checks it. */
   decimalPlaces?: number;
   trackBatches?: boolean;
+  hsnCode?: string | null;
+  batchNumber?: string | null;
+  expiryDate?: string | null;
   /** Of the product, for a batch without its own. */
   mrp?: string;
+  /** Of the product. The line can have another one. */
+  gstRate?: string;
+  /** Why the product has no GST, if it is recorded there. Then nothing else counts for the line. */
+  noGstReason?: string;
   /** A line of a saved draft. Its list price can be older than the selling price of the product now. */
   isSaved?: boolean;
 }
@@ -34,7 +48,9 @@ const saleLine = z
     batchId: z.string(),
     /** Of the batch, or else of the product. */
     mrp: z.string(),
-    gstRate: z.string(),
+    gstRate: percentage,
+    /** Why this line has no GST. Empty if it has, or if nobody has said it. */
+    gstTreatment: z.string(),
     /** On the price basis of the sale. Empty if unknown. */
     listPrice: z.string(),
     quantity: positiveDecimal(18, 3),
@@ -55,16 +71,21 @@ const saleLine = z
     if (isComplete && lineAmount(line) === undefined) issue("discountAmount", "Higher than the line amount");
   })
   // Without what is only shown. A price that is left out is the selling price of the product.
-  .transform(({ productId, batchId, quantity, unitPrice, discountAmount }) => ({
+  // Its GST rate is also left out, so that the API takes the one that the product has when the sale is confirmed.
+  .transform(({ productId, product, batchId, quantity, unitPrice, discountAmount, gstRate, gstTreatment }) => ({
     productId,
     batchId: batchId || null,
     quantity,
     ...(unitPrice !== null && { unitPrice }),
     discountAmount,
+    ...(!isSameNumber(gstRate, product.gstRate) && { gstRate }),
+    ...(isZeroRate(gstRate) && gstTreatment !== "" && { gstTreatment }),
   }));
 
 const saleFields = z.object({
-  customerId: z.string().min(1, "Choose a customer"),
+  customerId: z.string(),
+  /** Of a counter sale to somebody who is not chosen from the debtors. */
+  customer: z.object({ name: z.string(), phone, billingAddress: optionalText(1000) }),
   invoiceDate: requiredDate,
   invoiceDiscountAmount: amountOrZero(18, 2),
   notes: optionalText(2000),
@@ -72,15 +93,30 @@ const saleFields = z.object({
 });
 export type SaleForm = z.input<typeof saleFields>;
 export type SaleLineForm = SaleForm["items"][number];
-export type SaleInput = z.output<typeof saleFields>;
+export type SaleValues = z.output<typeof saleFields>;
+/** Of a chosen debtor. */
+export type SaleInput = Omit<SaleValues, "customer">;
+/** Either somebody who is entered, or a chosen debtor. */
+export type CounterSaleInput = Omit<SaleValues, "customerId" | "customer"> &
+  ({ customer: SaleValues["customer"] } | { customerId: string });
 
 /**
  * @param today No date may be after it.
  * @param lines As they are in the form, to compare the discount on the whole bill with them.
+ * @param isNewCustomer Whether the debtor is entered instead of chosen.
  */
-export const saleSchema = (today: string, lines: () => readonly SaleLineForm[]) =>
-  saleFields.superRefine(({ invoiceDate, invoiceDiscountAmount }, context) => {
-    const issue = (field: string, message: string) => context.addIssue({ code: "custom", path: [field], message });
+export const saleSchema = (today: string, lines: () => readonly SaleLineForm[], isNewCustomer = () => false) =>
+  saleFields.superRefine(({ customerId, customer, invoiceDate, invoiceDiscountAmount }, context) => {
+    const issue = (field: string, message: string) =>
+      context.addIssue({ code: "custom", path: field.split("."), message });
+    if (isNewCustomer()) {
+      const name = requiredLine(200).safeParse(customer.name);
+      if (!name.success) issue("customer.name", name.error.issues[0]?.message ?? REQUIRED);
+      // The shop asks every customer at the counter for these, whatever the amount.
+      if (customer.phone === null) issue("customer.phone", REQUIRED);
+      else if (!isMobileNumber(customer.phone)) issue("customer.phone", "Enter a 10-digit mobile number");
+      if (customer.billingAddress === null) issue("customer.billingAddress", REQUIRED);
+    } else if (customerId === "") issue("customerId", "Choose a debtor");
     if (invoiceDate > today) issue("invoiceDate", "The date must not be in the future");
     const amounts = previewSale(lines(), "", undefined, undefined);
     if (amounts && isMore(invoiceDiscountAmount, amounts.net)) {

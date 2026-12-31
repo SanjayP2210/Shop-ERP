@@ -29,6 +29,7 @@ Movements follow the order of posting, not the date of the document. A backdated
 
 - **In:** new average = (stock × old average + quantity × unit cost) ÷ new stock, with 4 decimals. The unit cost of a purchase is its taxable amount after both discounts ÷ quantity, without GST and round-off.
 - **Out:** at the average, which stays the same. This includes returns to a supplier, who credits the price paid instead. The difference is not posted anywhere yet.
+- **Corrected purchase:** what is left of its goods gets the corrected cost, so the value of the stock changes by a known amount, and the average is that value ÷ stock (AD-105). Such a `PURCHASE_CORRECTION` movement has a quantity of 0 if only the price was wrong. [Details](../modules/business-owner-requirements.md#cost-of-a-correction).
 - **No stock left:** the next receipt starts a new average.
 - **Stored on every movement** as `average_cost`. The current average is the one of the latest movement, so nothing can drift, and replaying the ledger gives the same values. The tests do that.
 - **Rounded.** Stock value is quantity × average, rounded per product. It can differ by paise from the sum of the bills.
@@ -45,7 +46,8 @@ All under `/api/v1`. They work on the business selected in the session and accep
 | `GET /inventory/low-stock` | `inventory:view` | The same, only what is low |
 | `GET /inventory/reorder` | `inventory:view` | [What is missing to the minimum](#low-stock-and-reorder) |
 | `GET /inventory/valuation` | `inventory:view` and `inventory:view-cost` | Stock value per product, `meta.totalValue` for all |
-| `GET /inventory/products/:productId/movements` | `inventory:view` | History of a product, latest first |
+| `GET /inventory/products/:productId/details` | `inventory:view` | [Details of a stock item](../modules/business-owner-requirements.md#stock) |
+| `GET /inventory/products/:productId/movements` | `inventory:view` | History of a product, latest first, with documents and [parties](../modules/business-owner-requirements.md#stock) |
 | `GET /inventory/batches`, `GET /inventory/batches/:id` | `inventory:view` | [Batches](#batches-and-expiry) with their stock |
 | `GET /inventory/expiry` | `inventory:view` | Batches with stock that have expired or soon will |
 | `POST /inventory/batches` | `inventory:adjust` | New batch (`201`) |
@@ -181,6 +183,6 @@ Never correct a difference by changing a balance. Find the cause, then post an a
 
 - One stock location, and one unit per product.
 - No setting for near expiry, and none that makes an expiry date mandatory for a product.
-- The expiry date or MRP of a batch cannot be corrected once entered.
+- The expiry date or MRP of a batch can only be corrected with the purchase bill that brought all of its goods.
 - The low stock and reorder lists do not show the last supplier, which the [requirement](../requirements/module-requirements.md#inventory-management) asks for.
 - No stock or value of a past date, and no export.

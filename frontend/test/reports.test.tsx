@@ -50,11 +50,11 @@ describe("sales report", () => {
     expect(screen.getByRole("img", { name: /Chart of net sales by day/ })).toBeInTheDocument();
   });
 
-  it("can be divided by customer, the largest first", async () => {
+  it("can be divided by debtor, the largest first", async () => {
     const { user, location } = await openAs(undefined, `/sales-report?${PERIOD}`, documentRoutes);
-    await choose(user, "Show", "By customer");
+    await choose(user, "Show", "By debtor");
     expect(location()).toContain("view=party");
-    const table = await screen.findByRole("table", { name: "By customer" });
+    const table = await screen.findByRole("table", { name: "By debtor" });
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("Example Hospital");
@@ -93,7 +93,7 @@ describe("sales report", () => {
     const lines = (await file?.text)?.trimEnd().split("\r\n") ?? [];
     expect(lines).toHaveLength(132);
     expect(lines[0]).toBe(
-      "Type,Number,Date,Against bill,Customer,GSTIN,Taxable amount,CGST,SGST,IGST,Total GST,Round-off,Total",
+      "Type,Number,Date,Against bill,Debtor,GSTIN,Taxable amount,CGST,SGST,IGST,Total GST,Round-off,Total",
     );
     expect(lines[1]).toBe("bill,INV-0,2026-12-02,,Example Hospital,,100.00,6.00,6.00,0.00,12.00,0.00,112.00");
     expect(lines.at(-1)).toBe(
@@ -173,7 +173,7 @@ describe("sales report", () => {
     expect(api.to("GET /sales")).toHaveLength(1);
   });
 
-  it("can be about one customer, and says so", async () => {
+  it("can be about one debtor, and says so", async () => {
     const files = catchDownloads();
     const { user, api } = await openAs(undefined, `/sales-report?${PERIOD}&customerId=customer-2`, {
       ...documentRoutes,
@@ -182,13 +182,13 @@ describe("sales report", () => {
       "GET /sales-returns": listOf([]),
     });
     expect(await figure("Net sales")).toHaveTextContent("₹236.00");
-    expect(screen.getByText("1 Dec 2026 to 3 Dec 2026, one customer")).toBeInTheDocument();
+    expect(screen.getByText("1 Dec 2026 to 3 Dec 2026, one debtor")).toBeInTheDocument();
     expect(api.to("GET /sales-returns")[0]?.query.customerId).toBe("customer-2");
     await user.click(screen.getByRole("button", { name: "Download CSV" }));
-    expect(files[0]?.name).toBe("sales-report-by-day-one-customer-2026-12-01-to-2026-12-03.csv");
+    expect(files[0]?.name).toBe("sales-report-by-day-one-debtor-2026-12-01-to-2026-12-03.csv");
   });
 
-  it("ignores a customer in the link for a user who cannot see the filter", async () => {
+  it("ignores a debtor in the link for a user who cannot see the filter", async () => {
     const { api } = await openAs(
       ["reports:view-operational", "sales:view", "sales-returns:view"],
       `/sales-report?${PERIOD}&customerId=customer-2`,
@@ -196,7 +196,7 @@ describe("sales report", () => {
     );
     expect(await figure("Net sales")).toHaveTextContent("₹908.00");
     expect(api.to("GET /sales")[0]?.query).not.toHaveProperty("customerId");
-    expect(screen.queryByRole("combobox", { name: "Customer" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Debtor" })).not.toBeInTheDocument();
   });
 
   it("does not call sales without their credit notes net", async () => {
@@ -232,7 +232,7 @@ describe("purchase report", () => {
     await user.click(screen.getByRole("button", { name: "Download CSV" }));
     const lines = (await files[0]?.text)?.trimEnd().split("\r\n");
     expect(lines).toEqual([
-      "Supplier,GSTIN,Bills,Purchases with GST,Number of returns,Returns with GST,Net taxable amount,Net GST,Net purchases with GST",
+      "Creditor,GSTIN,Bills,Purchases with GST,Number of returns,Returns with GST,Net taxable amount,Net GST,Net purchases with GST",
       "Sample Distributors,,1,896.00,1,89.60,720.00,86.40,806.40",
       // Not a formula.
       "'=Bright Devices,,1,59.00,0,0.00,50.00,9.00,59.00",

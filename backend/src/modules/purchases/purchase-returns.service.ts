@@ -278,7 +278,7 @@ export class PurchaseReturnsService {
       date: draft.returnDate,
       source: { purchaseReturnId: id },
       amount: grandTotal,
-      description: `Return of supplier invoice ${purchase.supplierInvoiceNumber}`,
+      description: `Return of creditor invoice ${purchase.supplierInvoiceNumber}`,
     });
 
     const returnNumber = await this.numbers.next(tx, tenantId, "PURCHASE_RETURN", year);

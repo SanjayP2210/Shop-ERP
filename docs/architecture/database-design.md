@@ -46,9 +46,11 @@ A new tenant-owned table needs its own grants and policy in its migration. Tests
 
 | Rule | Mechanism |
 | --- | --- |
-| Only drafts can be edited or deleted; confirmed and cancelled documents cannot | `guard_document`, `guard_document_line`, `guard_stock_adjustment` triggers |
+| Only drafts can be edited or deleted; confirmed and cancelled documents cannot. A confirmed purchase changes only as a correction, and is never cancelled | `guard_document`, `guard_document_line`, `guard_stock_adjustment` triggers |
 | A confirmed stock adjustment has exactly its movement, and a draft none | `check_adjustment_posted`, deferred to commit |
 | Batch numbers are unique per product, ignoring case and surrounding spaces | Unique index on an expression |
+| A confirmed purchase changes only in the transaction that adds its correction, and then its lines, totals, stock and ledger say the same | `guard_document`, `guard_document_line`, `check_purchase_corrected` and `check_corrected_purchase_line`, deferred to commit |
+| The history of corrections is only added to | No `UPDATE` or `DELETE` grant on `purchase_corrections` and `purchase_correction_lines` |
 | A document is confirmed only with lines whose taxable and tax amounts add up to its own | `guard_document` |
 | Confirmed documents have a number, financial year, user and time; cancelled ones also a reason | `*_lifecycle_check` |
 | Totals add up; CGST and SGST or IGST by supply type | `*_totals_check`, `*_supply_type_check`, `*_amounts_check`, `*_pricing_check` |
@@ -96,7 +98,7 @@ Scales follow [ADR-004](../decisions/ADR-004-financial-data-precision.md): money
 
 **GST.** `supply_type` decides between CGST with SGST and IGST. Rates and tax amounts are stored per line and totalled on the document. `prices_include_tax` records how the unit prices were entered.
 
-**Snapshots.** Documents copy the party's name, GSTIN, state and address; sales also copy the seller's. Lines copy product name, code, HSN, unit, batch, MRP, price and GST rate. Sale lines also keep the unit cost. A credit note uses the details on its original invoice.
+**Snapshots.** Documents copy the party's name, GSTIN, state and address; sales also copy the seller's and name the [version of its bank details](../modules/business-profile-and-invoice.md#versions). Lines copy product name, code, HSN, unit, batch, MRP, price and GST rate. Sale lines also keep the unit cost. A credit note uses the details on its original invoice.
 
 **Settlement.** `outstanding_amount = grand_total - paid_amount - credited_amount`. Payments raise `paid_amount`. Return credits raise `credited_amount` ([AG-02](../requirements/open-questions.md#ag-02-return-credits-and-invoice-outstanding)).
 

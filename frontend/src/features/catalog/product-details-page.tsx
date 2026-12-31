@@ -1,11 +1,13 @@
-import { Pencil, Power } from "lucide-react";
+import { History, Pencil, Power } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { Detail, DetailsCard, DetailsList } from "@/components/shared/details";
 import { PageHeader } from "@/components/shared/page-header";
+import { PermissionGuard } from "@/components/shared/permission-guard";
 import { ErrorState, LoadingSkeleton } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
-import { formatPercent, formatQuantity, formatTimestamp, formatUnitPrice } from "@/lib/format";
+import { formatPercent, formatTimestamp, formatUnitPrice } from "@/lib/format";
+import { isZeroRate, reasonLabel } from "@/lib/gst-treatment";
 import { products } from "./api";
 import { useProductActions } from "./use-product-actions";
 import { PRODUCTS_CRUMB } from "./crumb";
@@ -29,6 +31,13 @@ export function ProductDetailsPage() {
         badge={<StatusBadge status={product.status} />}
         actions={
           <>
+            <PermissionGuard require={["inventory:view"]}>
+              <Button variant="outline" asChild>
+                <Link to={`/stock/${product.id}`}>
+                  <History /> Stock and history
+                </Link>
+              </Button>
+            </PermissionGuard>
             {actions.mayToggle(product) && (
               <Button variant="outline" disabled={actions.isPending} onClick={() => actions.toggle(product)}>
                 <Power /> {product.status === "ACTIVE" ? "Deactivate" : "Activate"}
@@ -52,7 +61,7 @@ export function ProductDetailsPage() {
             <Detail label="Unit">
               {inactive(product.unit)} ({product.unit.symbol})
             </Detail>
-            <Detail label="Barcode">{product.barcode ?? undefined}</Detail>
+            <Detail label="Batches and expiry dates">{product.trackBatches ? "Tracked" : "Not tracked"}</Detail>
             <Detail label="Description" wide>
               {product.description ?? undefined}
             </Detail>
@@ -66,17 +75,10 @@ export function ProductDetailsPage() {
               <Detail label="Purchase price, without GST">{formatUnitPrice(product.purchasePrice)}</Detail>
             )}
             <Detail label="GST rate">{formatPercent(product.gstRate)}</Detail>
+            {isZeroRate(product.gstRate) && (
+              <Detail label="Reason for no GST">{reasonLabel(product.gstTreatment) ?? "Not known yet"}</Detail>
+            )}
             <Detail label="HSN code">{product.hsnCode ?? undefined}</Detail>
-          </DetailsList>
-        </DetailsCard>
-        <DetailsCard title="Stock rules">
-          <DetailsList>
-            <Detail label="Minimum stock level">
-              {product.minimumStockLevel === null
-                ? undefined
-                : `${formatQuantity(product.minimumStockLevel)} ${product.unit.symbol}`}
-            </Detail>
-            <Detail label="Batches and expiry dates">{product.trackBatches ? "Tracked" : "Not tracked"}</Detail>
           </DetailsList>
         </DetailsCard>
         <DetailsCard title="Record">

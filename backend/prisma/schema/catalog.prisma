@@ -66,6 +66,15 @@ model Unit {
   @@map("units")
 }
 
+/// Under the GST law. The last three are all "exempt supplies" there, but are reported apart. Zero-rated supplies,
+/// which are exports and sales to special economic zones, are not supported.
+enum GstTreatment {
+  TAXABLE
+  NIL_RATED
+  EXEMPT
+  NON_GST
+}
+
 /// Prices are defaults for new lines; documents keep their own copies.
 /// One unit is used for buying, stocking and selling.
 model Product {
@@ -85,6 +94,8 @@ model Product {
   hsnCode           String?             @map("hsn_code") @db.VarChar(8)
   /// GST percentage.
   gstRate           Decimal             @map("gst_rate") @db.Decimal(7, 4)
+  /// TAXABLE if and only if there is a rate. Null if nobody has said why the rate is 0.
+  gstTreatment      GstTreatment?       @map("gst_treatment")
   purchasePrice     Decimal             @map("purchase_price") @db.Decimal(18, 4)
   sellingPrice      Decimal             @map("selling_price") @db.Decimal(18, 4)
   mrp               Decimal?            @db.Decimal(18, 4)
@@ -100,12 +111,13 @@ model Product {
   updatedBy         BusinessMembership? @relation("ProductUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
 
   // Relations from other models
-  batches          ProductBatch[]
-  inventory        Inventory[]
-  stockMovements   StockMovement[]
-  stockAdjustments StockAdjustment[]
-  purchaseItems    PurchaseItem[]
-  saleItems        SaleItem[]
+  batches                 ProductBatch[]
+  inventory               Inventory[]
+  stockMovements          StockMovement[]
+  stockAdjustments        StockAdjustment[]
+  purchaseItems           PurchaseItem[]
+  purchaseCorrectionLines PurchaseCorrectionLine[]
+  saleItems               SaleItem[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, barcode])

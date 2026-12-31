@@ -47,6 +47,11 @@ export const routes: RouteObject[] = [
       {
         element: <RequireSession />,
         children: [
+          // Without the layout, so that nothing but the invoice is on paper.
+          guarded(
+            ["sales:view"],
+            [{ path: "/sales-bills/:id/invoice", lazy: async () => ({ Component: (await sales()).InvoicePage }) }],
+          ),
           {
             element: <AppLayout />,
             children: [
@@ -269,6 +274,10 @@ export const routes: RouteObject[] = [
                   guarded(
                     ["sales:create", "customers:view", "products:view"],
                     [{ path: "/sales-bills/new", lazy: async () => ({ Component: (await sales()).NewSalesBillPage }) }],
+                  ),
+                  guarded(
+                    ["sales:create", "customers:view", "products:view", "customers:create"],
+                    [{ path: "/counter-sale", lazy: async () => ({ Component: (await sales()).CounterSalePage }) }],
                   ),
                   guarded(
                     ["sales:view", "sales:update", "customers:view", "products:view"],
@@ -595,6 +604,10 @@ export const routes: RouteObject[] = [
                       {
                         path: "/business-profile/edit",
                         lazy: async () => ({ Component: (await business()).EditBusinessProfilePage }),
+                      },
+                      {
+                        path: "/business-profile/bank-details",
+                        lazy: async () => ({ Component: (await business()).EditBankDetailsPage }),
                       },
                     ],
                   ),

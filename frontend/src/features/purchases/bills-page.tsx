@@ -1,4 +1,5 @@
 import { Eye, Pencil, Plus } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router";
 import type { Column } from "@/components/shared/data-table";
 import { DateRangeFilter } from "@/components/shared/date-range-filter";
@@ -12,6 +13,7 @@ import { RowActions } from "@/components/shared/row-actions";
 import { FilterDropdown } from "@/components/shared/simple-select";
 import { EmptyState } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { WhatsAppRowButton } from "@/components/shared/whatsapp-share-dialog";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { suppliers } from "@/features/suppliers";
@@ -20,7 +22,8 @@ import { useCan } from "@/lib/permissions";
 import { useListParams } from "@/lib/use-list-params";
 import { isBusinessDate } from "@/lib/validation";
 import { type Bill, bills } from "./api";
-import { ENTER_BILLS } from "./permissions";
+import { ENTER_BILLS, SHARE_BILLS } from "./permissions";
+import { SharePurchaseBillDialog } from "./share-bill-dialog";
 
 const SORTABLE = ["createdAt", "purchaseDate", "invoiceDate"] as const;
 const PAYMENT_OPTIONS = [
@@ -45,11 +48,12 @@ export function PurchaseBillsPage() {
     status: status ?? (paymentStatus && "CONFIRMED"),
   });
   const can = useCan();
+  const [shared, setShared] = useState<Bill>();
 
   const columns: Column<Bill, (typeof SORTABLE)[number]>[] = [
     {
       id: "supplier",
-      header: "Supplier",
+      header: "Creditor",
       isFlexible: true,
       cell: ({ id, supplierName, purchaseNumber, purchaseDate }) => (
         <>
@@ -62,16 +66,23 @@ export function PurchaseBillsPage() {
     },
     {
       id: "invoice",
-      header: "Supplier invoice",
+      header: "Creditor invoice",
       hideBelow: "3xl",
       cell: ({ supplierInvoiceNumber }) => <span className="block max-w-40 truncate">{supplierInvoiceNumber}</span>,
     },
     {
       id: "invoiceDate",
-      header: "Invoice date",
+      header: "Bill date",
       sort: "invoiceDate",
       hideBelow: "5xl",
-      cell: ({ invoiceDate }) => formatDate(invoiceDate),
+      cell: ({ invoiceDate, modifiedBillDate }) => (
+        <>
+          {formatDate(invoiceDate)}
+          {modifiedBillDate && (
+            <span className="block text-xs text-muted-foreground">Modified {formatDate(modifiedBillDate)}</span>
+          )}
+        </>
+      ),
     },
     {
       id: "purchaseDate",
@@ -115,22 +126,30 @@ export function PurchaseBillsPage() {
       header: "Actions",
       hideHeader: true,
       align: "right",
-      cell: ({ id, status, purchaseNumber, supplierInvoiceNumber }) => (
-        <RowActions name={purchaseNumber ?? `invoice ${supplierInvoiceNumber}`}>
-          <DropdownMenuItem asChild>
-            <Link to={`/purchase-bills/${id}`}>
-              <Eye /> View
-            </Link>
-          </DropdownMenuItem>
-          {status === "DRAFT" && can("purchases:update") && (
-            <DropdownMenuItem asChild>
-              <Link to={`/purchase-bills/${id}/edit`}>
-                <Pencil /> Edit
-              </Link>
-            </DropdownMenuItem>
-          )}
-        </RowActions>
-      ),
+      cell: (bill) => {
+        const { id, status, purchaseNumber, supplierInvoiceNumber } = bill;
+        return (
+          <div className="flex justify-end">
+            {status === "CONFIRMED" && purchaseNumber && can(...SHARE_BILLS) && (
+              <WhatsAppRowButton name={purchaseNumber} onClick={() => setShared(bill)} />
+            )}
+            <RowActions name={purchaseNumber ?? `invoice ${supplierInvoiceNumber}`}>
+              <DropdownMenuItem asChild>
+                <Link to={`/purchase-bills/${id}`}>
+                  <Eye /> View
+                </Link>
+              </DropdownMenuItem>
+              {status === "DRAFT" && can("purchases:update") && (
+                <DropdownMenuItem asChild>
+                  <Link to={`/purchase-bills/${id}/edit`}>
+                    <Pencil /> Edit
+                  </Link>
+                </DropdownMenuItem>
+              )}
+            </RowActions>
+          </div>
+        );
+      },
     },
   );
 
@@ -148,12 +167,12 @@ export function PurchaseBillsPage() {
     <>
       <PageHeader
         title="Purchase bills"
-        description="Invoices of suppliers. Confirming one brings its goods into stock."
+        description="Invoices of creditors. Confirming one brings its goods into stock."
         actions={addButton}
       />
       <ResourceList
         label="Purchase bills"
-        searchLabel="Search by number, invoice or supplier"
+        searchLabel="Search by number, invoice or creditor"
         params={params}
         query={query}
         columns={columns}
@@ -176,9 +195,9 @@ export function PurchaseBillsPage() {
             <PermissionGuard require={["suppliers:view"]}>
               <RecordSelect
                 resource={suppliers}
-                label="Supplier"
-                noneLabel="All suppliers"
-                placeholder="All suppliers"
+                label="Creditor"
+                noneLabel="All creditors"
+                placeholder="All creditors"
                 value={params.filters.supplierId ?? ""}
                 onChange={(id) => params.setFilter("supplierId", id)}
                 className="w-48"
@@ -189,10 +208,11 @@ export function PurchaseBillsPage() {
         }
         empty={
           <EmptyState title="No purchase bills yet" action={addButton}>
-            Enter the invoice of a supplier to bring goods into stock.
+            Enter the invoice of a creditor to bring goods into stock.
           </EmptyState>
         }
       />
+      {shared && <SharePurchaseBillDialog bill={shared} onClose={() => setShared(undefined)} />}
     </>
   );
 }

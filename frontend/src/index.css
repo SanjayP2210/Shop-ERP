@@ -61,6 +61,45 @@
   --color-ring: var(--ring);
 }
 
+/* The invoice. On the screen it looks like the sheet of paper that it becomes. */
+@page invoice {
+  size: A4;
+  margin: 12mm 12mm 16mm;
+  font-size: 8pt;
+  @bottom-right {
+    content: "Page " counter(page) " of " counter(pages);
+  }
+}
+.invoice-sheet {
+  --foreground: black;
+  --muted-foreground: black;
+  --border: black;
+  width: 186mm;
+  margin-inline: auto;
+}
+@media screen {
+  .invoice-sheet {
+    box-sizing: content-box;
+    padding: 12mm;
+    background: white;
+    box-shadow: 0 1px 6px rgb(0 0 0 / 0.2);
+  }
+}
+@media print {
+  /* All of the page: anything after the sheet would otherwise start another one, even if it is empty. */
+  body:has(.invoice-sheet) {
+    page: invoice;
+    background: white;
+  }
+  .invoice-sheet {
+    width: auto;
+    print-color-adjust: exact;
+  }
+  [data-sonner-toaster] {
+    display: none;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -71,5 +110,25 @@
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
+  }
+}
+
+/* What usePrintout prints is only for paper, and then nothing else is. */
+.printout {
+  display: none;
+}
+@media print {
+  body:has(> .printout) > :not(.printout) {
+    display: none !important;
+  }
+  .printout {
+    display: block;
+    --foreground: black;
+    --muted-foreground: black;
+    --border: black;
+  }
+  @page {
+    size: A4;
+    margin: 12mm;
   }
 }

@@ -121,7 +121,7 @@ export abstract class MasterDataService<Row, Values extends { status: RecordStat
       await this.table.lock(tx, key);
       const current = await this.table.read(tx, key);
       if (!current) throw new NotFoundException(this.notFound);
-      const changes = changedValues(current, requested);
+      const changes = changedValues(current, this.complete?.(current, requested) ?? requested);
       if (Object.keys(changes.after).length > 0) {
         if (action === "update") await this.beforeUpdate?.(tx, key, current, changes.after);
         await this.saved(this.table.update(tx, key, { ...changes.after, updatedById: userId }));
@@ -130,6 +130,9 @@ export abstract class MasterDataService<Row, Values extends { status: RecordStat
       return this.find(tx, key);
     });
   }
+
+  /** Adds values that follow from the requested ones. Throws if they do not fit together. */
+  protected complete?(current: Values, requested: Partial<Values>): Partial<Values>;
 
   /** Rules that need the database. They run in the transaction of the change and throw to refuse it. */
   protected beforeCreate?(tx: TenantClient, tenantId: string, values: New): Promise<void>;

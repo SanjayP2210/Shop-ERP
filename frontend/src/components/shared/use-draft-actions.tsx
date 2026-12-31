@@ -40,6 +40,8 @@ export function useDraftActions<Details extends Document>({
   checkVersion = false,
   isLoaded = true,
   blocked,
+  editBlocked,
+  finality = `A confirmed ${noun} can no longer be changed or deleted.`,
 }: {
   /** For example "purchase bill". */
   noun: string;
@@ -72,6 +74,10 @@ export function useDraftActions<Details extends Document>({
   isLoaded?: boolean;
   /** Why this user cannot confirm this draft. */
   blocked?: string;
+  /** Why this draft cannot be changed any more. */
+  editBlocked?: string;
+  /** What is no longer possible once it is confirmed. */
+  finality?: string;
 }) {
   const can = useCan();
   const canOpenEditor = useAllowed(editNeeds);
@@ -118,7 +124,7 @@ export function useDraftActions<Details extends Document>({
             <Trash2 /> Delete draft
           </Button>
         )}
-        {can(may.edit) && canOpenEditor && (
+        {can(may.edit) && canOpenEditor && !editBlocked && (
           <Button variant="outline" asChild>
             <Link to={`${listPath}/${id}/edit`}>
               <Pencil /> Edit
@@ -144,6 +150,7 @@ export function useDraftActions<Details extends Document>({
             <p>
               {explanation} {can(may.confirm) && advice}
             </p>
+            {editBlocked && can(may.edit) && <p className="text-warning">{editBlocked}</p>}
             {blocked && can(may.confirm) && <p className="text-warning">{blocked}</p>}
             {isTooOld && can(may.confirm) && (
               <p className="text-warning">
@@ -182,7 +189,7 @@ export function useDraftActions<Details extends Document>({
           }
         >
           <span className="mb-2 block font-medium text-foreground">{summary(document)}</span>
-          {consequence} A confirmed {noun} can no longer be changed or deleted.
+          {consequence} {finality}
         </ConfirmDialog>
         <ConfirmDialog
           open={dialog === "delete"}

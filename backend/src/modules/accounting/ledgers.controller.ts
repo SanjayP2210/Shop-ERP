@@ -1,13 +1,27 @@
 import { Controller, Get, Param, ParseUUIDPipe, Query } from "@nestjs/common";
 import { ApiSuccess } from "../../common/types/api-response.ts";
 import { Permissions } from "../access/index.ts";
-import type { Party } from "../parties/index.ts";
-import { StatementQueryDto } from "./dto/statement-query.dto.ts";
-import { PartyLedgerService, type Statement } from "./party-ledger.service.ts";
+import type { Party, PartyKind } from "../parties/index.ts";
+import { LedgerQueryDto, StatementQueryDto } from "./dto/statement-query.dto.ts";
+import { type PartyLedgerEntry, PartyLedgerService, type Statement } from "./party-ledger.service.ts";
 
 @Controller()
 export class LedgersController {
   constructor(private readonly ledger: PartyLedgerService) {}
+
+  /** Of all customers, or of one. */
+  @Permissions(["customer-ledgers:view"])
+  @Get("customer-ledgers")
+  async customers(@Query() query: LedgerQueryDto): Promise<ApiSuccess<PartyLedgerEntry[]>> {
+    return this.entries("customer", query);
+  }
+
+  /** The same for suppliers, without amounts for users who may not see costs. */
+  @Permissions(["supplier-ledgers:view"])
+  @Get("supplier-ledgers")
+  async suppliers(@Query() query: LedgerQueryDto): Promise<ApiSuccess<PartyLedgerEntry[]>> {
+    return this.entries("supplier", query);
+  }
 
   @Permissions(["customer-ledgers:view"])
   @Get("customer-ledgers/:customerId")
@@ -26,6 +40,11 @@ export class LedgersController {
     @Query() query: StatementQueryDto,
   ): Promise<ApiSuccess<Statement>> {
     return this.statement({ kind: "supplier", id }, query);
+  }
+
+  private async entries(kind: PartyKind, query: LedgerQueryDto): Promise<ApiSuccess<PartyLedgerEntry[]>> {
+    const { rows, total } = await this.ledger.entries(kind, query);
+    return new ApiSuccess(rows, { meta: { page: query.page, pageSize: query.pageSize, total } });
   }
 
   private async statement(party: Party, query: StatementQueryDto): Promise<ApiSuccess<Statement>> {

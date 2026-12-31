@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { gstTreatment } from "@/lib/gst-treatment";
 import { createResource, recordStatus } from "@/lib/resource";
 import type { CategoryInput, NameInput, ProductInput, UnitInput } from "./schemas";
 
@@ -11,7 +12,6 @@ const unitSchema = z.object({ ...record, name: z.string(), symbol: z.string(), d
 const productSchema = z.object({
   ...record,
   productCode: z.string(),
-  barcode: z.string().nullable(),
   name: z.string(),
   description: z.string().nullable(),
   category: reference,
@@ -19,9 +19,9 @@ const productSchema = z.object({
   unit: reference.extend({ symbol: z.string(), decimalPlaces: z.number() }),
   hsnCode: z.string().nullable(),
   gstRate: z.string(),
+  gstTreatment,
   sellingPrice: z.string(),
   mrp: z.string().nullable(),
-  minimumStockLevel: z.string().nullable(),
   trackBatches: z.boolean(),
   /** Absent for users who may not see costs. */
   purchasePrice: z.string().optional(),

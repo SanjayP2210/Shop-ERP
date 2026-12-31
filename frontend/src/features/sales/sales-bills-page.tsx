@@ -1,4 +1,5 @@
 import { Eye, Pencil, Plus } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router";
 import type { Column } from "@/components/shared/data-table";
 import { DateRangeFilter } from "@/components/shared/date-range-filter";
@@ -11,6 +12,7 @@ import { RowActions } from "@/components/shared/row-actions";
 import { FilterDropdown } from "@/components/shared/simple-select";
 import { EmptyState } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { WhatsAppRowButton } from "@/components/shared/whatsapp-share-dialog";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { customers } from "@/features/customers";
@@ -19,7 +21,8 @@ import { NO_VALUE, formatDate, formatMoney } from "@/lib/format";
 import { useListParams } from "@/lib/use-list-params";
 import { isBusinessDate } from "@/lib/validation";
 import { type Sale, sales } from "./api";
-import { EDIT_SALES, ENTER_SALES } from "./permissions";
+import { EDIT_SALES, ENTER_SALES, SHARE_SALES } from "./permissions";
+import { ShareSaleDialog } from "./share-sale-dialog";
 
 const SORTABLE = ["createdAt", "invoiceDate", "invoiceNumber"] as const;
 const STATUS_OPTIONS = [
@@ -61,6 +64,7 @@ export function SalesBillsPage() {
     status: status ?? (paymentStatus && "CONFIRMED"),
   });
   const nameOf = useUserName();
+  const [shared, setShared] = useState<Sale>();
 
   const columns: Column<Sale, (typeof SORTABLE)[number]>[] = [
     {
@@ -160,24 +164,34 @@ export function SalesBillsPage() {
       header: "Actions",
       hideHeader: true,
       align: "right",
-      cell: ({ id, status, invoiceNumber, customerName }) => (
-        <RowActions name={invoiceNumber ?? `draft for ${customerName}`}>
-          <DropdownMenuItem asChild>
-            <Link to={`/sales-bills/${id}`}>
-              <Eye /> View
-            </Link>
-          </DropdownMenuItem>
-          {status === "DRAFT" && (
-            <PermissionGuard require={EDIT_SALES}>
+      cell: (sale) => {
+        const { id, status, invoiceNumber, customerName } = sale;
+        return (
+          <div className="flex justify-end">
+            {status === "CONFIRMED" && invoiceNumber && (
+              <PermissionGuard require={SHARE_SALES}>
+                <WhatsAppRowButton name={invoiceNumber} onClick={() => setShared(sale)} />
+              </PermissionGuard>
+            )}
+            <RowActions name={invoiceNumber ?? `draft for ${customerName}`}>
               <DropdownMenuItem asChild>
-                <Link to={`/sales-bills/${id}/edit`}>
-                  <Pencil /> Edit
+                <Link to={`/sales-bills/${id}`}>
+                  <Eye /> View
                 </Link>
               </DropdownMenuItem>
-            </PermissionGuard>
-          )}
-        </RowActions>
-      ),
+              {status === "DRAFT" && (
+                <PermissionGuard require={EDIT_SALES}>
+                  <DropdownMenuItem asChild>
+                    <Link to={`/sales-bills/${id}/edit`}>
+                      <Pencil /> Edit
+                    </Link>
+                  </DropdownMenuItem>
+                </PermissionGuard>
+              )}
+            </RowActions>
+          </div>
+        );
+      },
     },
   ];
 
@@ -195,12 +209,12 @@ export function SalesBillsPage() {
     <>
       <PageHeader
         title="Sales bills"
-        description="Invoices to customers. Confirming one takes its goods out of stock."
+        description="Invoices to debtors. Confirming one takes its goods out of stock."
         actions={addButton}
       />
       <ResourceList
         label="Sales bills"
-        searchLabel="Search by bill number or customer"
+        searchLabel="Search by bill number or debtor"
         params={params}
         query={query}
         columns={columns}
@@ -230,9 +244,9 @@ export function SalesBillsPage() {
             <PermissionGuard require={["customers:view"]}>
               <RecordSelect
                 resource={customers}
-                label="Customer"
-                noneLabel="All customers"
-                placeholder="All customers"
+                label="Debtor"
+                noneLabel="All debtors"
+                placeholder="All debtors"
                 value={params.filters.customerId ?? ""}
                 onChange={(id) => params.setFilter("customerId", id)}
                 className="w-48"
@@ -243,10 +257,11 @@ export function SalesBillsPage() {
         }
         empty={
           <EmptyState title="No sales bills yet" action={addButton}>
-            Bill a customer to sell goods.
+            Bill a debtor to sell goods.
           </EmptyState>
         }
       />
+      {shared && <ShareSaleDialog sale={shared} onClose={() => setShared(undefined)} />}
     </>
   );
 }

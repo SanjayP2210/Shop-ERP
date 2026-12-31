@@ -33,7 +33,7 @@ export function SaleSelect({
     <Combobox
       id={id}
       label="Sales bill"
-      placeholder="Search by bill number or customer…"
+      placeholder="Search by bill number or debtor…"
       value=""
       onChange={onChange}
       search={{ text, onChange: setText }}

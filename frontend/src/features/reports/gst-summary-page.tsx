@@ -2,7 +2,7 @@ import { cn } from "cn";
 import type { Decimal } from "decimal.js";
 import { useMemo } from "react";
 import type { Column } from "@/components/shared/data-table";
-import { useCan } from "@/lib/permissions";
+import { useCan, useMembership } from "@/lib/permissions";
 import { useListParams } from "@/lib/use-list-params";
 import {
   type Entry,
@@ -15,10 +15,11 @@ import {
   useReport,
 } from "./api";
 import { REPORT_PAGES } from "./catalogue";
+import { CorrectedBills } from "./corrected-bills";
 import { PERIOD_FILTERS, type Period, describePeriod } from "./period";
 import { PeriodPage } from "./period-page";
 import { Amounts, Figure, Figures, Notice, ReportBody, ReportTable, Small } from "./report-parts";
-import { fileName, money, plural } from "./texts";
+import { correctedText, fileName, money, plural } from "./texts";
 import { totalOf } from "./totals";
 
 interface Tax {
@@ -125,6 +126,7 @@ function Summary({
   purchaseReturns: Entry[] | undefined;
   expenses: ExpenseRow[] | undefined;
 }) {
+  const businessName = useMembership()?.businessName ?? "";
   const parts = useMemo(() => {
     const taxed = expenses?.filter(({ taxableAmount }) => taxableAmount !== null);
     return {
@@ -138,13 +140,14 @@ function Summary({
     ...(goodsReturned ? [] : ["purchase returns"]),
     ...(expenses ? [] : ["expenses"]),
   ];
+  const missingText = new Intl.ListFormat("en-IN").format(missing);
+  const corrected = correctedText(purchases);
   return (
     <>
       {missing.length > 0 && (
-        <Notice>
-          Your role does not show {new Intl.ListFormat("en-IN").format(missing)}, so they are missing in this summary.
-        </Notice>
+        <Notice>Your role does not show {missingText}, so they are missing in this summary.</Notice>
       )}
+      <CorrectedBills bills={purchases} isGst />
       <Figures>
         {[parts.sales, parts.purchases, parts.expenses].map((lines) => {
           const last = lines.at(-1);
@@ -166,6 +169,16 @@ function Summary({
         rows={[...parts.sales, ...parts.purchases, ...parts.expenses]}
         rowKey={({ name }) => name}
         empty=""
+        share={{
+          type: "GST summary",
+          message: [
+            `Please find the GST summary of ${businessName} for ${describePeriod(period)}.`,
+            // The file itself does not say that something is missing.
+            ...(missing.length > 0 ? [`It does not include ${missingText}.`] : []),
+            ...(corrected ? [corrected] : []),
+            "Thank you.",
+          ].join("\n\n"),
+        }}
         file={{
           name: fileName(["gst-summary"], period),
           columns: [
@@ -176,6 +189,9 @@ function Summary({
             { header: "SGST", value: ({ sgst }) => sgst.toFixed(2) },
             { header: "IGST", value: ({ igst }) => igst.toFixed(2) },
             { header: "Total GST", value: ({ total }) => total.toFixed(2) },
+            ...(corrected
+              ? [{ header: "Note", value: ({ name }: Line) => (name === PURCHASES.bills ? corrected : undefined) }]
+              : []),
           ],
         }}
       />

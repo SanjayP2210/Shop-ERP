@@ -1,10 +1,11 @@
 import { type ReactNode, useMemo } from "react";
-import { DateRangeFilter } from "@/components/shared/date-range-filter";
 import { PageHeader } from "@/components/shared/page-header";
+import { PeriodFilter, ReversedDates } from "@/components/shared/period-filter";
 import { SimpleSelect } from "@/components/shared/simple-select";
-import { EmptyState, LoadingSkeleton } from "@/components/shared/states";
+import { LoadingSkeleton } from "@/components/shared/states";
 import { useToday } from "@/lib/business";
-import { PERIOD_FILTERS, type Interval, PRESETS, type Period, chosenPeriod, intervalFor } from "./period";
+import { isReversed } from "@/lib/periods";
+import { PERIOD_FILTERS, type Interval, type Period, chosenPeriod, intervalFor } from "./period";
 import { Panel } from "./report-parts";
 import { REPORTS_CRUMB } from "./texts";
 
@@ -55,34 +56,13 @@ export function PeriodPage<View extends string = never>({
       </>
     );
   }
-  // On the first day of a month, "This month" says more than "Today".
-  const preset = PRESETS.findLast(({ periodOf }) => {
-    const { from, to } = periodOf(today);
-    return from === period.from && to === period.to;
-  });
   const options = views && [...INTERVALS, ...views];
   const view = options?.find(({ value }) => value === filters.view)?.value ?? intervalFor(period);
   return (
     <>
       {header}
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <SimpleSelect
-          label="Period"
-          placeholder="Other dates"
-          className="bg-card"
-          value={preset?.value ?? ""}
-          onChange={(value) => {
-            const chosen = PRESETS.find((each) => each.value === value)?.periodOf(today);
-            if (chosen) setFilters({ dateFrom: chosen.from, dateTo: chosen.to });
-          }}
-          options={PRESETS}
-        />
-        {/* A date is empty while it is typed. The report keeps the last complete one. */}
-        <DateRangeFilter
-          from={period.from}
-          to={period.to}
-          onChange={(name, value) => value !== undefined && setFilters({ [name]: value })}
-        />
+        <PeriodFilter from={period.from} to={period.to} onChange={setFilters} />
         {moreFilters}
         {options && (
           <SimpleSelect
@@ -94,11 +74,9 @@ export function PeriodPage<View extends string = never>({
           />
         )}
       </div>
-      {period.from > period.to ? (
+      {isReversed(period.from, period.to) ? (
         <Panel>
-          <EmptyState title="These dates are the wrong way round">
-            Choose a first day that is not after the last one.
-          </EmptyState>
+          <ReversedDates />
         </Panel>
       ) : (
         children(period, view)

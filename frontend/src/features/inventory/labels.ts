@@ -7,6 +7,7 @@ const options = (labels: Readonly<Record<string, string>>): readonly Option[] =>
 export const MOVEMENT_TYPES: Record<Movement["movementType"], string> = {
   OPENING_STOCK: "Opening stock",
   PURCHASE: "Purchase",
+  PURCHASE_CORRECTION: "Purchase correction",
   SALE: "Sale",
   PURCHASE_RETURN: "Purchase return",
   SALES_RETURN: "Sales return",

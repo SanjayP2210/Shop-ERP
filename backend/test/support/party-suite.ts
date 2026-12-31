@@ -40,6 +40,8 @@ export function describeParties(
   more?: (c: PartyContext) => void,
 ): void {
   const plural = `${kind}s`;
+  /** What users call one. */
+  const noun = kind === "supplier" ? "creditor" : "debtor";
   const PATH = `/api/v1/${plural}`;
   const code = `${kind}Code`;
   const type = `${kind}Type`;
@@ -75,6 +77,10 @@ export function describeParties(
     const rows = async (shop: Shop) =>
       (await c.sql(`SELECT * FROM ${plural} WHERE tenant_id = $1 ORDER BY created_at, id`, [shop.tenantId])).rows;
     const partyOf = (shop: Shop) => (kind === "supplier" ? shop.supplierId : shop.customerId);
+    const data = (response: { status: number; body: { errors?: unknown; data: Row } }): Row => {
+      expect([response.status, response.body.errors]).toEqual([201, undefined]);
+      return response.body.data;
+    };
     const create = async (values: object = {}, by = browser): Promise<Record<string, string>> => {
       const response = await by.post(PATH, { ...required, ...values });
       expect([response.status, response.body.errors]).toEqual([201, undefined]);
@@ -178,6 +184,10 @@ export function describeParties(
           alternatePhone: "0281234567",
           email: "city@example.test",
           gstin: GSTIN,
+          pan: "AAAAA0000A",
+          drugLicenceNumbers: "XX-YYY-20B-000000,XX-YYY-20B-000001,XX-YYY-20B-000002",
+          foodLicenceNumber: "10012345678901",
+          tradeType: "WHOLESALER",
           stateCode: "24",
           billingAddress: "1 Station Road\nNear the clock tower",
           city: "Rajkot",
@@ -215,7 +225,66 @@ export function describeParties(
         ]);
       });
 
-      it("needs only a name, a type and a state", async () => {
+      it("needs only a name, and takes the state from the GSTIN or the business", async () => {
+        const plain = data(await browser.post(PATH, { name: "Only a name" }));
+        expect(plain).toMatchObject({
+          name: "Only a name",
+          stateCode: "24",
+          [type]: null,
+          tradeType: null,
+          gstin: null,
+        });
+        const registered = data(await browser.post(PATH, { name: "From GSTIN", gstin: "27AAAAA0000A1Z5" }));
+        expect(registered.stateCode).toBe("27");
+        const chosen = data(await browser.post(PATH, { name: "Chosen", gstin: "29AAAAA0000A1Z5", stateCode: "33" }));
+        expect(chosen.stateCode).toBe("33");
+
+        await c.sql("UPDATE businesses SET state_code = NULL WHERE id = $1", [c.a.tenantId]);
+        const { status, body } = await browser.post(PATH, { name: "Nowhere" });
+        expect([status, body.code, body.errors[0].field]).toEqual([400, "STATE_REQUIRED", "stateCode"]);
+      });
+
+      it("keeps several drug licence numbers in one field, in one form", async () => {
+        const typed = " XX-YYY-20B-000000 ,XX-YYY-20B-000001,, XX-YYY-20B-000000,";
+        const party = await create({ drugLicenceNumbers: typed });
+        expect(party.drugLicenceNumbers).toBe("XX-YYY-20B-000000,XX-YYY-20B-000001");
+        const cleared = await browser.patch(`${PATH}/${party.id}`, { drugLicenceNumbers: null, tradeType: "RETAILER" });
+        expect(cleared.body.data).toMatchObject({ drugLicenceNumbers: null, tradeType: "RETAILER" });
+      });
+
+      it.each([
+        [
+          "drugLicenceNumbers",
+          [
+            "",
+            " , ",
+            "20B<1>",
+            "A".repeat(51),
+            ["20B-1"],
+            Array(60)
+              .fill("1234567890")
+              .map((n, i) => n + i)
+              .join(","),
+          ],
+        ],
+        ["pan", ["AAAAA0000", "aaaaa0000a", "AAAA00000A", ""]],
+        ["foodLicenceNumber", ["1001234567890", "100123456789012", "1001234567890A"]],
+        ["tradeType", ["DISTRIBUTOR", "wholesaler", ""]],
+      ])("refuses a wrong %s", async (field, values) => {
+        for (const value of values as unknown[]) {
+          const { status, body } = await browser.post(PATH, { ...required, [field]: value });
+          expect([value, status, body.errors?.map((e: { field: string }) => e.field)]).toEqual([value, 400, [field]]);
+        }
+        expect(await rows(c.a)).toHaveLength(1);
+      });
+
+      it("can be filtered by trade type", async () => {
+        await create({ name: "Big", tradeType: "WHOLESALER" });
+        await create({ name: "Small", tradeType: "RETAILER" });
+        expect(await names("tradeType=RETAILER")).toEqual(["Small"]);
+      });
+
+      it("takes a kind that earlier versions asked for", async () => {
         const party = await create();
         expect(party).toMatchObject({ gstin: null, phone: null, email: null, country: null, status: "ACTIVE" });
         const [audit] = await c.audits(c.a);
@@ -227,7 +296,7 @@ export function describeParties(
         const { status, body } = await browser.post(PATH, invalid);
         expect([status, body.code]).toEqual([400, "VALIDATION_FAILED"]);
         expect(new Set(body.errors.map(({ field }: { field: string }) => field))).toEqual(
-          new Set(["name", type, "stateCode", "phone", "email", "gstin"]),
+          new Set(["name", type, "phone", "email", "gstin"]),
         );
         expect(await rows(c.a)).toHaveLength(1);
         expect(await c.audits(c.a)).toEqual([]);
@@ -259,7 +328,7 @@ export function describeParties(
         const { status, body } = await browser.post(PATH, { ...required, [field]: value });
         expect([status, body.code]).toEqual([409, error]);
         expect(body.errors).toEqual([
-          { field, message: `Another ${kind}, possibly an inactive one, has this ${what}` },
+          { field, message: `Another ${noun}, possibly an inactive one, has this ${what}` },
         ]);
         expect(JSON.stringify(body)).not.toMatch(/prisma|constraint|tenant/i);
         expect([await rows(c.a), await c.audits(c.a)]).toEqual(before);
@@ -287,8 +356,8 @@ export function describeParties(
         const { status, body } = await browser.post(PATH, same);
         expect(status).toBe(201);
         expect(body.meta.warnings).toEqual([
-          { field: "name", message: `Another ${kind} has this name` },
-          { field: "phone", message: `Another ${kind} has this phone number` },
+          { field: "name", message: `Another ${noun} has this name` },
+          { field: "phone", message: `Another ${noun} has this phone number` },
         ]);
         // As a pattern, the first name would match this one.
         await create({ name: "City 100 beds" });
@@ -333,7 +402,7 @@ export function describeParties(
         await create({ name: "Same" });
         const party = await create({ name: "Other" });
         const change = async (body: object) => (await browser.patch(`${PATH}/${party.id}`, body)).body.meta.warnings;
-        expect(await change({ name: "same" })).toEqual([{ field: "name", message: `Another ${kind} has this name` }]);
+        expect(await change({ name: "same" })).toEqual([{ field: "name", message: `Another ${noun} has this name` }]);
         expect(await change({ notes: "x" })).toEqual([]);
       });
 

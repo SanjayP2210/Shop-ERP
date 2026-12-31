@@ -1,3 +1,9 @@
+/// What a debtor or creditor trades as.
+enum TradeType {
+  WHOLESALER
+  RETAILER
+}
+
 enum SupplierType {
   COMPANY
   INDIVIDUAL
@@ -5,33 +11,40 @@ enum SupplierType {
 
 /// Supplier or manufacturer. The opening balance is an OpeningBalance record.
 model Supplier {
-  id              String              @id @default(uuid(7)) @db.Uuid
-  tenantId        String              @map("tenant_id") @db.Uuid
-  tenant          Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  supplierCode    String              @map("supplier_code") @db.VarChar(50)
-  supplierType    SupplierType        @map("supplier_type")
-  name            String              @db.VarChar(200)
-  contactPerson   String?             @map("contact_person") @db.VarChar(200)
-  phone           String?             @db.VarChar(20)
-  alternatePhone  String?             @map("alternate_phone") @db.VarChar(20)
-  email           String?             @db.VarChar(254)
-  gstin           String?             @db.VarChar(15)
-  stateCode       String              @map("state_code") @db.Char(2)
-  billingAddress  String?             @map("billing_address") @db.Text
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  tenantId           String              @map("tenant_id") @db.Uuid
+  tenant             Business            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  supplierCode       String              @map("supplier_code") @db.VarChar(50)
+  /// Null if it was not recorded. The application asks for the trade type instead.
+  supplierType       SupplierType?       @map("supplier_type")
+  tradeType          TradeType?          @map("trade_type")
+  name               String              @db.VarChar(200)
+  contactPerson      String?             @map("contact_person") @db.VarChar(200)
+  phone              String?             @db.VarChar(20)
+  alternatePhone     String?             @map("alternate_phone") @db.VarChar(20)
+  email              String?             @db.VarChar(254)
+  gstin              String?             @db.VarChar(15)
+  pan                String?             @db.VarChar(10)
+  /// Several numbers, separated by commas without spaces.
+  drugLicenceNumbers String?             @map("drug_licence_numbers") @db.VarChar(500)
+  /// FSSAI licence, 14 digits.
+  foodLicenceNumber  String?             @map("food_licence_number") @db.VarChar(14)
+  stateCode          String              @map("state_code") @db.Char(2)
+  billingAddress     String?             @map("billing_address") @db.Text
   /// City, postal code and country belong to the billing address. Its state is state_code.
-  city            String?             @db.VarChar(100)
-  postalCode      String?             @map("postal_code") @db.VarChar(10)
+  city               String?             @db.VarChar(100)
+  postalCode         String?             @map("postal_code") @db.VarChar(10)
   /// ISO 3166-1 alpha-2 code.
-  country         String?             @db.Char(2)
-  shippingAddress String?             @map("shipping_address") @db.Text
-  notes           String?             @db.Text
-  status          RecordStatus        @default(ACTIVE)
-  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
-  createdById     String?             @map("created_by_id") @db.Uuid
-  createdBy       BusinessMembership? @relation("SupplierCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
-  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
-  updatedById     String?             @map("updated_by_id") @db.Uuid
-  updatedBy       BusinessMembership? @relation("SupplierUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  country            String?             @db.Char(2)
+  shippingAddress    String?             @map("shipping_address") @db.Text
+  notes              String?             @db.Text
+  status             RecordStatus        @default(ACTIVE)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById        String?             @map("created_by_id") @db.Uuid
+  createdBy          BusinessMembership? @relation("SupplierCreatedBy", fields: [tenantId, createdById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById        String?             @map("updated_by_id") @db.Uuid
+  updatedBy          BusinessMembership? @relation("SupplierUpdatedBy", fields: [tenantId, updatedById], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
 
   // Relations from other models
   purchases       Purchase[]

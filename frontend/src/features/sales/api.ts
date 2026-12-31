@@ -1,9 +1,11 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import * as z from "zod";
 import { createDocuments, documentFields, useDocumentAction, useRequestKey } from "@/lib/documents";
+import { gstTreatment } from "@/lib/gst-treatment";
+import { imageAddress, imageSchema } from "@/lib/image";
 import { createResource, refresh, toSaved, withoutEmpty } from "@/lib/resource";
 import { api } from "@/lib/session";
-import type { DispatchInput, ReturnInput, SaleInput } from "./schemas";
+import type { CounterSaleInput, DispatchInput, ReturnInput, SaleInput } from "./schemas";
 
 const supplyType = z.enum(["INTRA_STATE", "INTER_STATE"]);
 export type SupplyType = z.infer<typeof supplyType>;
@@ -26,6 +28,8 @@ const saleSchema = z.object({
   placeOfSupply: z.string().nullable(),
   supplyType,
   pricesIncludeTax: z.boolean(),
+  /** Entered at the counter, where the name, mobile number and address of the customer are required. */
+  isCounterSale: z.boolean(),
   subtotal: z.string(),
   invoiceDiscountAmount: z.string(),
   discountAmount: z.string(),
@@ -63,6 +67,10 @@ const saleItemSchema = z.object({
   lineDiscountAmount: z.string(),
   invoiceDiscountShare: z.string(),
   gstRate: z.string(),
+  gstTreatment,
+  /** That of the product when the line was saved. Null on older lines, which have the rate of their product. */
+  listGstRate: z.string().nullable(),
+  listGstTreatment: gstTreatment,
   lineTotal: z.string(),
   returnedQuantity: z.string(),
   dispatchableQuantity: z.string(),
@@ -73,8 +81,18 @@ const saleDetailsSchema = saleSchema.extend({
   sellerGstin: z.string().nullable(),
   sellerStateCode: z.string().nullable(),
   sellerAddress: z.string().nullable(),
+  /** Like the bank details, null on sales from before they were kept. */
+  sellerPhone: z.string().nullable(),
+  sellerEmail: z.string().nullable(),
+  sellerPan: z.string().nullable(),
+  sellerDrugLicenceNumbers: z.string().nullable(),
+  /** What the invoice is called. Null for a draft, and on sales from before it was kept. */
+  sellerIsCompositionTaxpayer: z.boolean(),
+  documentType: z.enum(["TAX_INVOICE", "BILL_OF_SUPPLY", "INVOICE_CUM_BILL_OF_SUPPLY", "INVOICE"]).nullable(),
   billingAddress: z.string().nullable(),
   shippingAddress: z.string().nullable(),
+  /** Of a draft that was loaded: what to know about its GST before it is confirmed. */
+  gstWarnings: z.array(z.string()).optional(),
   items: z.array(saleItemSchema),
 });
 export type Sale = z.infer<typeof saleSchema>;
@@ -91,6 +109,43 @@ export const sales = createDocuments<Sale, SaleDetails, SaleInput>({
   affects: ISSUED,
   confirmsVersion: true,
 });
+
+/** A sale at the counter. Somebody who is not a debtor yet is added by the API together with the sale. */
+export function useCreateCounterSale() {
+  const client = useQueryClient();
+  const key = useRequestKey();
+  return useMutation({
+    mutationFn: async (input: CounterSaleInput) => {
+      const body = withoutEmpty(input);
+      return toSaved(await api.post("/sales/counter", saleDetailsSchema, body, { idempotencyKey: key.of(body) }));
+    },
+    onSuccess: (saved) => {
+      key.finish();
+      client.setQueryData(["/sales", "details", saved.data.id], saved.data);
+      refresh(client, ["/sales", "/customers"]);
+    },
+  });
+}
+
+const invoiceBankSchema = z
+  .object({
+    accountHolder: z.string().nullable(),
+    bankName: z.string().nullable(),
+    branch: z.string().nullable(),
+    accountNumber: z.string().nullable(),
+    ifsc: z.string().nullable(),
+    qrImage: imageSchema.transform(imageAddress).nullable(),
+  })
+  .nullable();
+export type InvoiceBank = z.infer<typeof invoiceBankSchema>;
+
+/** Where the customer pays a confirmed sale. It never changes, and is not kept once no invoice shows it. */
+export const invoiceBankQuery = (saleId: string) =>
+  queryOptions({
+    queryKey: ["/sales", "bank-details", saleId],
+    queryFn: async ({ signal }) => (await api.get(`/sales/${saleId}/bank-details`, invoiceBankSchema, { signal })).data,
+    gcTime: 0,
+  });
 
 export const useCancelSale = () =>
   useDocumentAction("/sales", "cancel", saleDetailsSchema, ISSUED, ({ reason }: { id: string; reason: string }) => ({

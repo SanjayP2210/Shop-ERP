@@ -18,13 +18,13 @@ describe("sales, dispatches and sales returns", () => {
   beforeAll(async () => {
     p = await Purchasing.start();
     // Registered for GST, as a business that charges it is.
-    await p.sql("UPDATE businesses SET gstin = '24ABCDE1234F1Z5'");
+    await p.sql("UPDATE businesses SET gstin = '24ABCDE1234F1Z5', address = '1 Example Road'");
   });
   afterAll(() => p?.stop());
 
   /** A product that sells for 118.00 including 18% GST, with this much in stock. */
   const stocked = async (quantity = "10", values: Row = {}) => {
-    const productId = await p.product({ gst_rate: "18", selling_price: "118", ...values });
+    const productId = await p.product({ gst_rate: "18", selling_price: "118", hsn_code: "9018", ...values });
     await p.confirmedAdjustment({ productId, adjustmentType: "OPENING_STOCK", reason: null, unitCost: "80", quantity });
     return productId;
   };
@@ -111,14 +111,16 @@ describe("sales, dispatches and sales returns", () => {
       expect(await audits(id)).toEqual(["sale.create", "sale.update", "sale.delete-draft"]);
     });
 
-    it("refuses totals, tax rates and businesses from the request", async () => {
+    it("refuses totals, tax amounts and businesses from the request, and another GST rate from staff", async () => {
       const productId = await stocked();
       for (const extra of [{ grandTotal: "1" }, { tenantId: p.otherShop.tenantId }, { pricesIncludeTax: false }]) {
         const response = await p.staff.post(SALES, body([{ productId, quantity: "1" }], extra));
         expect(response.status).toBe(400);
       }
-      const response = await p.staff.post(SALES, body([{ productId, quantity: "1", gstRate: "0" }]));
-      expect(response.status).toBe(400);
+      const taxed = await p.staff.post(SALES, body([{ productId, quantity: "1", cgstAmount: "0" }]));
+      expect(taxed.status).toBe(400);
+      const rated = () => p.staff.post(SALES, body([{ productId, quantity: "1", gstRate: "0" }]));
+      await p.refused(rated, 403, "GST_RATE_NOT_ALLOWED", "items.0.gstRate");
     });
 
     it("keeps its price basis when the setting of the business changes", async () => {
@@ -674,7 +676,7 @@ describe("sales, dispatches and sales returns", () => {
     });
 
     it("credit exactly what a rounded invoice charged, once all of it is back", async () => {
-      const productId = await stocked("10", { gst_rate: "0", selling_price: "33.20" });
+      const productId = await stocked("10", { gst_rate: "0", gst_treatment: "EXEMPT", selling_price: "33.20" });
       const invoice = await confirmed([{ productId, quantity: "3" }]);
       expect(invoice.grandTotal).toBe("100");
       const saleItemId = invoice.items[0].id;

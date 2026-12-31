@@ -8,6 +8,9 @@ export const METHOD_KIND_LABELS: Record<(typeof METHOD_KINDS)[number], string> =
   OTHER: "Other",
 };
 
+/** How the business is registered for GST. */
+export const gstScheme = (isCompositionTaxpayer: boolean) => (isCompositionTaxpayer ? "Composition scheme" : "Regular");
+
 export const priceBasis = (includesTax: boolean) => (includesTax ? "Prices include GST" : "GST is added to the prices");
 
 /** The date and time in a time zone now. */

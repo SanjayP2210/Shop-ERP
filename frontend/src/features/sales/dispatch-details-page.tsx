@@ -104,7 +104,7 @@ export function DispatchDetailsPage() {
                 </Link>
               </PermissionGuard>
             </Detail>
-            <Detail label="Customer">{dispatch.sale.customerName}</Detail>
+            <Detail label="Debtor">{dispatch.sale.customerName}</Detail>
             <Detail label="Dispatch date">{formatDate(dispatch.dispatchDate)}</Detail>
             <Detail label="Delivery address">{dispatch.sale.shippingAddress ?? "The billing address"}</Detail>
             <Detail label="Remarks" wide>

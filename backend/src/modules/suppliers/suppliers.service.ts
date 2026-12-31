@@ -11,7 +11,9 @@ import {
   nextPartyCode,
   partyMatches,
   rejectDuplicates,
+  stateOf,
 } from "../parties/index.ts";
+import { TenantsService } from "../tenants/index.ts";
 import type { CreateSupplierDto } from "./dto/create-supplier.dto.ts";
 import type { ListSuppliersDto } from "./dto/list-suppliers.dto.ts";
 import type { UpdateSupplierDto } from "./dto/update-supplier.dto.ts";
@@ -26,6 +28,10 @@ const VALUES = {
   alternatePhone: true,
   email: true,
   gstin: true,
+  pan: true,
+  drugLicenceNumbers: true,
+  foodLicenceNumber: true,
+  tradeType: true,
   stateCode: true,
   billingAddress: true,
   city: true,
@@ -61,16 +67,18 @@ export interface SavedSupplier {
 export class SuppliersService {
   constructor(
     private readonly database: TenantDatabase,
+    private readonly tenants: TenantsService,
     private readonly audit: AuditService,
   ) {}
 
   async list(query: ListSuppliersDto): Promise<{ suppliers: Supplier[]; total: number }> {
-    const { search, status, stateCode, supplierType, sortBy, sortOrder, page, pageSize } = query;
+    const { search, status, stateCode, tradeType, supplierType, sortBy, sortOrder, page, pageSize } = query;
     return this.database.run(async (tx, { tenantId }) => {
       const where: Prisma.SupplierWhereInput = {
         tenantId,
         status,
         stateCode,
+        tradeType,
         supplierType,
         ...(search && { OR: [{ supplierCode: containsText(search) }, ...partyMatches(search)] }),
       };
@@ -94,8 +102,9 @@ export class SuppliersService {
   async create({ supplierCode, ...values }: CreateSupplierDto): Promise<SavedSupplier> {
     const saving = this.database.run(async (tx, { tenantId, userId }) => {
       const code = supplierCode ?? (await nextPartyCode(tx, tenantId, "supplier"));
+      const stateCode = stateOf(values, await this.tenants.documentSettings(tx, { lock: false }));
       const { id, ...created } = await tx.supplier.create({
-        data: { ...values, supplierCode: code, tenantId, createdById: userId, updatedById: userId },
+        data: { ...values, stateCode, supplierCode: code, tenantId, createdById: userId, updatedById: userId },
         select: { id: true, ...VALUES },
       });
       await this.audit.record(tx, {
@@ -194,7 +203,7 @@ export class SuppliersService {
   private async find(tx: TenantClient, tenantId: string, id: string): Promise<Supplier> {
     const supplier = await tx.supplier.findFirst({ where: { tenantId, id }, select: SUPPLIER });
     // The same answer for a supplier of another business.
-    if (!supplier) throw new NotFoundException({ code: "SUPPLIER_NOT_FOUND", message: "Supplier not found" });
+    if (!supplier) throw new NotFoundException({ code: "SUPPLIER_NOT_FOUND", message: "Creditor not found" });
     return supplier;
   }
 

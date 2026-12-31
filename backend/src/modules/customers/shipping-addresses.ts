@@ -37,7 +37,7 @@ export async function replaceShippingAddresses(
   const existing = new Map(current.map((address) => [address.id, address]));
   const kept = requested.flatMap(({ id }) => id ?? []);
   // An address of another customer or business is as unknown as one that does not exist.
-  if (kept.some((id) => !existing.has(id))) throw invalid("the customer has no active shipping address with this id");
+  if (kept.some((id) => !existing.has(id))) throw invalid("the debtor has no active shipping address with this id");
   if (new Set(kept).size < kept.length) throw invalid("a shipping address can be listed only once");
 
   const removed = current.filter(({ id }) => !kept.includes(id));

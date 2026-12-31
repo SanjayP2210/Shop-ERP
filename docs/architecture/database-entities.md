@@ -21,12 +21,15 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | `PostingStatus` | `POSTED`, `REVERSED` |
 | `PaymentStatus` | `UNPAID`, `PARTIALLY_PAID`, `PAID` |
 | `SupplyType` | `INTRA_STATE`, `INTER_STATE` |
+| `InvoiceDocumentType` | `TAX_INVOICE`, `BILL_OF_SUPPLY`, `INVOICE_CUM_BILL_OF_SUPPLY`, `INVOICE` |
 | `FinancialYearStatus` | `OPEN`, `CLOSED` |
 | `DocumentType` | `PURCHASE`, `PURCHASE_RETURN`, `SALE`, `SALES_RETURN`, `CUSTOMER_RECEIPT`, `SUPPLIER_PAYMENT`, `CUSTOMER_REFUND`, `SUPPLIER_REFUND`, `STOCK_ADJUSTMENT`, `DISPATCH`, `EXPENSE`, `ACCOUNT_TRANSFER`, `ACCOUNT_ADJUSTMENT` |
 | `PaymentMethodKind` | `CASH`, `UPI`, `BANK_TRANSFER`, `CHEQUE`, `OTHER` |
 | `SupplierType` | `COMPANY`, `INDIVIDUAL` |
+| `TradeType` | `WHOLESALER`, `RETAILER` |
 | `CustomerType` | `INDIVIDUAL`, `BUSINESS`, `HOSPITAL`, `CLINIC`, `DOCTOR` |
-| `StockMovementType` | `OPENING_STOCK`, `PURCHASE`, `SALE`, `PURCHASE_RETURN`, `SALES_RETURN`, `ADJUSTMENT`, `REVERSAL` |
+| `GstTreatment` | `TAXABLE`, `NIL_RATED`, `EXEMPT`, `NON_GST` |
+| `StockMovementType` | `OPENING_STOCK`, `PURCHASE`, `SALE`, `PURCHASE_RETURN`, `SALES_RETURN`, `ADJUSTMENT`, `REVERSAL`, `PURCHASE_CORRECTION` |
 | `StockAdjustmentType` | `OPENING_STOCK`, `ADJUSTMENT` |
 | `ReturnDisposition` | `SELLABLE`, `DAMAGED`, `EXPIRED` |
 | `DispatchStatus` | `ACTIVE`, `CANCELLED` |
@@ -34,7 +37,7 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | `PaymentType` | `CUSTOMER_RECEIPT`, `SUPPLIER_PAYMENT`, `CUSTOMER_REFUND`, `SUPPLIER_REFUND` |
 | `BalanceSide` | `DEBIT`, `CREDIT` |
 | `CustomerLedgerEntryType` | `OPENING_BALANCE`, `SALE`, `RECEIPT`, `SALES_RETURN`, `REFUND`, `REVERSAL` |
-| `SupplierLedgerEntryType` | `OPENING_BALANCE`, `PURCHASE`, `PAYMENT`, `PURCHASE_RETURN`, `REFUND`, `REVERSAL` |
+| `SupplierLedgerEntryType` | `OPENING_BALANCE`, `PURCHASE`, `PAYMENT`, `PURCHASE_RETURN`, `REFUND`, `REVERSAL`, `PURCHASE_CORRECTION` |
 | `FinancialAccountKind` | `CASH`, `BANK` |
 | `AccountEntryType` | `OPENING_BALANCE`, `CUSTOMER_RECEIPT`, `SUPPLIER_PAYMENT`, `CUSTOMER_REFUND`, `SUPPLIER_REFUND`, `EXPENSE`, `TRANSFER`, `OWNER_CONTRIBUTION`, `OWNER_WITHDRAWAL`, `COUNT_DIFFERENCE`, `OTHER`, `REVERSAL` |
 | `AccountAdjustmentType` | `OPENING_BALANCE`, `OWNER_CONTRIBUTION`, `OWNER_WITHDRAWAL`, `COUNT_DIFFERENCE`, `OTHER` |
@@ -56,7 +59,11 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | --- | --- | --- | --- |
 | `code` | varchar(30) | No | |
 | `name` | varchar(200) | No | |
+| `owner_name` | varchar(200) | Yes | |
 | `gstin` | varchar(15) | Yes | |
+| `pan` | varchar(10) | Yes | |
+| `is_composition_taxpayer` | boolean | No | Default `false`. Counts only with a GSTIN |
+| `drug_licence_numbers` | varchar(500) | Yes | Several numbers, separated by commas |
 | `state_code` | char(2) | Yes | Two-digit GST state code. Compared with the place of supply to choose the supply type |
 | `email` | varchar(254) | Yes | |
 | `phone` | varchar(20) | Yes | |
@@ -70,6 +77,38 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 
 - **Unique:** `code`
 - **Indexes:** `status, created_at`
+
+### BusinessBankDetails
+
+`business_bank_details`. Where customers of the business pay to, for its documents. Each row is a [version](../modules/business-profile-and-invoice.md#versions) that never changes.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `account_holder` | varchar(200) | Yes | |
+| `bank_name` | varchar(200) | Yes | |
+| `branch` | varchar(200) | Yes | |
+| `account_number` | varchar(18) | Yes | 6 to 18 digits |
+| `ifsc` | char(11) | Yes | |
+| `qr_image_id` | uuid | Yes | FK `business_qr_images` |
+| `replaced_at` | timestamptz(3) | Yes | Empty for the version in use. Set once |
+
+- **Unique:** `tenant_id` where `replaced_at` is empty
+- **Actors:** `created_by_id`
+- **Referenced by:** `sales`
+
+### BusinessQrImage
+
+`business_qr_images`. The payment QR codes of a business. Never changed or deleted.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `type` | varchar(20) | No | `image/png` or `image/jpeg` |
+| `content` | bytea | No | At most 512 KB |
+| `content_hash` | bytea | No | SHA-256 of the content |
+
+- **Unique:** `tenant_id, content_hash`
+- **Actors:** `created_by_id`
+- **Referenced by:** `business_bank_details`
 
 ## Access
 
@@ -318,7 +357,11 @@ Data of the platform, not of a business: no table has a `tenant_id` or an RLS po
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `supplier_code` | varchar(50) | No | |
-| `supplier_type` | SupplierType | No | |
+| `supplier_type` | SupplierType | Yes | No longer entered |
+| `trade_type` | TradeType | Yes | |
+| `pan` | varchar(10) | Yes | |
+| `drug_licence_numbers` | varchar(500) | Yes | Separated by commas |
+| `food_licence_number` | varchar(14) | Yes | |
 | `name` | varchar(200) | No | |
 | `contact_person` | varchar(200) | Yes | |
 | `phone` | varchar(20) | Yes | |
@@ -348,7 +391,11 @@ Data of the platform, not of a business: no table has a `tenant_id` or an RLS po
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `customer_code` | varchar(50) | No | |
-| `customer_type` | CustomerType | No | |
+| `customer_type` | CustomerType | Yes | No longer entered |
+| `trade_type` | TradeType | Yes | |
+| `pan` | varchar(10) | Yes | |
+| `drug_licence_numbers` | varchar(500) | Yes | Separated by commas |
+| `food_licence_number` | varchar(14) | Yes | |
 | `name` | varchar(200) | No | |
 | `contact_person` | varchar(200) | Yes | |
 | `phone` | varchar(20) | Yes | |
@@ -444,6 +491,7 @@ Data of the platform, not of a business: no table has a `tenant_id` or an RLS po
 | `unit_id` | uuid | No | FK `units` |
 | `hsn_code` | varchar(8) | Yes | |
 | `gst_rate` | numeric(7,4) | No | GST percentage |
+| `gst_treatment` | GstTreatment | Yes | `TAXABLE` only with a rate. Null if nobody has said why the rate is 0, and on rows from before the column, where a rate above 0 means taxable |
 | `purchase_price` | numeric(18,4) | No | |
 | `selling_price` | numeric(18,4) | No | |
 | `mrp` | numeric(18,4) | Yes | |
@@ -508,6 +556,7 @@ Data of the platform, not of a business: no table has a `tenant_id` or an RLS po
 | `purchase_return_item_id` | uuid | Yes | FK `purchase_return_items` |
 | `sales_return_item_id` | uuid | Yes | FK `sales_return_items` |
 | `stock_adjustment_id` | uuid | Yes | FK `stock_adjustments` |
+| `purchase_correction_line_id` | uuid | Yes | FK `purchase_correction_lines`, unique |
 | `reverses_movement_id` | uuid | Yes | FK `stock_movements` |
 
 - **Unique:** `purchase_item_id`; `sale_item_id`; `purchase_return_item_id`; `sales_return_item_id`; `stock_adjustment_id`; `reverses_movement_id`
@@ -580,10 +629,52 @@ Data of the platform, not of a business: no table has a `tenant_id` or an RLS po
 | `cancelled_at` | timestamptz(3) | Yes | |
 | `cancellation_reason` | text | Yes | |
 
+- **Correction:** `revision` smallint, default `0`, counts them, and `modified_bill_date` date is the day of the last one. The versions are in `purchase_corrections`
 - **Unique:** `purchase_number`; `supplier_id, financial_year_id, lower(btrim(supplier_invoice_number))` where `CONFIRMED`
 - **Indexes:** `financial_year_id`; `purchase_date`; `supplier_id, purchase_date`; `payment_status, purchase_date`
 - **Actors:** `confirmed_by_id`?, `cancelled_by_id`?, `created_by_id`, `updated_by_id`?
-- **Referenced by:** `payment_allocations`, `purchase_items`, `purchase_returns`, `supplier_ledger_entries`
+- **Referenced by:** `payment_allocations`, `purchase_corrections`, `purchase_items`, `purchase_returns`, `supplier_ledger_entries`
+
+### PurchaseCorrection
+
+`purchase_corrections`. One correction of a confirmed purchase. Rows are only added.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `purchase_id` | uuid | No | FK `purchases` |
+| `revision` | smallint | No | That of the purchase after it, from 1 |
+| `purchase_number` | varchar(50) | No | |
+| `bill_date` | date | No | The date of the bill, which never changes |
+| `modified_bill_date` | date | No | The day of the correction |
+| `reason` | text | No | |
+| `before`, `after` | jsonb | No | The whole bill with its lines and amounts |
+| `total_difference` | numeric(18,2) | No | What the supplier is owed more, or less if negative |
+| `cost_difference` | numeric(18,2) | No | What the goods cost more, without GST |
+| `stock_adjustment` | numeric(18,2) | No | The part of it that went to goods still in stock. The rest is only recorded here |
+| `transaction_id` | bigint | No | Set by a trigger, like `created_at`. The purchase can only be changed in this transaction |
+
+- **Unique:** `purchase_id, revision`
+- **Actors:** `created_by_id`
+- **Referenced by:** `purchase_correction_lines`, `supplier_ledger_entries`
+
+### PurchaseCorrectionLine
+
+`purchase_correction_lines`. What a correction did to the goods of one line. Rows are only added.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `correction_id` | uuid | No | FK `purchase_corrections` |
+| `purchase_item_id` | uuid | No | FK `purchase_items` |
+| `product_id`, `batch_id` | uuid | No, yes | Those of the line |
+| `previous_quantity`, `new_quantity` | numeric(18,3) | No | `0` for a line that was added or taken off |
+| `previous_unit_cost`, `new_unit_cost` | numeric(18,4) | No | |
+| `remaining_quantity` | numeric(18,3) | No | Still in stock before the correction |
+| `cost_difference`, `stock_adjustment` | numeric(18,2) | No | As above, for the line |
+| `stock_position` | bigint | No | Set by a trigger from the sequence of `posting_seq`: later movements came after the correction |
+
+- **Unique:** `correction_id, purchase_item_id`
+- **Indexes:** `purchase_item_id`
+- **Referenced by:** `stock_movements`
 
 ### PurchaseItem
 
@@ -615,9 +706,10 @@ Data of the platform, not of a business: no table has a `tenant_id` or an RLS po
 | `line_total` | numeric(18,2) | No | |
 | `returned_quantity` | numeric(18,3) | No | Default `0`. Running total of confirmed returns. A CHECK stops it exceeding quantity |
 
+- A line that a correction took off the bill stays with a `quantity` of 0
 - **Unique:** `purchase_id, line_number`
 - **Indexes:** `product_id`
-- **Referenced by:** `purchase_return_items`, `stock_movements`
+- **Referenced by:** `purchase_correction_lines`, `purchase_return_items`, `stock_movements`
 
 ### PurchaseReturn
 
@@ -689,6 +781,14 @@ Data of the platform, not of a business: no table has a `tenant_id` or an RLS po
 | `seller_gstin` | varchar(15) | Yes | |
 | `seller_state_code` | char(2) | No | |
 | `seller_address` | text | Yes | |
+| `is_counter_sale` | boolean | No | Default `false`. Needs the name, mobile number and address of the customer |
+| `document_type` | InvoiceDocumentType | Yes | Set at confirmation. Empty on sales from before Stage 8 |
+| `seller_is_composition_taxpayer` | boolean | No | Default `false` |
+| `seller_phone` | varchar(20) | Yes | This and the next four are empty on sales from before Stage 8 |
+| `seller_email` | varchar(254) | Yes | |
+| `seller_pan` | varchar(10) | Yes | |
+| `seller_drug_licence_numbers` | varchar(500) | Yes | |
+| `bank_details_id` | uuid | Yes | FK `business_bank_details`. The version in use at confirmation |
 | `customer_name` | varchar(200) | No | Customer details as they were at confirmation |
 | `customer_phone` | varchar(20) | Yes | |
 | `customer_gstin` | varchar(15) | Yes | |
@@ -746,6 +846,9 @@ Data of the platform, not of a business: no table has a `tenant_id` or an RLS po
 | `line_discount_amount` | numeric(18,2) | No | Default `0` |
 | `invoice_discount_share` | numeric(18,2) | No | Default `0`. This line's share of the invoice-level discount |
 | `gst_rate` | numeric(7,4) | No | |
+| `gst_treatment` | GstTreatment | Yes | As on the product. Decides the title of the invoice. Null on lines from before the column |
+| `list_gst_treatment` | GstTreatment | Yes | What the product said when the line was saved. A different `gst_treatment` was entered on the line |
+| `list_gst_rate` | numeric(7,4) | Yes | The rate of the product when the line was saved, which its list price can include. Null on lines from before the line could have another one |
 | `taxable_amount` | numeric(18,2) | No | |
 | `cgst_amount` | numeric(18,2) | No | Default `0` |
 | `sgst_amount` | numeric(18,2) | No | Default `0` |
@@ -968,6 +1071,7 @@ Data of the platform, not of a business: no table has a `tenant_id` or an RLS po
 | `payment_id` | uuid | Yes | FK `payments` with `supplier_id` |
 | `purchase_return_id` | uuid | Yes | FK `purchase_returns` with `supplier_id` |
 | `reverses_entry_id` | uuid | Yes | FK `supplier_ledger_entries` with `supplier_id` |
+| `purchase_correction_id` | uuid | Yes | FK `purchase_corrections`, unique |
 
 - **Unique:** `supplier_id, opening_balance_id`; `supplier_id, purchase_id`; `supplier_id, payment_id`; `supplier_id, purchase_return_id`; `supplier_id, reverses_entry_id`
 - **Indexes:** `supplier_id, entry_date, posting_seq`

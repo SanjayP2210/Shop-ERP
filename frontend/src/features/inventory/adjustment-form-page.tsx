@@ -172,7 +172,7 @@ function StockAdjustmentForm({
                     // Inactive ones too, so that what is left of them can be written off.
                     resource={products}
                     label="Product"
-                    placeholder="Search by name, code or barcode…"
+                    placeholder="Search by name or code…"
                     describe={({ productCode }) => productCode}
                     value={field.value}
                     selectedLabel={saved?.product.id === field.value ? saved.product.name : undefined}

@@ -18,7 +18,7 @@ The API decides everything that counts: what is saved, who may do it, and every 
 | Screen | Path | Permissions |
 | --- | --- | --- |
 | Admin overview | `/administration` | One of `business:view`, `settings:view`, `users:view`, `roles:view`, `audit-logs:view`. Each part asks for its own |
-| Business profile, edit it | `/business-profile`, `/business-profile/edit` | `business:view`, and `business:update` to edit |
+| Business profile, edit it | `/business-profile`, `/business-profile/edit`, `/business-profile/bank-details` | `business:view`, and `business:update` to edit |
 | Business settings, edit them | `/business-settings`, `/business-settings/edit` | `settings:view`, and `settings:update` to edit |
 | Audit log, one record | `/audit-logs`, `/audit-logs/:id` | `audit-logs:view` |
 | Payment methods | `/payment-methods` | `settings:view`, and `settings:update` to change them |
@@ -40,7 +40,7 @@ The API decides everything that counts: what is saved, who may do it, and every 
 
 ## Workflows
 
-- **Business profile:** name, GSTIN, state, phone, email and address can be changed. The code cannot. The review shows the old and new value of each change, and only changed fields are sent. A missing state is pointed out, because no bill can be saved without it. A GSTIN that does not fit the state gives a warning, and can be saved.
+- **Business profile:** name, owner, GSTIN, PAN, D.L. numbers, state, mobile number, email and address can be changed. [Bank details and the payment QR code](../modules/business-profile-and-invoice.md#bank-details-and-qr-code) have a page of their own. The code cannot. The review shows the old and new value of each change, and only changed fields are sent. A missing state is pointed out, because no bill can be saved without it. A GSTIN that does not fit the state gives a warning, and can be saved.
 - **Status of the business:** it is shown, and cannot be changed here. The API can deactivate a business but not activate it again, so there is no button for it.
 - **Business settings:** the time zone, and whether prices of new sales include GST. The currency is read-only. Default accounts, financial accounts and expense categories have their own screens, which are linked.
 - **Payment methods:** they can be added, renamed until something uses them, activated and deactivated. The kind cannot be changed later.
@@ -61,8 +61,8 @@ The API decides everything that counts: what is saved, who may do it, and every 
 
 The list of reports also links to those that other modules already have: stock valuation, low stock, batch and expiry, movements, adjustments, outstanding amounts, advances, ledgers, account statements and transfers.
 
-- **Period:** this month unless another one is chosen. Financial years go from April to March. The period is always shown, with the time at which it was read. Sales and purchase reports can also be for one customer or supplier. All filters are sent to the API.
-- **Dates:** a bill and its return each count on their own date, purchases on the day of purchase, and expenses on the day of payment. In the GST summary, expenses count on the date of their bill.
+- **Period:** this month unless another one is chosen: today, yesterday, the last 7 or 15 days (with today), this or last month, this or last financial year, or a custom date range. Days are those of the business (users who may not see its settings get those of their device). Financial years go from April to March. The ledgers and account statements have the same filter, and start with all dates. Nothing is requested if the first day is after the last one. The period is always shown, with the time at which it was read. Sales and purchase reports can also be for one customer or supplier. All filters are sent to the API.
+- **Dates:** a bill and its return each count on their own date, purchases on the day of purchase, and expenses on the day of payment. In the GST summary, expenses count on the date of their bill. A purchase bill that was [corrected later](../modules/business-owner-requirements.md#gst-of-a-corrected-bill-not-decided) counts on its own date with the corrected amounts, and the purchase report and the GST summary name it.
 - **Included:** confirmed documents, and payments and expenses that are not reversed. A past period can still change, because documents can be backdated.
 - **Charts** are shown by day or month. The table below has the same figures.
 
@@ -76,7 +76,7 @@ The list of reports also links to those that other modules already have: stock v
 
 ### Download
 
-Each of the six reports can be saved as a CSV file. It has all rows of the report, not only those of the page. The file name has the period, or the date for the stock value. A text that a spreadsheet would run as a formula is made harmless.
+Each of the six reports can be saved as a CSV file. It has all rows of the report, not only those of the page. The file name has the period, or the date for the stock value. A text that a spreadsheet would run as a formula is made harmless. The GST summary can also be [shared on WhatsApp](whatsapp-sharing.md).
 
 ### Not available
 

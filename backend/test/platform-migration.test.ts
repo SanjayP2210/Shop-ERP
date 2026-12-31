@@ -8,7 +8,7 @@ import { type Row, databaseUrl, withServer } from "./support/database.ts";
 describe("migration that adds the platform foundation", () => {
   const folder = new URL("../prisma/migrations/", import.meta.url);
   const sql = (name: string) => readFileSync(new URL(`${name}/migration.sql`, folder), "utf8");
-  const NAME = "20261228000000_platform_foundation";
+  const NAME = "20261231000000_platform_foundation";
   const database = `shop_erp_test_${randomUUID().replaceAll("-", "")}`;
   const owner = `${database}_owner`;
   let pool: pg.Pool;

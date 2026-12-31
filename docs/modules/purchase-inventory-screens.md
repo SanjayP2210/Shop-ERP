@@ -1,5 +1,7 @@
 # Purchase and Inventory Screens
 
+Creditors, corrections of bills, printing, stock details and party names came later: [Business owner requirements](business-owner-requirements.md).
+
 How the screens for purchases and stock behave, which permissions they need, and what the API does not offer them. The business rules are in [Purchase management](../architecture/purchase-management.md) and [Inventory management](../architecture/inventory-management.md). Setup and commands are in the [frontend README](../../frontend/README.md).
 
 The API decides everything that counts: amounts, stock, document numbers, dates and permissions. The screens show its answers.
@@ -11,6 +13,7 @@ The API decides everything that counts: amounts, stock, document numbers, dates 
 | Purchase bills, and one bill | `/purchase-bills`, `/purchase-bills/:id` | `purchases:view` |
 | New bill | `/purchase-bills/new` | `purchases:create`, `suppliers:view`, `products:view` |
 | Change a draft bill | `/purchase-bills/:id/edit` | `purchases:view`, `purchases:update`, `suppliers:view`, `products:view` |
+| Correct a confirmed bill | the same | also `purchases:cancel`, `purchases:confirm`, `inventory:view-cost` |
 | Purchase returns, and one return | `/purchase-returns`, `/purchase-returns/:id` | `purchase-returns:view` |
 | New return | `/purchase-returns/new` | `purchase-returns:create`, `purchases:view` |
 | Change a draft return | `/purchase-returns/:id/edit` | `purchase-returns:view`, `purchase-returns:update`, `purchases:view` |
@@ -31,7 +34,7 @@ Purchase bills, purchase returns and stock adjustments work alike:
 1. A saved draft changes no stock and no account. It can be changed and deleted.
 2. **Confirm** loads the draft again, shows it in short and asks.
 3. The API confirms it, gives it a number, and changes stock and accounts.
-4. A confirmed document cannot be changed, deleted or cancelled. Goods go back with a return, and stock is corrected with another adjustment.
+4. A confirmed document cannot be changed, deleted or cancelled, except that a bill can be [corrected for 30 days](business-owner-requirements.md#correcting-a-confirmed-bill). Its number, creditor and dates are locked then, and its page shows the modified bill date and the history. Goods go back with a return, and stock is corrected with another adjustment.
 
 What the API refuses stays on the page, with the line that it is about. If the tax of a bill has changed since the draft was saved, for example because the state of the supplier was corrected, the API refuses to confirm it. Open the draft and save it, even without a change: the API then calculates it again.
 
@@ -39,7 +42,7 @@ What the API refuses stays on the page, with the line that it is about. If the t
 
 ## Purchase bills
 
-- Choosing a product adds a line and goes to its quantity. Enter in a line goes to the next product. A barcode scanner works in the product search.
+- Choosing a product adds a line and goes to its quantity. Enter in a line goes to the next product.
 - The price and MRP come from the product, and can be changed. The price is without GST.
 - The GST rate comes from the product, unless the supplier has no GSTIN. Then the user enters the rate of the invoice, or 0.
 - Products that track batches need a batch number. If a product got batch tracking after its line was entered, the line asks for the batch when the draft is saved.
@@ -114,10 +117,9 @@ While a bill or return is entered, `features/purchases/calculation.ts` shows a p
 | The category in the lists of stock | It can only be filtered by. The page of a product shows it |
 | A list of all products that can be sold | The figure **In stock** has no link |
 | Movements of all products together, or by document | A product is chosen first |
-| The documents of sales in the movements | They show a dash |
 | The stock or value of one product | It is found with the search. With more than 2,000 products of a similar name, the page says so |
 | Sorting of batches | They are in the order of expiry |
-| A correction of the expiry date or MRP of a batch | Nothing. The form for a new batch says so |
+| A correction of the expiry date or MRP of a batch, except with its bill | Nothing. The form for a new batch says so |
 | Protection against two users who change the same draft at once | The form loads the draft again when it opens. The last user who saves wins |
 
 Without `business:view`, the preview of a bill cannot tell CGST and SGST from IGST. It then shows only the total GST, which can differ from the saved one by a paisa for each line.

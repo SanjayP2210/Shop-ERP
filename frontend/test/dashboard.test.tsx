@@ -64,18 +64,32 @@ describe("dashboard", () => {
     });
     expect(await within(await card("Total products")).findByText("1,234")).toBeInTheDocument();
     expect(await within(await card("Total stock items")).findByText("9")).toBeInTheDocument();
-    const outstanding = await card("Customer outstanding");
+    const outstanding = await card("Debtor outstanding");
     expect(await within(outstanding).findByText("₹100.30")).toBeInTheDocument();
     expect(outstanding).toHaveTextContent("₹50.00");
     expect(await screen.findByText("No sales yet.")).toBeInTheDocument();
   });
 
+  it("shows what is still loading, and no figure for it", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    await openAs(undefined, "/", {
+      ...routes,
+      "GET /customers": () => new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    const customers = await card("Total debtors");
+    expect(within(customers).getByRole("status", { name: "Loading Total debtors" })).toBeInTheDocument();
+    expect(customers).not.toHaveTextContent(/\d/);
+    expect(await within(await card("Total products")).findByText("1,234")).toBeInTheDocument();
+    answer(page([{}], 5));
+    expect(await within(customers).findByText("5")).toBeInTheDocument();
+  });
+
   it("shows an error instead of a figure, and keeps the rest", async () => {
     await openAs(undefined, "/", { ...routes, "GET /outstanding/suppliers": () => fail(500, "ERROR", "Broken") });
-    const outstanding = await card("Supplier outstanding");
+    const outstanding = await card("Creditor outstanding");
     expect(await within(outstanding).findByRole("alert")).toHaveTextContent("Broken");
     expect(outstanding).not.toHaveTextContent("₹");
-    expect(await within(await card("Total customers")).findByText("5")).toBeInTheDocument();
+    expect(await within(await card("Total debtors")).findByText("5")).toBeInTheDocument();
   });
 
   it("asks only for what staff may see, and shows no amounts of purchases", async () => {
@@ -89,8 +103,8 @@ describe("dashboard", () => {
     const { api } = await openAs(permissionsOf("STAFF"), "/", { ...routes, "GET /purchase-bills": () => page([bill]) });
     expect(await within(await card("Today's purchases")).findByText("1 bill")).toBeInTheDocument();
     expect(await card("Today's purchases")).toHaveTextContent("Your role does not show amounts");
-    expect(screen.queryByRole("region", { name: "Supplier outstanding" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Recent customer receipts" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Creditor outstanding" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Recent debtor receipts" })).not.toBeInTheDocument();
     const asked = api.calls.map(({ path }) => path);
     for (const path of ["/outstanding/suppliers", "/payments", "/business/settings"]) expect(asked).not.toContain(path);
   });

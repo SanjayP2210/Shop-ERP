@@ -184,6 +184,33 @@ describe("new product", () => {
     expect(location()).toBe("/products/product-2");
   });
 
+  it("asks why there is no GST only for a rate of 0, and does not guess it", async () => {
+    const free = { ...product, gstRate: "0", gstTreatment: null };
+    const { user, api } = await openAs(undefined, "/products/new", {
+      ...lists,
+      "POST /products": () => ok(free, { message: "Product created" }),
+      "GET /products/:id": () => ok(free),
+    });
+    await screen.findByLabelText(/^Product name/);
+    await fillIn(user, { "Product name": "Mask", "Product code": "M-1", "Purchase price": "1", "Selling price": "2" });
+    await choose(user, "Category", "Gloves");
+    await choose(user, "Unit", "Box");
+    await fillIn(user, { "GST rate": "5" });
+    expect(screen.queryByRole("combobox", { name: "Reason for no GST" })).not.toBeInTheDocument();
+    await user.clear(screen.getByLabelText(/^GST rate/));
+    await fillIn(user, { "GST rate": "0" });
+    const reason = await screen.findByRole("combobox", { name: "Reason for no GST" });
+    expect(reason).toHaveTextContent("Not known yet");
+    await user.click(reason);
+    await user.click(await screen.findByRole("option", { name: "Exempt" }));
+    await save(user);
+    await waitFor(() => expect(api.to("POST /products")).toHaveLength(1));
+    expect(api.to("POST /products")[0]?.body).toMatchObject({ gstRate: "0", gstTreatment: "EXEMPT" });
+    // A product from before, for which nobody has said it.
+    expect(await screen.findByRole("heading", { name: free.name })).toBeInTheDocument();
+    expect((await screen.findByText("Reason for no GST")).nextSibling).toHaveTextContent("Not known yet");
+  });
+
   it("asks before it discards what was typed", async () => {
     const { user, location } = await openAs(undefined, "/products/new", {
       ...lists,

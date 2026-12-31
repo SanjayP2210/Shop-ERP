@@ -8,7 +8,7 @@ The **safety rules** are Accepted where they come from [CLAUDE.md](../../CLAUDE.
 
 1. One business operation is one database transaction: document, stock movements, balances, ledger entries, audit and idempotency record commit together or not at all.
 2. No network calls, queue calls or user waits inside a transaction. Jobs are enqueued after commit.
-3. Confirmed records are not edited or deleted; corrections are new reversing records.
+3. Confirmed records are not edited or deleted; corrections are new reversing records. The one exception is the [correction of a confirmed purchase bill](../modules/business-owner-requirements.md#correction-history): the bill and its lines change in place, the version before is kept, and stock and ledger get new records for the difference.
 4. Balances are derived from append-only history and updated in the same transaction.
 5. The server recalculates all totals; client totals are never trusted.
 
@@ -68,6 +68,7 @@ A concurrent duplicate waits on the unique index until the first transaction fin
 | Operation | Inside one transaction | Guards |
 | --- | --- | --- |
 | Purchase confirmation | Status, batches, stock-in movements, balances, supplier ledger | Draft only |
+| Purchase correction | Bill and lines, history, batches, movements and ledger entry for the difference, balances, average cost | Confirmed only; 30 days; the revision that was seen; no return or payment on the bill |
 | Sales confirmation | Status, number, batch allocation, stock-out movements, balances, customer ledger | Draft only; stock available; the [reviewed version](../modules/sales-dispatch-management.md#confirming-the-version-that-was-reviewed) for an exceptional discount or an old date |
 | Customer receipt | Receipt, customer ledger, any allocations | Positive amount; not a [possible duplicate](../accounting-financial-management.md#repeated-and-similar-payments) |
 | Supplier payment | Payment, supplier ledger, any allocations | The same |

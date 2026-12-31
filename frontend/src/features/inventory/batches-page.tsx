@@ -15,6 +15,7 @@ import { type Batch, EXPIRY_DAYS, useBatches } from "./api";
 import { BATCH_STATUS_OPTIONS } from "./labels";
 import { ProductCell } from "./product-cell";
 import { ProductFilter } from "./product-filters";
+import { StockDetailsPopover } from "./stock-details-popover";
 
 const PERIODS = [30, 60, 90, 180, 365].map((days) => ({ value: String(days), label: `Near expiry: ${days} days` }));
 const FILTERS = {
@@ -36,11 +37,11 @@ const COLUMNS: Column<Batch>[] = [
     id: "product",
     header: "Product",
     isFlexible: true,
-    cell: ({ product, batchNumber }) => (
-      <>
+    cell: ({ id, product, batchNumber }) => (
+      <StockDetailsPopover productId={product.id} batchId={id} name={product.name}>
         <ProductCell id={product.id} name={product.name} detail={product.productCode} />
         <span className="block truncate text-xs @2xl:hidden">Batch {batchNumber}</span>
-      </>
+      </StockDetailsPopover>
     ),
   },
   {

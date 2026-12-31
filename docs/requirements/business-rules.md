@@ -11,7 +11,7 @@ Uniqueness is always within one business.
 | BR-01 | Product codes, unit symbols, and the names of categories, brands and units are unique, ignoring case and surrounding spaces. Barcode is unique when present. Values of inactive records are not reused | R (product code), D ([AD-26](../ARCHITECTURE_DECISIONS.md)), P |
 | BR-02 | A supplier GSTIN is unique among suppliers, and a customer GSTIN among customers | P |
 | BR-03 | Our sales invoice, return and receipt numbers are unique within their series and never reused ([OQ-08](open-questions.md#oq-08-document-numbering)) | D |
-| BR-04 | The same supplier invoice number cannot be confirmed twice for one supplier in one financial year, ignoring case and surrounding spaces. A cancelled purchase frees the number | D |
+| BR-04 | The same supplier invoice number cannot be confirmed twice for one supplier in one financial year, ignoring case and surrounding spaces. A confirmed purchase is never cancelled, so its number stays taken unless it is corrected (AD-104) | D |
 
 ## Quantities and stock
 
@@ -87,7 +87,7 @@ Decided in AD-55 to AD-67 and implemented in [Accounting and financial managemen
 | --- | --- | --- |
 | BR-23 | Total returned quantity of an original line never exceeds its purchased or sold quantity | R |
 | BR-24 | A return refers to an original confirmed document and uses its price, discount and tax ([OQ-17](open-questions.md#oq-17-return-conditions)) | D |
-| BR-25 | Confirmed documents are not edited ([OQ-15](open-questions.md#oq-15-editing-after-confirmation)) | D |
+| BR-25 | Confirmed documents are not edited ([OQ-15](open-questions.md#oq-15-editing-after-confirmation)). For 30 days, a purchase bill can be corrected. It keeps its number and dates, and every version stays in its history (AD-91, AD-104) | D |
 | BR-26 | Confirmed financial transactions, expenses and account transfers included, are never physically deleted; corrections are linked reversals with reason, user and time | R |
 | BR-27 | A document is cancelled at most once, and not while it has a confirmed return or when reversal would make stock negative. A sale is not cancelled while it has any return, an active dispatch, or an allocated payment or credit ([OQ-16](open-questions.md#oq-16-cancellation-rules)) | D (sales), P |
 | BR-28 | No posting is dated in a closed financial year, or in the future ([OQ-09](open-questions.md#oq-09-financial-year-and-backdating)) | D |

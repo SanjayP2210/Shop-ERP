@@ -229,13 +229,13 @@ flowchart TD
 | --- | --- |
 | Starting condition | Confirmed purchase with eligible quantity; goods going back |
 | User action | Create return from the purchase; select lines, quantities and reason; owner confirms |
-| Validation | Quantity above zero, not above purchased less returned; enough stock in that batch; purchase not cancelled |
+| Validation | Quantity above zero, not above purchased less returned; enough stock in that batch; purchase confirmed |
 | State changes | Return confirmed and numbered; purchase outstanding updated |
 | Stock impact | Decrease |
 | Ledger impact | Supplier debit (return value including tax) |
 | Payment impact | None at confirmation. A refund is a separate supplier refund entry |
 | Final result | Stock and payable reduced, or supplier credit created |
-| Failure scenarios | Exceeds eligible quantity; goods already sold; two users returning the same line; cancelled purchase |
+| Failure scenarios | Exceeds eligible quantity; goods already sold; two users returning the same line |
 
 ## 12. Sales return
 
@@ -284,7 +284,7 @@ A wrong adjustment is corrected by a second adjustment.
 
 ## 14. Invoice cancellation
 
-For sales invoices entered in error. Purchase cancellation behaves the same way with directions reversed.
+For sales invoices entered in error. Purchases are not cancelled, but [corrected](../modules/business-owner-requirements.md#correcting-a-confirmed-bill) (AD-104).
 
 Until cancelling and releasing are one operation ([AG-01](open-questions.md#ag-01-combined-document-and-payment)), an invoice with allocated payments or credits is refused, and the user releases them first.
 

@@ -12,7 +12,7 @@ export const STATUS_OPTIONS: readonly Option[] = [
   { value: "INACTIVE", label: "Inactive" },
 ];
 
-/** Of documents. The API also knows CANCELLED, but cannot cancel anything yet. */
+/** Of documents that are never cancelled. */
 export const DOCUMENT_STATUS_OPTIONS: readonly Option[] = [
   { value: "DRAFT", label: "Draft" },
   { value: "CONFIRMED", label: "Confirmed" },

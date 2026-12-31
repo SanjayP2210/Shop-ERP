@@ -117,7 +117,7 @@ describe("sales return details", () => {
     expect(requests[0]?.headers.get("Idempotency-Key")).toMatch(/^[0-9a-f]{32}$/);
     expect(requests[0]?.body).toBeUndefined();
     expect(screen.getByRole("link", { name: "INV/26-27/00001" })).toHaveAttribute("href", "/sales-bills/sale-1");
-    expect(screen.getByRole("link", { name: /Customer ledger/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Debtor ledger/ })).toHaveAttribute(
       "href",
       "/customer-ledger?customerId=customer-1",
     );
@@ -143,6 +143,6 @@ describe("sales return details", () => {
     await openAs(["sales-returns:view"], "/sales-returns/sales-return-1", routes);
     await screen.findByRole("heading", { name: "Draft sales return" });
     expect(screen.queryByRole("button", { name: /Confirm|Delete/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Edit|Customer ledger|INV/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Edit|Debtor ledger|INV/ })).not.toBeInTheDocument();
   });
 });

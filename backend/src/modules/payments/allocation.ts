@@ -70,7 +70,7 @@ export function assertAvailable(
   parts.forEach((part, index) => {
     const record = locked.get(keyOf(part));
     if (record?.partyId !== partyId) {
-      const message = "There is no such record in effect for this customer or supplier";
+      const message = "There is no such record in effect for this debtor or creditor";
       throw invalid("ALLOCATION_NOT_AVAILABLE", `${field}.${index}.id`, message);
     }
     if (exact(part.amount).greaterThan(record.available)) {
