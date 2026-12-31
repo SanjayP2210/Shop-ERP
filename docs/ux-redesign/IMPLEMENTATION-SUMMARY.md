@@ -39,6 +39,8 @@ Run on 2026-12-30, on this branch: 761 frontend tests in 41 files, type check, l
 
 In a browser with fictional data: every page of the menu, the create forms and one record of each list, as owner at 1440, 1280 and 820 px; dashboard, lists and the sales form at 390 px; tables at 1440, 1280, 1024, 820 and 390 px without horizontal overflow; dashboard, stock and sales form as staff.
 
+`main` at `141efe9` (PR #44) was merged on 2026-12-31. Then 835 of 838 frontend tests passed in three parallel parts; the other 3 timed out under load, and their three files passed alone (53 of 53). Type check, lint, format check and production build passed. The browser check was not repeated.
+
 ## Known limitations
 
 - No screen reader or automated accessibility audit, and no test with real users, so the targets "found in 5 seconds" are not measured.
