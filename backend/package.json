@@ -23,6 +23,8 @@
     "test:db": "npm run test:db:prepare && node --import tsx --test \"test/*.test.ts\"",
     "test:e2e": "npm run test:db:prepare && node --env-file-if-exists=.env --experimental-vm-modules node_modules/jest/bin/jest.js --selectProjects e2e --testTimeout=60000",
     "business:reactivate": "node --env-file-if-exists=.env --import tsx scripts/reactivate-business.ts",
+    "platform:bootstrap-admin": "node --env-file-if-exists=.env --import tsx scripts/platform-admin.ts bootstrap",
+    "platform:recover-admin": "node --env-file-if-exists=.env --import tsx scripts/platform-admin.ts recover",
     "db:format": "prisma format",
     "db:validate": "prisma validate",
     "db:generate": "prisma generate",

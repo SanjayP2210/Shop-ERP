@@ -61,6 +61,22 @@ services:
         condition: service_healthy
     logging: *logging
 
+  # Never started by "up". "./staging.sh platform-admin" runs it, and gives it the only setting it needs.
+  platform-admin:
+    image: ${REGISTRY:?}/migrate:${IMAGE_TAG:?}
+    profiles: [tools]
+    networks: [data]
+    init: true
+    mem_limit: 512m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      db:
+        condition: service_healthy
+    # It prints a link that lets its reader become an administrator. That must not be stored.
+    logging:
+      driver: none
+
   # One instance only: rate limits are counted in its memory.
   # Both of its networks are internal. It calls no other service, and so it cannot reach the metadata
   # server of Google Cloud either, which hands out the credentials of the VM.

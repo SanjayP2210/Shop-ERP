@@ -15,12 +15,6 @@ export function clientNetwork(address: string): string {
   return [...head, ...zeros, ...tail].slice(0, 4).join(":");
 }
 
-/** The account an attempt is aimed at: the one named at sign-in, otherwise the signed-in user's. */
-function accountOf(request: Request): string | undefined {
-  const body = request.body as { identifier?: unknown } | undefined;
-  return typeof body?.identifier === "string" ? normalizeIdentifier(body.identifier) : requestContext().user?.id;
-}
-
 /**
  * Limits attempts per route, by client address and by account. Successful ones count too. Counted
  * in the memory of this process: several instances need the shared store planned with Redis.
@@ -28,14 +22,20 @@ function accountOf(request: Request): string | undefined {
 @Injectable()
 export class RateLimitGuard implements CanActivate {
   /** Everyone in a shop usually shares one address. */
-  private readonly byAddress = new RateLimiterMemory({ points: 60, duration: 60 });
-  private readonly byAccount = new RateLimiterMemory({ points: 10, duration: 15 * 60 });
+  protected readonly byAddress = new RateLimiterMemory({ points: 60, duration: 60 });
+  protected readonly byAccount = new RateLimiterMemory({ points: 10, duration: 15 * 60 });
+
+  /** The account an attempt is aimed at: the one named at sign-in, otherwise the signed-in user's. */
+  protected accountOf(request: Request): string | undefined {
+    const body = request.body as { identifier?: unknown } | undefined;
+    return typeof body?.identifier === "string" ? normalizeIdentifier(body.identifier) : requestContext().user?.id;
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const http = context.switchToHttp();
     const request = http.getRequest<Request>();
     const route = context.getHandler().name;
-    const account = accountOf(request);
+    const account = this.accountOf(request);
     try {
       await this.byAddress.consume(`${route}:${clientNetwork(request.ip ?? "")}`);
       // Hashed, because the body has not been validated yet and may be long.

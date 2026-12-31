@@ -26,6 +26,6 @@ import { SessionService } from "./session.service.ts";
   ],
   controllers: [AuthController],
   providers: [AuthService, PasswordResetService, PasswordService, RefreshCookie, SessionService],
-  exports: [AuthService, PasswordResetService],
+  exports: [AuthService, PasswordResetService, PasswordService],
 })
 export class AuthModule {}

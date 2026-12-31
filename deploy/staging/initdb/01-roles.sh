@@ -7,7 +7,7 @@
 #   shop_erp_app     group that the migrations give their grants to
 #   shop_erp_api     what the application signs in as: DATABASE_URL
 #   shop_erp_platform      group for managing the platform, without rights on business records
-#   shop_erp_platform_api  its login. It has no password, because nothing may use it yet (OD-16)
+#   shop_erp_platform_api  its login: PLATFORM_DATABASE_URL. It has no password until "./staging.sh enable-platform"
 #   shop_erp_backup  reads every tenant for pg_dump. It has no password, so it only works
 #                    through the socket inside the database container
 set -eo pipefail

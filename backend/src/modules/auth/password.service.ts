@@ -59,10 +59,14 @@ export class PasswordService {
   }
 
   /** Throws a validation error for `newPassword` if the password is too easy to guess. */
-  assertAcceptable(password: string, user: { email: string | null; phone: string | null }): void {
+  assertAcceptable(
+    password: string,
+    user: { email: string | null; phone: string | null },
+    minLength: number = MIN_LENGTH,
+  ): void {
     const length = [...password].length;
-    if (length < MIN_LENGTH || length > PASSWORD_MAX_LENGTH) {
-      throw passwordError("newPassword", `newPassword must have ${MIN_LENGTH} to ${PASSWORD_MAX_LENGTH} characters`);
+    if (length < minLength || length > PASSWORD_MAX_LENGTH) {
+      throw passwordError("newPassword", `newPassword must have ${minLength} to ${PASSWORD_MAX_LENGTH} characters`);
     }
     const lower = password.toLowerCase();
     const personal = [user.email?.split("@", 1)[0] ?? "", user.phone ?? ""].filter((value) => value.length >= 4);

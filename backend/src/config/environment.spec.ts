@@ -87,6 +87,33 @@ describe("parseEnvironment", () => {
     expect(message).not.toContain("s3cret");
   });
 
+  describe("platform", () => {
+    const PLATFORM = {
+      PLATFORM_DATABASE_URL: "postgresql://platform:s3cret@localhost:5432/shop_erp",
+      PLATFORM_JWT_SECRET: "other-s3cret".repeat(3),
+    };
+
+    it("is optional, and set to nothing means not set", () => {
+      const environment = parseEnvironment({ ...REQUIRED, PLATFORM_DATABASE_URL: "", PLATFORM_JWT_SECRET: "" });
+      expect(environment.PLATFORM_DATABASE_URL).toBeUndefined();
+      expect(environment.PLATFORM_JWT_SECRET).toBeUndefined();
+      expect(parseEnvironment({ ...REQUIRED, ...PLATFORM })).toMatchObject(PLATFORM);
+    });
+
+    it.each([
+      ["only the connection", { PLATFORM_JWT_SECRET: "" }, "must be set together"],
+      ["only the key", { PLATFORM_DATABASE_URL: "" }, "must be set together"],
+      ["the key of business users", { PLATFORM_JWT_SECRET: REQUIRED.JWT_ACCESS_SECRET }, "must differ"],
+      ["the role of business users", { PLATFORM_DATABASE_URL: REQUIRED.DATABASE_URL }, "another role"],
+      ["a short key", { PLATFORM_JWT_SECRET: "s3cret" }, "at least 32"],
+      ["another database", { PLATFORM_DATABASE_URL: "mysql://s3cret" }, "postgresql://"],
+    ])("rejects %s", (_what, variables, expected) => {
+      const message = failure({ ...REQUIRED, ...PLATFORM, ...variables });
+      expect(message).toContain(expected);
+      expect(message).not.toContain("s3cret");
+    });
+  });
+
   it("requires https origins in production only", () => {
     const variables = { ...REQUIRED, CORS_ORIGIN: "http://app.example.com" };
     expect(() => parseEnvironment(variables)).not.toThrow();
