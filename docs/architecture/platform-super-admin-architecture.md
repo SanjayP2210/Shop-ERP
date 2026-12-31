@@ -131,13 +131,13 @@ No existing user, role or membership is changed. A platform administrator is a n
 
 ## Open decisions
 
-Each needs the maintainer's approval before the task that depends on it. Recommendations are not decisions. OD-04, 05, 08 and 18 are [decided](#decided).
+Each needs the maintainer's approval before the task that depends on it. Recommendations are not decisions. OD-04, 05, 08 and 18 are [decided](#decided), and OD-03 in part.
 
 | ID | Question | Recommendation | Needed by |
 | --- | --- | --- | --- |
 | OD-01 | Own host name for the Platform Portal, or a path on the business host? | Own host name | R-B |
 | OD-02 | Who approves support access? | An owner of the business; no emergency override | R-I |
-| OD-03 | How do invitations reach owners: which email provider and delivery architecture? Messaging is [out of scope](../requirements/business-requirements.md#out-of-scope) today | Approve email before production ([trade-offs](#trade-offs-of-the-larger-decisions)). Manual links are for tests only, whatever is decided | R-E |
+| OD-03 | Invitations go by email ([decided](#decided)). Which email provider and delivery architecture? Messaging is [out of scope](../requirements/business-requirements.md#out-of-scope) today | Approve both before production ([trade-offs](#trade-offs-of-the-larger-decisions)). Manual links are for tests only | R-E |
 | OD-06 | Second factor: TOTP now, security keys later? | TOTP, mandatory | R-B |
 | OD-07 | How is an activated business recovered when all owners are locked out? | Not from the portal in the MVP; a written, two-person server procedure | Production |
 | OD-09 | Session lifetimes | 10 minute token, 30 minutes idle, 8 hours | R-B |
@@ -153,10 +153,11 @@ Each needs the maintainer's approval before the task that depends on it. Recomme
 
 ### Decided
 
-Approved by the maintainer on 2026-12-28.
+Approved by the maintainer on 2026-12-28, and OD-03 on 2026-12-31.
 
 | ID | Status | Decision |
 | --- | --- | --- |
+| OD-03 | **Decided in part** | Invitations reach owners by email. The provider and the delivery architecture stay open. This does not decide password reset by email |
 | OD-04 | **Resolved** | One status enum: `ACTIVE`, `INACTIVE`, `SUSPENDED` ([ADR-012](../decisions/ADR-012-business-lifecycle-and-owner-provisioning.md#approval)) |
 | OD-05 | **Resolved** | Separate database roles, credentials and connections ([ADR-011](../decisions/ADR-011-platform-tenant-data-isolation.md#approval)) |
 | OD-08 | **Approved with conditions** | Append-only and protected; nothing deleted automatically in R-A. The retention period and IP address collection are deferred to review ([ADR-009](../decisions/ADR-009-platform-audit-logging.md#approval)) |
