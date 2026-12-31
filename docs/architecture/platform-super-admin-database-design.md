@@ -1,6 +1,6 @@
 # Platform Super Admin: Database Design
 
-**Status: Proposed (2026-12-28). No model, migration, role or grant exists for anything here.** Context: [architecture](platform-super-admin-architecture.md), [ADR-011](../decisions/ADR-011-platform-tenant-data-isolation.md).
+**Status: the parts of [R-A](../platform-super-admin-implementation-roadmap.md#r-a-identity-and-database-foundation-mvp) are implemented (2026-12-28) in the migration `platform_foundation`; the rest is proposed.** No application code uses them yet. Context: [architecture](platform-super-admin-architecture.md), [ADR-011](../decisions/ADR-011-platform-tenant-data-isolation.md).
 
 Conventions as in the [database architecture](database-architecture.md): UUID v7 primary keys, `timestamptz(3)` in UTC, foreign keys with `RESTRICT`, names in `snake_case`. Everything stays in the one schema, `public`.
 
@@ -144,9 +144,9 @@ So exactly one person is a member when a business opens. Anyone else whom the pl
 
 The platform's inserts of invitations, memberships and configuration lock the same business row inside their triggers. So each either finishes before the redemption, or waits for it and sees an activated business. Invitations and memberships that finished before are swept by step 6. Configuration that finished before stays: it is what the business was provisioned with.
 
-**The lock is `FOR NO KEY UPDATE` everywhere**, in the redemption and in each trigger, and the trigger reads `first_activated_at` in a new statement after it holds the lock. `FOR KEY SHARE`, which foreign keys take by themselves, does not conflict with it and would silently undo this. The trigger functions are `VOLATILE`, so that the new statement sees what was committed during the wait. A platform insert in a `REPEATABLE READ` transaction fails at the lock instead. The redemption itself must be `READ COMMITTED`, or its sweep could miss a row committed while it waited, so the activation trigger refuses any other isolation level.
+**The lock is `FOR NO KEY UPDATE` everywhere**, in the redemption and in each trigger, and the trigger reads `first_activated_at` in a new statement after it holds the lock. `FOR KEY SHARE`, which foreign keys take by themselves, does not conflict with it and would silently undo this. The trigger functions are `VOLATILE`, so that the new statement sees what was committed during the wait. The platform's inserts and the use of an invitation are refused in any other isolation level, because an old snapshot would also hide that an account got a password meanwhile. The redemption itself must be `READ COMMITTED`, or its sweep could miss a row committed while it waited, so the activation trigger refuses any other isolation level.
 
-Platform operations on owners take the business lock first, in the application; the trigger lock is the backstop, and a deadlock aborts one transaction without effect. A revocation that commits during a redemption is caught by the trigger on `consumed_at`.
+Platform operations on owners take the business lock first, in the application; the trigger lock is the backstop, and a deadlock aborts one transaction without effect. A revocation that commits during a redemption is caught by the trigger on `consumed_at`. R-E retries a redemption that a deadlock ended.
 
 A never-activated account is left in `users` without a password. It cannot sign in, and after step 6 it has no active membership there, unless its owner activates one. Reusing its email is [NF-05](platform-super-admin-security-review.md#risk-register).
 
@@ -183,7 +183,7 @@ As today, grants go to a group role and the application signs in as a member.
 | Role | Used by | Rights |
 | --- | --- | --- |
 | `shop_erp_owner` (exists) | Migrations and seed, in the `migrate` container | Owns the schema. Never given to the API or the platform commands |
-| `shop_erp_app` with login `shop_erp_api` (exist) | Business connection | As today, plus the columns and tables below |
+| `shop_erp_app` with login `shop_erp_api` (exist) | Business connection | As before the platform, except inserting businesses and users, plus the columns and tables below |
 | `shop_erp_platform` with login `shop_erp_platform_api` (new) | Platform connection and platform commands | Only the list below |
 | `shop_erp_backup` (exists) | `pg_dump` through the local socket | Reads everything, as today |
 
@@ -199,15 +199,15 @@ Both platform roles are `NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`, own n
 | `platform_credentials`, recovery codes, setup tokens, MFA replacements, platform sessions and refresh tokens | S I U D | none |
 | `platform_audit_logs` | S I | none; Phase 2: I of support decisions under RLS |
 | `owner_invitations` | S of every column except `token_hash`; I; U of `revoked_at` | S; U of `consumed_at`, `revoked_at` |
-| `businesses` | S I; U of `status`, `status_before_suspension`, `updated_at` | unchanged |
-| `users` | S I | unchanged |
+| `businesses` | S I; U of `status`, `status_before_suspension`, `updated_at` | S U. `INSERT` was revoked (NF-04): only the platform and the schema owner create one |
+| `users` | S I | The same |
 | `business_memberships` | S I; U of `status`, `disabled_by_platform_at`, `updated_at` | unchanged |
 | `user_credentials` | S of `user_id` only | unchanged |
 | `permissions` | S | unchanged |
 | `roles` | S I, under RLS | unchanged |
 | `role_permissions`, `payment_methods`, `payment_method_accounts`, `expense_categories` | S I, under RLS, never-activated business only | unchanged |
 | `financial_accounts` | I; S of `id`, `tenant_id`, `kind`; never-activated business only | unchanged |
-| `audit_logs` | I, under RLS | unchanged |
+| `audit_logs` | I, under RLS | as before, except actions `platform.*` |
 | `support_access_grants`, `support_access_events` | S I, U of `status` and `revoked_at`; events S | S U; events S I |
 | `sessions`, `refresh_tokens`, `password_reset_tokens` | **none** | unchanged |
 | Products, stock, parties, documents, payments, ledgers, account entries, expenses and every other table | **none** | unchanged |
@@ -219,14 +219,16 @@ Grants alone are not enough, because this role manages identities and can set `a
 | Guard | Kind | Stops |
 | --- | --- | --- |
 | Membership insert only while `first_activated_at` is empty, after locking the business row; only as `ACTIVE` without the platform mark, and only for an account without a password | Trigger | Adding itself to a running business, also in parallel with activation, or planting a member to enable later |
+| Only the platform sets `disabled_by_platform_at`, and only on an `INACTIVE` membership. Any status that another role writes clears it, also an unchanged one | Trigger and check | Undoing what the business decided (NF-11) |
 | Membership update only `ACTIVE` to `INACTIVE` setting `disabled_by_platform_at`, or back when it was set, after locking the business row | Trigger | Re-activating someone the business removed, or faking the mark |
 | Invitation insert only while `first_activated_at` is empty and the user has no password, after locking the business row; `consumed_at` and `revoked_at` must be empty (the last part for every role) | Trigger | Taking over an account or a running business |
 | `consumed_at` and `revoked_at` only from empty to set; business, user, token, creation and expiry never change (every role) | Trigger | Reviving or extending an invitation |
 | Setting `consumed_at` requires a live invitation and a business not yet activated (every role) | Trigger | A late or repeated redemption |
-| Setting `first_activated_at` requires exactly one consumed invitation, revokes the others, deactivates every membership except the redeemer's and clears all platform marks (every role) | Trigger | An invitation or membership prepared before activation surviving it |
+| Setting `first_activated_at` requires an `ACTIVE` business and exactly one consumed invitation, revokes the others, deactivates every membership except the redeemer's and clears all platform marks (every role) | Trigger | An invitation or membership prepared before activation surviving it |
 | Configuration tables except `roles`: any access only while `first_activated_at` is empty; `roles` insert the same | Restrictive RLS policy | Changing permissions or settings of a running business |
 | Insert into `roles` and the configuration tables: the same condition again, after locking the business row | Trigger | An insert held open across the activation |
 | `audit_logs` insert only with an empty `user_id` and an action `platform.*` | Restrictive RLS policy | Recording an action as a member |
+| `shop_erp_app` adds no `audit_logs` entry with an action `platform.*` | Restrictive RLS policy | A business-side fault writing an entry in the name of the platform |
 | `first_activated_at` never changes once set (every role) | Trigger | Reopening a business to the platform |
 | Only the platform sets or lifts `SUSPENDED` (refused to `shop_erp_app`) | Trigger | A business-side fault lifting a suspension |
 | `SUSPENDED` only from `ACTIVE` or `INACTIVE`, recording it in `status_before_suspension`; out of it only to the recorded status, clearing it (every role) | Trigger | A suspension that returns to the wrong status |
@@ -236,7 +238,15 @@ Grants alone are not enough, because this role manages identities and can set `a
 
 The guards for the platform group do not apply to other roles, a superuser included, so test setup still works. Guards marked "every role" also bind `shop_erp_owner`, which runs the migrations and is not a superuser. The migration therefore fills `first_activated_at` of existing businesses **before** it creates the triggers. A trigger that cannot read what it needs refuses.
 
-**What enforces what.** The guards above are database rules. That a password is created only through redemption is **application** logic: the business role can insert credentials. The schema owner and the server operator are restrained by none of this. None of it has been run in PostgreSQL.
+**What enforces what.** The guards above are database rules. That a password is created only through redemption is **application** logic: the business role can insert credentials. The schema owner and the server operator are restrained by none of this. The guards of R-A are [tested](#proof-by-tests) in PostgreSQL; the redemption steps are, too, as SQL, because the endpoint comes with R-E.
+
+The time of a platform audit record, and of a record that the platform adds to a business's log, is always that of the database. So are the times at which an invitation is used or revoked, a business is activated, a member is disabled by the platform and a setup is completed. `setup_completed_at` cannot be cleared.
+
+**The password check of these guards is not the last barrier.** An account can get its password in another business while an invitation to this one is being added. So redemption (R-E) checks it again under the lock and only ever inserts a password, never updates or upserts one. A test of R-E tries an account that has one.
+
+**The database does not know which administrator acts.** All share one login, so `administrator_id`, `operator_name` and `created_by_id` are as true as the code that writes them. The application role cannot add an entry `platform.*` to a business's log (D-4).
+
+Not restricted by the database: the platform may set `ACTIVE` to `INACTIVE` ([OD-13](platform-super-admin-architecture.md#open-decisions) is open), and disable the last owner (a rule of R-F).
 
 ## Views, functions and procedures
 
@@ -264,7 +274,7 @@ Code that uses the business connection with another tenant's ID is not stopped b
 
 ## Proof by tests
 
-Against PostgreSQL, signed in as `shop_erp_platform_api`:
+Against PostgreSQL, signed in as a login of `shop_erp_platform`: `backend/test/platform-role.test.ts`, `platform-lifecycle.test.ts` and `platform-migration.test.ts`. [`verify-database.sh`](../../.github/scripts/verify-database.sh) repeats the main checks as `shop_erp_platform_api`, with the roles of staging.
 
 | Test | Expects |
 | --- | --- |
@@ -284,7 +294,9 @@ Against PostgreSQL, signed in as `shop_erp_platform_api`:
 
 ## Deploying to an existing installation
 
+The steps are in the [runbook](../deployment/staging-runbook.md#add-the-platform-roles).
+
 1. An operator creates both new roles: `01-roles.sh` runs only on an empty volume. On a server, the login gets **no password** until OD-16 is decided, so nothing can use it. Tests set one in their own throwaway database.
-2. The migration fails without changing anything if they are missing, because the schema owner may not create roles.
-3. `staging.sh` compares the list of roles exactly, and its `restore` grants `CONNECT` to named roles only. Both gain the new roles in the same release, or a restored database keeps the API down.
-4. Dumps then hold platform password hashes and encrypted TOTP secrets. The MFA key is kept apart and must survive for a restore to work.
+2. Without them, `release` and `init` stop before the migration. The migration itself would fail, because the schema owner may not create roles: it changes no table, but Prisma marks it as failed and refuses every later one.
+3. `staging.sh` compares the list of roles exactly, and its `restore` grants `CONNECT` to named roles only. Both accept a server with and without the new roles, from the release before R-A on (NF-08).
+4. From R-B on, dumps hold platform password hashes and encrypted TOTP secrets. The MFA key is kept apart and must survive for a restore to work.

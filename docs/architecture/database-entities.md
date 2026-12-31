@@ -42,6 +42,12 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | `AccountEntryType` | `OPENING_BALANCE`, `CUSTOMER_RECEIPT`, `SUPPLIER_PAYMENT`, `CUSTOMER_REFUND`, `SUPPLIER_REFUND`, `EXPENSE`, `TRANSFER`, `OWNER_CONTRIBUTION`, `OWNER_WITHDRAWAL`, `COUNT_DIFFERENCE`, `OTHER`, `REVERSAL` |
 | `AccountAdjustmentType` | `OPENING_BALANCE`, `OWNER_CONTRIBUTION`, `OWNER_WITHDRAWAL`, `COUNT_DIFFERENCE`, `OTHER` |
 | `MoneyDirection` | `IN`, `OUT` |
+| `BusinessStatus` | `ACTIVE`, `INACTIVE`, `SUSPENDED` |
+| `PlatformRole` | `PLATFORM_SUPER_ADMIN` |
+| `PlatformAdministratorStatus` | `PENDING`, `ACTIVE`, `INACTIVE` |
+| `PlatformAuditActorType` | `ADMINISTRATOR`, `OPERATOR`, `ANONYMOUS` |
+| `PlatformAuditOutcome` | `SUCCESS`, `FAILURE`, `DENIED` |
+| `InvitationDelivery` | `EMAIL`, `MANUAL` |
 
 ## Tenants
 
@@ -65,9 +71,12 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | `timezone` | varchar(64) | No | IANA name. Decides which calendar date a business date falls on |
 | `currency` | char(3) | No | ISO 4217 code |
 | `sales_prices_include_tax` | boolean | No | Default `true`. Whether selling prices include GST. Each sale keeps the value it was created with |
-| `status` | RecordStatus | No | Default `ACTIVE` |
+| `status` | BusinessStatus | No | Default `ACTIVE` |
+| `status_before_suspension` | BusinessStatus | Yes | Set exactly while `SUSPENDED` |
+| `first_activated_at` | timestamptz(3) | Yes | Default `now()`. Empty only until an owner activates a business that the platform created. Never changes once set |
 
 - **Unique:** `code`
+- **Indexes:** `status, created_at`
 
 ### BusinessBankDetails
 
@@ -112,6 +121,7 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | `name` | varchar(200) | No | |
 | `email` | varchar(254) | Yes | Stored in lower case |
 | `phone` | varchar(20) | Yes | |
+| `email_verified_at` | timestamptz(3) | Yes | When an invitation delivered by email was redeemed |
 | `status` | RecordStatus | No | Default `ACTIVE` |
 
 - **Unique:** `email`; `phone`
@@ -126,6 +136,7 @@ Every table in the Prisma schema, by module. The design behind it is in [Databas
 | `user_id` | uuid | No | FK `users` |
 | `role_id` | uuid | No | FK `roles` |
 | `status` | RecordStatus | No | Default `ACTIVE` |
+| `disabled_by_platform_at` | timestamptz(3) | Yes | Only while `INACTIVE` |
 
 - **Unique:** `user_id`
 - **Indexes:** `role_id`; `user_id` *(all tenants)*
@@ -219,6 +230,63 @@ These tables have no RLS policy, because they are read before the tenant is know
 | `expires_at` | timestamptz(3) | No | |
 
 - **Unique:** `token_hash`
+
+## Platform
+
+Data of the platform, not of a business: no table has a `tenant_id` or an RLS policy. [Grants and triggers](platform-super-admin-database-design.md#guards) protect them. No application code uses them yet.
+
+### PlatformAdministrator
+
+`platform_administrators` (*global*). A person who operates the platform. Never deleted, and never a user of a business.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `name` | varchar(200) | No | |
+| `email` | varchar(254) | No | Lower case, checked by the database |
+| `role` | PlatformRole | No | |
+| `status` | PlatformAdministratorStatus | No | Default `PENDING` |
+| `setup_completed_at` | timestamptz(3) | Yes | Never cleared |
+| `created_by_id` | uuid | Yes | FK `platform_administrators` |
+
+- **Unique:** `email`
+- **Indexes:** `status`
+
+### PlatformAuditLog
+
+`platform_audit_logs` (*global*). Append-only: a trigger refuses every change. It has no `updated_at`.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `actor_type` | PlatformAuditActorType | No | |
+| `administrator_id` | uuid | Yes | FK `platform_administrators`. Exactly for `ADMINISTRATOR` |
+| `operator_name` | varchar(200) | Yes | Exactly for `OPERATOR` |
+| `action` | varchar(100) | No | `platform.*` |
+| `entity_type` | varchar(100) | No | |
+| `entity_id` | uuid | Yes | No foreign key |
+| `business_id` | uuid | Yes | FK `businesses` |
+| `outcome` | PlatformAuditOutcome | No | |
+| `reason` | text | Yes | |
+| `before`, `after` | jsonb | Yes | Never secrets |
+| `request_id` | varchar(100) | Yes | |
+| `ip_address` | inet | Yes | Not collected (OD-08) |
+
+- **Indexes:** `created_at`; `business_id, created_at`; `administrator_id, created_at`; `action, created_at`
+
+### OwnerInvitation
+
+`owner_invitations` (*global*). An invitation for the first owner of a business that the platform created. Kept as history. It has no `updated_at`.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `business_id`, `user_id` | uuid | No | FK `business_memberships (tenant_id, user_id)` |
+| `token_hash` | char(64) | No | SHA-256 in hexadecimal, checked by the database |
+| `delivery` | InvitationDelivery | No | |
+| `expires_at` | timestamptz(3) | No | At most 24 hours after `created_at`, one hour for `MANUAL` |
+| `created_by_id` | uuid | No | FK `platform_administrators` |
+| `consumed_at`, `revoked_at` | timestamptz(3) | Yes | At most one, and never cleared |
+
+- **Unique:** `token_hash`; `business_id` while neither used nor revoked
+- **Indexes:** `business_id, user_id`
 
 ## Settings
 

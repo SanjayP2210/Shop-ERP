@@ -2,7 +2,7 @@
 
 ## Status
 
-**Approved** by the maintainer on 2026-12-28. Not implemented. Once built, it replaces the operator command of AD-24 as the usual way to reactivate. [Approval](#approval), [revisions](#revisions).
+**Approved** by the maintainer on 2026-12-28. The database rules are implemented (R-A), nothing uses them yet. Once built, it replaces the operator command of AD-24 as the usual way to reactivate. [Approval](#approval), [revisions](#revisions).
 
 ## Context
 

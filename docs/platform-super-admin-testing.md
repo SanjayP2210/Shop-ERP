@@ -1,10 +1,10 @@
 # Platform Super Admin: Testing and CI
 
-**Status: Proposed (2026-12-28). CI exists; no platform test does.** [Roadmap](platform-super-admin-implementation-roadmap.md) | [Security requirements](architecture/platform-super-admin-security-design.md#security-requirements)
+**Status (2026-12-28): the database tests of R-A exist and run in CI. The rest is proposed.** [Roadmap](platform-super-admin-implementation-roadmap.md) | [Security requirements](architecture/platform-super-admin-security-design.md#security-requirements)
 
 ## CI today
 
-[GitHub Actions](ci-cd/github-actions-ci.md) checks every pull request to `main`: frontend, backend, database with the roles of staging, API tests, dependency and secret scans, code scanning and image builds. `main` requires the check `CI required`. It covers what exists today, so **no platform test**.
+[GitHub Actions](ci-cd/github-actions-ci.md) checks every pull request to `main`: frontend, backend, database with the roles of staging, API tests, dependency and secret scans, code scanning and image builds. `main` requires the check `CI required`. Of the platform it covers the database foundation of R-A.
 
 ### When each check arrives
 

@@ -39,8 +39,9 @@ On an empty PostgreSQL server of its own, the job:
 4. Compares the Prisma schema with the migrations, and with the migrated database.
 5. Runs the seed twice.
 6. Signs in as `shop_erp_api`, the role of the application, and checks that it has no special privileges and owns nothing, that every tenant table has forced Row-Level Security, that no row is visible without a tenant, that one business cannot read, change or write rows of another, and that it cannot delete the audit log.
-7. Starts the built application as `shop_erp_api` and calls its health endpoint. Then checks that it refuses to start as the schema owner.
-8. Runs the database schema tests.
+7. Checks that the platform login has no password, gives it one on this server only, signs in as `shop_erp_platform_api`, and checks which tables it reaches and that a grant, policy or trigger refuses the rest. The application must not reach the platform tables.
+8. Starts the built application as `shop_erp_api` and calls its health endpoint. Then checks that it refuses to start as the schema owner.
+9. Runs the database schema tests.
 
 ### Which role the tests use
 
@@ -142,6 +143,7 @@ The secret scan, from the repository root: `gitleaks git . --config=.gitleaks.to
 
 | Area | Where |
 | --- | --- |
+| The platform role: exact grants, no business records, guards; first activation and invitations, also in parallel; append-only platform audit log | `test/platform-*.test.ts`, `verify-database.sh` |
 | Row-Level Security on every tenant table, `tenant_id` in foreign keys, no rewriting of history | `test/tenancy.test.ts`, `verify-database.sh` |
 | Tenant never taken from a header, query or path; concurrent requests of different businesses; business selection without a membership | `test/e2e/authorization.e2e-spec.ts` |
 | Permissions of the default roles, deny by default, ownership reserved | `permissions`, `authorization`, `access-seed`, `members` API tests |
@@ -159,7 +161,7 @@ The secret scan, from the repository root: `gitleaks git . --config=.gitleaks.to
 
 ### Required with Platform Super Admin
 
-Not implemented, so there is nothing to test yet. Each must run against real PostgreSQL restricted roles, never only mocks or a superuser: separation of platform and business tokens, isolation of the platform database role, business activation, owner invitations, bootstrap of the first administrator, MFA setup and replacement, recovery of a platform administrator, platform audit logging, privilege escalation, and restore of the database. A new platform role must be added to `verify-database.sh` and to the role script of staging.
+The database part exists: `test/platform-*.test.ts` and `verify-database.sh` cover the platform role, activation, invitations and the platform audit log. The rest is not implemented. Each must run against real PostgreSQL restricted roles, never only mocks or a superuser: separation of platform and business tokens, isolation of the platform database role, business activation, owner invitations, bootstrap of the first administrator, MFA setup and replacement, recovery of a platform administrator, platform audit logging, privilege escalation, and restore of the database.
 
 ## Known limitations
 

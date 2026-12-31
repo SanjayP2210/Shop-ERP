@@ -83,6 +83,16 @@ export class TestDatabase {
     await withServer((client) => client.query(`DROP DATABASE ${this.name} WITH (FORCE)`));
   }
 
+  /** Inserts what the application role may not, as the superuser of the test server. Returns the ID. */
+  async insert(table: "businesses" | "users", values: Row): Promise<string> {
+    const client = await this.pool.connect();
+    try {
+      return await new Session(client).insert(table, values);
+    } finally {
+      client.release();
+    }
+  }
+
   /** One transaction as the application role, with the tenant set as the backend will set it. */
   async run<T>(tenantId: string | null, work: (session: Session) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
