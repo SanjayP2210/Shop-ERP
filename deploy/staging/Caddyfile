@@ -18,6 +18,13 @@
 		reverse_proxy api:3000
 	}
 
+	# Whom the sign-in page names for help. Empty values show nothing. No quotes or backslashes in them.
+	handle /support.json {
+		header Content-Type "application/json"
+		header Cache-Control "no-cache"
+		respond `{"email":"{$SUPPORT_EMAIL}","whatsapp":"{$SUPPORT_WHATSAPP}"}`
+	}
+
 	# Names contain a hash. A missing file is a 404, not the application.
 	handle /assets/* {
 		root * /srv
