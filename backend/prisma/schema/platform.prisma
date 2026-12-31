@@ -1,0 +1,117 @@
+// Data of the platform: the operators of Shop ERP, not a business. No table here has a tenant_id. The grants and
+// triggers that protect it are in the migration "platform_foundation".
+// See docs/architecture/platform-super-admin-database-design.md.
+
+enum PlatformRole {
+  PLATFORM_SUPER_ADMIN
+}
+
+enum PlatformAdministratorStatus {
+  /// Has not set up a credential yet.
+  PENDING
+  ACTIVE
+  INACTIVE
+}
+
+enum PlatformAuditActorType {
+  ADMINISTRATOR
+  /// Someone with access to the server, through a command.
+  OPERATOR
+  /// Nobody was identified, for example at a failed sign-in.
+  ANONYMOUS
+}
+
+enum PlatformAuditOutcome {
+  SUCCESS
+  FAILURE
+  DENIED
+}
+
+enum InvitationDelivery {
+  EMAIL
+  /// For isolated test environments only. Lives at most one hour.
+  MANUAL
+}
+
+/// A person who operates the platform. Never a user of a business, even with the same email address.
+/// Has no credential yet, so nobody can sign in with it. Never deleted.
+model PlatformAdministrator {
+  id               String                      @id @default(uuid(7)) @db.Uuid
+  name             String                      @db.VarChar(200)
+  /// Stored in lower case.
+  email            String                      @unique @db.VarChar(254)
+  role             PlatformRole                @default(PLATFORM_SUPER_ADMIN)
+  status           PlatformAdministratorStatus @default(PENDING)
+  /// Never cleared.
+  setupCompletedAt DateTime?                   @map("setup_completed_at") @db.Timestamptz(3)
+  /// Empty for the first one, which a server command creates.
+  createdById      String?                     @map("created_by_id") @db.Uuid
+  createdBy        PlatformAdministrator?      @relation("PlatformAdministratorCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdAt        DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // Relations from other models
+  created          PlatformAdministrator[] @relation("PlatformAdministratorCreatedBy")
+  auditLogs        PlatformAuditLog[]
+  ownerInvitations OwnerInvitation[]
+
+  @@index([status])
+  @@map("platform_administrators")
+}
+
+/// Append-only trail of the platform. Never store passwords, codes, tokens, links, hashes or secrets here.
+model PlatformAuditLog {
+  id              String                 @id @default(uuid(7)) @db.Uuid
+  actorType       PlatformAuditActorType @map("actor_type")
+  /// Set exactly for ADMINISTRATOR.
+  administratorId String?                @map("administrator_id") @db.Uuid
+  administrator   PlatformAdministrator? @relation(fields: [administratorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Set exactly for OPERATOR.
+  operatorName    String?                @map("operator_name") @db.VarChar(200)
+  /// "platform.<subject>.<verb>".
+  action          String                 @db.VarChar(100)
+  entityType      String                 @map("entity_type") @db.VarChar(100)
+  /// No foreign key: any entity can be audited.
+  entityId        String?                @map("entity_id") @db.Uuid
+  businessId      String?                @map("business_id") @db.Uuid
+  business        Business?              @relation(fields: [businessId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  outcome         PlatformAuditOutcome
+  reason          String?                @db.Text
+  before          Json?                  @db.JsonB
+  after           Json?                  @db.JsonB
+  requestId       String?                @map("request_id") @db.VarChar(100)
+  /// Stays empty: collecting it needs a privacy and legal review first (OD-08).
+  ipAddress       String?                @map("ip_address") @db.Inet
+  /// Always the time of the database, whatever the writer supplies.
+  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@index([businessId, createdAt])
+  @@index([administratorId, createdAt])
+  @@index([action, createdAt])
+  @@map("platform_audit_logs")
+}
+
+/// The only way a platform-created owner gets a password. Kept as history. Nothing issues or redeems one yet.
+/// Read before the tenant is known, so it has no RLS policy. Only the platform and the auth module may use it.
+model OwnerInvitation {
+  id          String                @id @default(uuid(7)) @db.Uuid
+  businessId  String                @map("business_id") @db.Uuid
+  userId      String                @map("user_id") @db.Uuid
+  membership  BusinessMembership    @relation(fields: [businessId, userId], references: [tenantId, userId], onDelete: Restrict, onUpdate: Restrict)
+  /// SHA-256 in hexadecimal. The token itself is never stored, and the platform role cannot read this.
+  tokenHash   String                @unique @map("token_hash") @db.Char(64)
+  delivery    InvitationDelivery
+  /// At most 24 hours after its creation, or one hour for MANUAL.
+  expiresAt   DateTime              @map("expires_at") @db.Timestamptz(3)
+  /// Always the time of the database, whatever the writer supplies.
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById String                @map("created_by_id") @db.Uuid
+  createdBy   PlatformAdministrator @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Neither is ever cleared, and at most one is set.
+  consumedAt  DateTime?             @map("consumed_at") @db.Timestamptz(3)
+  revokedAt   DateTime?             @map("revoked_at") @db.Timestamptz(3)
+
+  @@index([businessId, userId])
+  @@map("owner_invitations")
+}

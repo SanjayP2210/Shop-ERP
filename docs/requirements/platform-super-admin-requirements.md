@@ -37,7 +37,7 @@ Let the operators of Shop ERP manage the platform: the businesses on it, their f
 | PF-08 | Reactivate a business that its owner deactivated, on the owner's request, with a reason | MVP |
 | PF-09 | Invite an owner of a not yet activated business, and revoke the invitation; the owner sets the password | MVP |
 | PF-10 | Disable and enable an owner's membership, keeping one owner who can sign in | MVP |
-| PF-11 | Send invitations by email and verify the address; reset forgotten passwords by email | Needs approval ([OD-03](../architecture/platform-super-admin-architecture.md#open-decisions)) |
+| PF-11 | Send invitations by email and verify the address; reset forgotten passwords by email | Invitations by email approved on 2026-12-31. Provider, delivery and password reset need approval ([OD-03](../architecture/platform-super-admin-architecture.md#open-decisions)) |
 | PF-20 | Refuse manual invitation links outside an isolated test environment | MVP |
 | PF-12 | Create, disable, enable, reset and unlock platform administrators; end their sessions; replace one's own authenticator | MVP |
 | PF-13 | View and filter platform audit records | MVP |

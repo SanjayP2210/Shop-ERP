@@ -6,6 +6,8 @@
 #   shop_erp_owner   owns the schema: MIGRATION_DATABASE_URL
 #   shop_erp_app     group that the migrations give their grants to
 #   shop_erp_api     what the application signs in as: DATABASE_URL
+#   shop_erp_platform      group for managing the platform, without rights on business records
+#   shop_erp_platform_api  its login. It has no password, because nothing may use it yet (OD-16)
 #   shop_erp_backup  reads every tenant for pg_dump. It has no password, so it only works
 #                    through the socket inside the database container
 set -eo pipefail
@@ -33,6 +35,11 @@ CREATE ROLE shop_erp_app NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATI
 CREATE ROLE shop_erp_api LOGIN PASSWORD :'api_password'
   NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS IN ROLE shop_erp_app;
 
+CREATE ROLE shop_erp_platform NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+
+CREATE ROLE shop_erp_platform_api LOGIN
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS IN ROLE shop_erp_platform;
+
 CREATE ROLE shop_erp_backup LOGIN
   NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS IN ROLE pg_read_all_data;
 
@@ -40,5 +47,5 @@ COMMIT;
 
 CREATE DATABASE shop_erp OWNER shop_erp_owner;
 REVOKE ALL ON DATABASE shop_erp FROM PUBLIC;
-GRANT CONNECT ON DATABASE shop_erp TO shop_erp_app, shop_erp_backup;
+GRANT CONNECT ON DATABASE shop_erp TO shop_erp_app, shop_erp_platform, shop_erp_backup;
 SQL

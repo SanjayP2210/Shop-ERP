@@ -89,7 +89,7 @@ A user interface should ask for confirmation before deactivating.
 
 ### Reactivation
 
-An operator with access to the server reactivates a business, at the request of its owner. No endpoint does it, so no user of the application can, whatever their role:
+An operator with access to the server reactivates a business that its owner closed, at the owner's request. A business that the platform suspended is refused: only the platform lifts that. No endpoint does it, so no user of the application can, whatever their role:
 
 ```bash
 npm run business:reactivate -- <business code> "<who asked for it, and why>"

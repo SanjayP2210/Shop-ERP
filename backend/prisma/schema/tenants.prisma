@@ -1,29 +1,43 @@
+/// The only authority on whether a business may be used.
+enum BusinessStatus {
+  ACTIVE
+  /// Closed by its owner.
+  INACTIVE
+  /// Set and lifted only by the platform.
+  SUSPENDED
+}
+
 /// A tenant: one independent business. Platform-level registry, not tenant-owned.
 model Business {
-  id                    String       @id @default(uuid(7)) @db.Uuid
-  code                  String       @unique @db.VarChar(30)
-  name                  String       @db.VarChar(200)
-  ownerName             String?      @map("owner_name") @db.VarChar(200)
-  gstin                 String?      @db.VarChar(15)
+  id                     String          @id @default(uuid(7)) @db.Uuid
+  code                   String          @unique @db.VarChar(30)
+  name                   String          @db.VarChar(200)
+  ownerName              String?         @map("owner_name") @db.VarChar(200)
+  gstin                  String?         @db.VarChar(15)
   /// Registered for GST under the composition scheme, so that it may not charge GST. Counts only with a GSTIN.
-  isCompositionTaxpayer Boolean      @default(false) @map("is_composition_taxpayer")
-  pan                   String?      @db.VarChar(10)
+  isCompositionTaxpayer  Boolean         @default(false) @map("is_composition_taxpayer")
+  pan                    String?         @db.VarChar(10)
   /// Several numbers, separated by commas without spaces.
-  drugLicenceNumbers    String?      @map("drug_licence_numbers") @db.VarChar(500)
+  drugLicenceNumbers     String?         @map("drug_licence_numbers") @db.VarChar(500)
   /// Two-digit GST state code. Compared with the place of supply to choose the supply type.
-  stateCode             String?      @map("state_code") @db.Char(2)
-  email                 String?      @db.VarChar(254)
-  phone                 String?      @db.VarChar(20)
-  address               String?      @db.Text
+  stateCode              String?         @map("state_code") @db.Char(2)
+  email                  String?         @db.VarChar(254)
+  phone                  String?         @db.VarChar(20)
+  address                String?         @db.Text
   /// IANA name. Decides which calendar date a business date falls on.
-  timezone              String       @db.VarChar(64)
+  timezone               String          @db.VarChar(64)
   /// ISO 4217 code.
-  currency              String       @db.Char(3)
+  currency               String          @db.Char(3)
   /// Whether selling prices include GST. Each sale keeps the value it was created with.
-  salesPricesIncludeTax Boolean      @default(true) @map("sales_prices_include_tax")
-  status                RecordStatus @default(ACTIVE)
-  createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt             DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  salesPricesIncludeTax  Boolean         @default(true) @map("sales_prices_include_tax")
+  status                 BusinessStatus  @default(ACTIVE)
+  /// What lifting a suspension returns to. Set exactly while SUSPENDED. No access check reads it.
+  statusBeforeSuspension BusinessStatus? @map("status_before_suspension")
+  /// When a first owner set a password. Empty only for a business that the platform created and no owner has
+  /// activated. Once set, it never changes.
+  firstActivatedAt       DateTime?       @default(now()) @map("first_activated_at") @db.Timestamptz(3)
+  createdAt              DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   // Relations from other models
   bankDetails               BusinessBankDetails[]
@@ -71,7 +85,9 @@ model Business {
   expenseCategories         ExpenseCategory[]
   expenses                  Expense[]
   auditLogs                 AuditLog[]
+  platformAuditLogs         PlatformAuditLog[]
 
+  @@index([status, createdAt])
   @@map("businesses")
 }
 

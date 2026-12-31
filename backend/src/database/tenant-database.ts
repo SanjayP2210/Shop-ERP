@@ -4,9 +4,18 @@ import type { Prisma } from "../generated/prisma/client.ts";
 import { isLockConflict } from "./lock-conflict.ts";
 import { DatabaseService } from "./database.service.ts";
 
-/** Tables without Row-Level Security that belong to the `auth`, `access` and `tenants` modules. */
+/** Tables without Row-Level Security: of the `auth`, `access` and `tenants` modules, and of the platform. */
 type IdentityModel =
-  "business" | "businessMembership" | "passwordResetToken" | "refreshToken" | "session" | "user" | "userCredential";
+  | "business"
+  | "businessMembership"
+  | "ownerInvitation"
+  | "passwordResetToken"
+  | "platformAdministrator"
+  | "platformAuditLog"
+  | "refreshToken"
+  | "session"
+  | "user"
+  | "userCredential";
 
 /** A transaction limited to one tenant's rows. */
 export type TenantClient = Omit<Prisma.TransactionClient, IdentityModel>;

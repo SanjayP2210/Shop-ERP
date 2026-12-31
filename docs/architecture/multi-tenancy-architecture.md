@@ -11,6 +11,7 @@ A tenant is one independent business. The multi-tenant direction is Accepted (AD
 | Tenant-owned | Master data, documents, stock, ledgers, settings, audit logs | Required | Yes |
 | Identity | Users, credentials, sessions, memberships | Membership and session carry it | No: read before the tenant is known; accessed only by `auth` and `access` |
 | Platform/global | Tenant registry, permission definitions, shared reference lists | None | No: the registry is accessed only by [`tenants`](business-management.md#tenant-isolation) and `access` |
+| Platform-owned | Platform administrators and audit log, owner invitations | None; `business_id` where one is concerned | No: protected by [grants and triggers](platform-super-admin-database-design.md#guards) |
 
 Security events that occur before a tenant is known, such as a failed sign-in, go to a platform-level security log, not the tenant audit log.
 
@@ -69,7 +70,7 @@ RLS is recommended from the first tenant-owned table: a financial system's worst
 - Policies define both `USING` and `WITH CHECK`, and compare against `NULLIF(current_setting('app.tenant_id', true), '')::uuid`, so a missing setting denies access instead of erroring.
 - The application role is not the table owner, not a superuser and has no `BYPASSRLS`. Also use `FORCE ROW LEVEL SECURITY`.
 - Views need `security_invoker` (PostgreSQL 15 or later). Materialized views are not protected by RLS.
-- Platform administration across tenants, if needed, uses a separate, audited path and role. [Approved](../decisions/ADR-011-platform-tenant-data-isolation.md), not implemented: it gets [no grant on business records](platform-super-admin-database-design.md#grants) and does not bypass RLS.
+- Platform administration across tenants, if needed, uses a separate, audited path and role. [The role](../decisions/ADR-011-platform-tenant-data-isolation.md) exists, its connection does not: it gets [no grant on business records](platform-super-admin-database-design.md#grants) and does not bypass RLS.
 
 ## Background jobs
 

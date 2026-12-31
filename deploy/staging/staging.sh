@@ -153,20 +153,52 @@ TEXT
   dc config --quiet
 }
 
-# Exactly the roles of 01-roles.sh: superuser, bypass RLS, create roles, create databases, log in.
+# Exactly the roles of 01-roles.sh: superuser, bypass RLS, create roles, create databases, log in, replication.
+# The two roles of the platform may be missing: an operator adds them to a server from before them, and a
+# version from before them must still run on a server that has them.
 verify_roles() {
-  local actual
+  local actual roles members platform_roles platform_members problem
   actual=$(
     sql postgres postgres <<'SQL'
 SELECT string_agg(rolname || ':' || concat(rolsuper::int, rolbypassrls::int, rolcreaterole::int, rolcreatedb::int,
-  rolcanlogin::int), ' ' ORDER BY rolname) FROM pg_roles WHERE rolname LIKE 'shop\_erp\_%';
+  rolcanlogin::int, rolreplication::int), ' ' ORDER BY rolname) FROM pg_roles WHERE rolname LIKE 'shop\_erp\_%';
 SELECT string_agg(m.rolname || '<' || r.rolname, ' ' ORDER BY m.rolname, r.rolname)
   FROM pg_auth_members a JOIN pg_roles m ON m.oid = a.member JOIN pg_roles r ON r.oid = a.roleid
   WHERE m.rolname LIKE 'shop\_erp\_%';
 SQL
   )
-  [ "$actual" = "shop_erp_api:00001 shop_erp_app:00000 shop_erp_backup:01001 shop_erp_owner:00001
-shop_erp_api<shop_erp_app shop_erp_backup<pg_read_all_data" ] || die "The database roles are not as expected: $actual"
+  roles="shop_erp_api:000010 shop_erp_app:000000 shop_erp_backup:010010 shop_erp_owner:000010"
+  members="shop_erp_api<shop_erp_app shop_erp_backup<pg_read_all_data"
+  platform_roles="shop_erp_platform:000000 shop_erp_platform_api:000010"
+  platform_members="shop_erp_platform_api<shop_erp_platform"
+  [ "$actual" = "$roles"$'\n'"$members" ] ||
+    [ "$actual" = "$roles $platform_roles"$'\n'"$members $platform_members" ] ||
+    die "The database roles are not as expected: $actual"
+  # Without a password nobody can sign in with it over the network. Nothing uses it yet (OD-16).
+  problem=$(
+    sql postgres postgres <<'SQL'
+SELECT 'has a password' FROM pg_authid WHERE rolname = 'shop_erp_platform_api' AND rolpassword IS NOT NULL
+UNION ALL
+SELECT 'may not connect to shop_erp' FROM pg_roles r, pg_database d
+  WHERE r.rolname = 'shop_erp_platform_api' AND d.datname = 'shop_erp' AND NOT has_database_privilege(r.oid, d.oid, 'CONNECT');
+SQL
+  )
+  [ -z "$problem" ] || die "The database role shop_erp_platform_api $problem"
+}
+
+# verify_platform_roles <commit>: the schema owner may not create roles, so without them the migration that
+# needs them would fail, and only after the API was stopped.
+verify_platform_roles() {
+  local migrations found
+  migrations=$(IMAGE_TAG=$1 run migrate sh -c 'cat prisma/migrations/*/migration.sql')
+  [[ $migrations == *shop_erp_platform* ]] || return 0
+  found=$(
+    sql postgres postgres <<'SQL'
+SELECT count(*) FROM pg_roles WHERE rolname IN ('shop_erp_platform', 'shop_erp_platform_api');
+SQL
+  )
+  [ "$found" = 2 ] ||
+    die "Version $1 needs the database roles of the platform. See \"Add the platform roles\" in the runbook. Nothing was changed"
 }
 
 # verify_migrations <commit> <database>: it has exactly the migrations of that version, with the same
@@ -190,7 +222,8 @@ SQL
 # not. No backup is made then, so the newest one is always the way back.
 verify_current() {
   local newest
-  newest=$(compgen -G 'backups/*.dump' | tail -n 1 || true)
+  # The names begin with the time. compgen does not sort them.
+  newest=$(compgen -G 'backups/*.dump' | LC_ALL=C sort | tail -n 1 || true)
   if [ -n "$newest" ]; then
     ADVICE="A release has not finished. To go back to the version before it:
   ./staging.sh restore $newest"
@@ -223,7 +256,10 @@ verify_service_account() {
 }
 
 # verify_isolation <database>: every table of a tenant has forced Row-Level Security, except the two that
-# are read to find the tenant, and without a tenant the application sees no rows.
+# are read to find the tenant, and without a tenant the application sees no rows. Any other table without it
+# must be known here, so that a new one is not overlooked. A version may lack some of them. The platform has no
+# right on any table that is not listed, and the application cannot create businesses or users.
+# A test in backend/test/platform-role.test.ts compares both lists with the migrations.
 verify_isolation() {
   local actual
   actual=$(
@@ -232,11 +268,34 @@ SELECT string_agg(c.relname, ' ' ORDER BY c.relname) FILTER (WHERE NOT (c.relrow
   count(*) FILTER (WHERE c.relrowsecurity AND c.relforcerowsecurity) > 0
   FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
   WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND a.attname = 'tenant_id' AND NOT a.attisdropped;
+SELECT coalesce(string_agg(n.nspname || '.' || c.relname, ' ' ORDER BY n.nspname, c.relname), 'none')
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+  AND NOT (n.nspname = 'public' AND ((c.relrowsecurity AND c.relforcerowsecurity)
+    OR c.relname IN ('_prisma_migrations', 'business_memberships', 'businesses', 'owner_invitations',
+      'password_reset_tokens', 'permissions', 'platform_administrators', 'platform_audit_logs', 'refresh_tokens',
+      'sessions', 'user_credentials', 'users')));
+SELECT coalesce(string_agg(wrong, ', ' ORDER BY wrong), 'none') FROM (
+  SELECT 'the platform reaches ' || c.relname AS wrong FROM pg_class c, pg_roles r
+    WHERE r.rolname = 'shop_erp_platform' AND c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm')
+    AND (has_table_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+      OR has_any_column_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))
+    AND c.relname NOT IN ('audit_logs', 'business_memberships', 'businesses', 'expense_categories',
+      'financial_accounts', 'owner_invitations', 'payment_method_accounts', 'payment_methods', 'permissions',
+      'platform_administrators', 'platform_audit_logs', 'role_permissions', 'roles', 'user_credentials', 'users')
+  UNION ALL
+  SELECT 'the application inserts into ' || c.relname FROM pg_class c
+    WHERE c.relnamespace = 'public'::regnamespace AND c.relname IN ('businesses', 'users')
+    AND to_regclass('public.platform_administrators') IS NOT NULL
+    AND (has_table_privilege('shop_erp_app', c.oid, 'INSERT') OR has_any_column_privilege('shop_erp_app', c.oid, 'INSERT'))
+) AS found;
 SET ROLE shop_erp_api;
 SELECT count(*) FROM roles;
 SQL
   )
   [ "$actual" = "business_memberships sessions|t
+none
+none
 0" ] || die "Tenant isolation in $1 is not as expected: $actual"
 }
 
@@ -369,6 +428,7 @@ SELECT 0;
 SQL
   )
   [ "$businesses" = 0 ] || die "The database is in use already. Use ./staging.sh release"
+  verify_platform_roles "$(setting compose IMAGE_TAG)"
   ADVICE='If a migration did not finish, see "The first migrations fail" in the runbook.'
   run migrate npx prisma migrate deploy
   run migrate npx prisma db seed
@@ -386,6 +446,8 @@ release() {
   pull "$1"
   verify_host "$1"
   verify_current
+  verify_roles
+  verify_platform_roles "$1"
 
   # Stopped before the backup, so that nothing is saved after it.
   ADVICE="Nothing was migrated. The version is still $previous."
@@ -433,6 +495,7 @@ restore() {
 BEGIN;
 REVOKE ALL ON DATABASE $copy FROM PUBLIC;
 GRANT CONNECT ON DATABASE $copy TO shop_erp_app, shop_erp_backup;
+SELECT 'GRANT CONNECT ON DATABASE $copy TO shop_erp_platform' FROM pg_roles WHERE rolname = 'shop_erp_platform' \gexec
 ALTER DATABASE shop_erp RENAME TO shop_erp_replaced_$stamp;
 ALTER DATABASE $copy RENAME TO shop_erp;
 COMMIT;
