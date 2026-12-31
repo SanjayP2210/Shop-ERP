@@ -99,7 +99,7 @@ export function PageHeader({
   const Icon = place?.page.icon;
 
   useEffect(() => {
-    document.title = `${title} · Shop ERP`;
+    document.title = `${title} · ShopLedgix`;
   }, [title]);
 
   return (

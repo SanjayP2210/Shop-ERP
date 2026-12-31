@@ -112,7 +112,7 @@ function MemberForm() {
           </span>
         )}
         <span className="mt-2 block">
-          They can open this business with that role at once, with their own password. Shop ERP does not tell them, so
+          They can open this business with that role at once, with their own password. ShopLedgix does not tell them, so
           let them know.
         </span>
       </ConfirmDialog>

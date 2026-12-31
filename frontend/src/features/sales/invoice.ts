@@ -71,7 +71,7 @@ export function invoiceOf(sale: SaleDetails, bank: InvoiceBank, businessName: st
       { label: "Invoice number", value: sale.invoiceNumber },
       { label: "Invoice date", value: formatDate(sale.invoiceDate) },
       { label: "Place of supply", value: sale.placeOfSupply && stateLabel(sale.placeOfSupply) },
-      // A tax invoice has to say it (rule 46(p)). Shop ERP always charges the GST to the customer itself.
+      // A tax invoice has to say it (rule 46(p)). ShopLedgix always charges the GST to the customer itself.
       { label: "Reverse charge", value: isTaxInvoice && "No" },
     ],
     priceNote: !hasTax ? undefined : sale.pricesIncludeTax ? "Prices include GST." : "Prices are without GST.",
