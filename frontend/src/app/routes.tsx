@@ -32,6 +32,7 @@ const administration = () => import("@/features/administration");
 const business = () => import("@/features/business");
 const auditLogs = () => import("@/features/audit-logs");
 const members = () => import("@/features/members");
+const platform = () => import("@/features/platform");
 
 /** Every page of the application. A page is downloaded when it is first opened. */
 export const routes: RouteObject[] = [
@@ -45,6 +46,20 @@ export const routes: RouteObject[] = [
     children: [
       { path: "/login", element: <LoginPage /> },
       { path: "/select-business", element: <SelectBusinessPage /> },
+      {
+        // For those who run the platform, with a session of their own. Nothing in a business leads here.
+        path: "/platform",
+        lazy: async () => ({ Component: (await platform()).PlatformRoot }),
+        children: [
+          { path: "login", lazy: async () => ({ Component: (await platform()).PlatformLoginPage }) },
+          { path: "setup", lazy: async () => ({ Component: (await platform()).PlatformSetupPage }) },
+          {
+            lazy: async () => ({ Component: (await platform()).PlatformLayout }),
+            children: [{ index: true, lazy: async () => ({ Component: (await platform()).PlatformAccountPage }) }],
+          },
+          { path: "*", lazy: async () => ({ Component: (await platform()).PlatformNotFoundPage }) },
+        ],
+      },
       {
         element: <RequireSession />,
         children: [
