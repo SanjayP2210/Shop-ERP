@@ -207,7 +207,7 @@ Both platform roles are `NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`, own n
 | `roles` | S I, under RLS | unchanged |
 | `role_permissions`, `payment_methods`, `payment_method_accounts`, `expense_categories` | S I, under RLS, never-activated business only | unchanged |
 | `financial_accounts` | I; S of `id`, `tenant_id`, `kind`; never-activated business only | unchanged |
-| `audit_logs` | I, under RLS | unchanged |
+| `audit_logs` | I, under RLS | as before, except actions `platform.*` |
 | `support_access_grants`, `support_access_events` | S I, U of `status` and `revoked_at`; events S | S U; events S I |
 | `sessions`, `refresh_tokens`, `password_reset_tokens` | **none** | unchanged |
 | Products, stock, parties, documents, payments, ledgers, account entries, expenses and every other table | **none** | unchanged |
@@ -228,6 +228,7 @@ Grants alone are not enough, because this role manages identities and can set `a
 | Configuration tables except `roles`: any access only while `first_activated_at` is empty; `roles` insert the same | Restrictive RLS policy | Changing permissions or settings of a running business |
 | Insert into `roles` and the configuration tables: the same condition again, after locking the business row | Trigger | An insert held open across the activation |
 | `audit_logs` insert only with an empty `user_id` and an action `platform.*` | Restrictive RLS policy | Recording an action as a member |
+| `shop_erp_app` adds no `audit_logs` entry with an action `platform.*` | Restrictive RLS policy | A business-side fault writing an entry in the name of the platform |
 | `first_activated_at` never changes once set (every role) | Trigger | Reopening a business to the platform |
 | Only the platform sets or lifts `SUSPENDED` (refused to `shop_erp_app`) | Trigger | A business-side fault lifting a suspension |
 | `SUSPENDED` only from `ACTIVE` or `INACTIVE`, recording it in `status_before_suspension`; out of it only to the recorded status, clearing it (every role) | Trigger | A suspension that returns to the wrong status |
@@ -243,7 +244,7 @@ The time of a platform audit record, and of a record that the platform adds to a
 
 **The password check of these guards is not the last barrier.** An account can get its password in another business while an invitation to this one is being added. So redemption (R-E) checks it again under the lock and only ever inserts a password, never updates or upserts one. A test of R-E tries an account that has one.
 
-**The database does not know which administrator acts.** All share one login, so `administrator_id`, `operator_name` and `created_by_id` are as true as the code that writes them. The application role can also still add an entry `platform.*` to its business's log, with a time of its choice (D-4).
+**The database does not know which administrator acts.** All share one login, so `administrator_id`, `operator_name` and `created_by_id` are as true as the code that writes them. The application role cannot add an entry `platform.*` to a business's log (D-4).
 
 Not restricted by the database: the platform may set `ACTIVE` to `INACTIVE` ([OD-13](platform-super-admin-architecture.md#open-decisions) is open), and disable the last owner (a rule of R-F).
 

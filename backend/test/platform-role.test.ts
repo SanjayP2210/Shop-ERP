@@ -278,6 +278,16 @@ describe("platform role", () => {
     const [row] = await on.sql("SELECT created_at > now() - interval '1 minute' AS recent FROM audit_logs WHERE id = $1", [id]);
     assert.equal(row!.recent, true);
   });
+
+  it("keeps the application from adding an entry in the name of the platform", async () => {
+    const entry = (action: string) => on.api.run(shop.tenantId, (s) => s.insert("audit_logs", {
+      tenant_id: shop.tenantId, action, entity_type: "business", entity_id: shop.tenantId,
+    }));
+    for (const action of ["platform.business.suspend", "platform."]) {
+      await assertRejected(entry(action), /row-level security/);
+    }
+    await entry("business.update");
+  });
 });
 
 describe("platform audit log", () => {

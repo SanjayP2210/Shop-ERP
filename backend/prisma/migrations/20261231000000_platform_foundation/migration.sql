@@ -535,3 +535,7 @@ CREATE POLICY "platform_unactivated_only" ON "roles" AS RESTRICTIVE FOR INSERT T
 -- Never under the name of a member.
 CREATE POLICY "platform_actions_only" ON "audit_logs" AS RESTRICTIVE FOR INSERT TO shop_erp_platform
   WITH CHECK ("user_id" IS NULL AND "action" LIKE 'platform.%');
+
+-- And only the platform writes such an entry: it says that the platform acted (D-4).
+CREATE POLICY "no_platform_actions" ON "audit_logs" AS RESTRICTIVE FOR INSERT TO shop_erp_app
+  WITH CHECK ("action" NOT LIKE 'platform.%');
