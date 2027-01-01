@@ -37,6 +37,8 @@ export async function createFirstAdministrator(
 ): Promise<SetupLink> {
   const refusal = await client.$transaction(async (tx) => {
     await lockAll(tx);
+    // The rows as well, before they are read: a setup that is being completed at this moment must not be undone.
+    await tx.$executeRaw`SELECT 1 FROM platform_administrators ORDER BY id FOR NO KEY UPDATE`;
     const others = await tx.platformAdministrator.findMany({
       where: { OR: [{ setupCompletedAt: { not: null } }, { status: "PENDING" }, { email }] },
       select: { id: true, email: true, name: true, status: true, setupCompletedAt: true },

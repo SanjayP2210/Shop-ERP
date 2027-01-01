@@ -56,12 +56,16 @@ let client: ReturnType<typeof createPlatformClient> | undefined;
 try {
   if (!connectionString) throw new SetupRefused("PLATFORM_DATABASE_URL is not set, so there is no platform here");
   const operator = required("operator");
+  const isBootstrap = positionals[0] === "bootstrap";
   const isCancel = values["cancel-pending"];
+  if (isBootstrap && (isCancel || values.new)) {
+    throw new SetupRefused("--new and --cancel-pending belong to platform:recover-admin");
+  }
   // A link in a file or a log could be used by whoever reads it.
   if (!isCancel && !process.stdout.isTTY) throw new SetupRefused("Run this in a terminal. The link must not be saved");
 
   const run = async (platform: NonNullable<typeof client>): Promise<SetupLink | undefined> => {
-    if (positionals[0] === "bootstrap") {
+    if (isBootstrap) {
       return createFirstAdministrator(platform, { email: email(), name: required("name"), operator });
     }
     const reason = required("reason", 500);

@@ -283,6 +283,8 @@ The secrets of the old VM are not needed: a dump contains no database roles or t
 docker compose --env-file env/compose.env exec -T db psql -X -U postgres -d shop_erp -c 'UPDATE sessions SET revoked_at = now() WHERE revoked_at IS NULL'
 ```
 
+If [platform administrators](#platform-administrators) are enabled, also run `recover-admin` for each of them. It ends their sessions and takes the old password away.
+
 ## 9. Later releases
 
 1. Build and push the new commit (step 3), and copy its files (step 4).
@@ -301,7 +303,7 @@ The application is offline from the backup until the new version answers. What h
 | The migration or the seed | The API stays stopped, and the command to restore the backup is printed |
 | The new version does not start or answer | The same command is printed |
 
-**Go back** with the `restore` command that `release` printed. If the release had no migration, `./staging.sh release <OLD_SHA>` keeps the data entered since. With one it stops, because the old version does not match the database. If the files of the stack changed too, first copy those of the old commit (step 4), but none from before the [platform roles](#add-the-platform-roles) once these exist.
+**Go back** with the `restore` command that `release` printed. If the release had no migration, `./staging.sh release <OLD_SHA>` keeps the data entered since. With one it stops, because the old version does not match the database. If the files of the stack changed too, first copy those of the old commit (step 4), but none from before the [platform roles](#add-the-platform-roles) once these exist, and none from before the sign-in of [platform administrators](#platform-administrators) once it is enabled.
 
 ### Add the platform roles
 
@@ -336,7 +338,7 @@ After the release of a version with platform sign-in. Each step needs approval. 
    cd /opt/shop-erp && ./staging.sh enable-platform
    ```
 
-   If it stops, run it again. Afterwards do not copy a `staging.sh` from before this version: it expects a login without a password, and stops at every command.
+   If it stops, do what it prints. Without advice, run it again. Once the settings are saved, `./staging.sh start` does the rest. Afterwards do not copy a `staging.sh` from before this version: it expects a login without a password, and stops at every command.
 
 2. Create the first administrator. The link is shown once, works once and for 30 minutes. Give it only to that person:
 

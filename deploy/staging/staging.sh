@@ -496,15 +496,16 @@ release() {
 }
 
 # Gives the login of the platform a password, and the API the settings to use it. Until then the API has no platform at
-# all. It can be repeated if it stopped: platform.env is written last.
+# all. It can be repeated if it stopped before platform.env, which is written last. After that, "start" does the rest.
 enable_platform() {
-  local password url
+  local password url host answer
   preflight
   [ ! -f "$ENV_DIR/platform.env" ] || die "The platform is enabled already"
   verify_current
-  ADVICE=""
   verify_role_list
   verify_platform_roles "$(setting compose IMAGE_TAG)"
+  [ "$(sql postgres shop_erp <<<"SELECT to_regclass('public.platform_credentials') IS NOT NULL")" = t ] ||
+    die "Version $(setting compose IMAGE_TAG) has no sign-in for administrators. Release a newer one first. Nothing was changed"
 
   password=$(openssl rand -hex 32)
   url="postgresql://shop_erp_platform_api:$password@db:5432/shop_erp"
@@ -521,8 +522,18 @@ SQL
   mv "$ENV_DIR/api.env.new" "$ENV_DIR/api.env"
   echo "PLATFORM_DATABASE_URL=$url" >"$ENV_DIR/platform.env.new"
   mv "$ENV_DIR/platform.env.new" "$ENV_DIR/platform.env"
+  ADVICE="The settings of the platform are saved, so do not run enable-platform again. Run ./staging.sh start"
   bring_up
-  say "Platform administrators can sign in at https://$(setting compose SITE_HOST)/platform. Create the first one next"
+
+  # Not in check: businesses work without the platform, so its fault must not make a release look failed.
+  host=$(setting compose SITE_HOST)
+  answer=$(curl -sS --max-time 10 --resolve "$host:443:127.0.0.1" -o /dev/null -w '%{http_code}' \
+    "https://$host/api/v1/platform/auth/me" || true)
+  ADVICE="Businesses are not affected. See: docker compose --env-file env/compose.env logs api"
+  # 401, because nobody is signed in. 503 if the API cannot use the database login of the platform.
+  [ "$answer" = 401 ] || die "The settings of the platform are saved, but it answers ${answer:-nothing} instead of 401"
+  ADVICE=""
+  say "Platform administrators can sign in at https://$host/platform. Create the first one next"
 }
 
 # platform_admin <command> <options>: needs a terminal, because it prints a link that must not end up in a file.

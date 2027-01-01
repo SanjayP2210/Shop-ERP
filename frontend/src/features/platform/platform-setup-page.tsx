@@ -18,9 +18,9 @@ const schema = z.object(newPasswordFields).refine(isRepeated, NOT_REPEATED);
 export function PlatformSetupPage() {
   const { hash, pathname } = useLocation();
   const navigate = useNavigate();
-  const [token] = useState(() => hash.slice(1));
-  const form = useForm({ resolver: zodResolver(schema), defaultValues: { newPassword: "", repeated: "" } });
-  const { errors, isSubmitting } = form.formState;
+  const [token, setToken] = useState("");
+  // Also a newer link, opened in the same tab: only the part behind the `#` differs, so the page is not loaded again.
+  if (hash && hash.slice(1) !== token) setToken(hash.slice(1));
 
   // Not left in the address bar or the history, where somebody else could find it.
   useEffect(() => {
@@ -37,6 +37,18 @@ export function PlatformSetupPage() {
     );
   }
 
+  return (
+    <PlatformCard title="Set your password" description="Choose the password for administering the platform.">
+      <SetupForm key={token} token={token} />
+    </PlatformCard>
+  );
+}
+
+function SetupForm({ token }: { token: string }) {
+  const navigate = useNavigate();
+  const form = useForm({ resolver: zodResolver(schema), defaultValues: { newPassword: "", repeated: "" } });
+  const { errors, isSubmitting } = form.formState;
+
   const submit = form.handleSubmit(async ({ newPassword }) => {
     try {
       await completeSetup(token, newPassword);
@@ -47,28 +59,26 @@ export function PlatformSetupPage() {
   });
 
   return (
-    <PlatformCard title="Set your password" description="Choose the password for administering the platform.">
-      <form noValidate className="space-y-4" onSubmit={(event) => void submit(event)}>
-        <FormError message={errors.root?.server?.message} />
-        <PasswordField
-          label="New password"
-          autoComplete="new-password"
-          autoFocus
-          hint={NEW_PASSWORD_HINT}
-          error={errors.newPassword?.message}
-          {...form.register("newPassword")}
-        />
-        <PasswordField
-          label="Repeat the password"
-          autoComplete="new-password"
-          error={errors.repeated?.message}
-          {...form.register("repeated")}
-        />
-        <Button type="submit" className="w-full" disabled={isSubmitting}>
-          {isSubmitting && <Loader2 className="animate-spin" aria-hidden />}
-          Set password
-        </Button>
-      </form>
-    </PlatformCard>
+    <form noValidate className="space-y-4" onSubmit={(event) => void submit(event)}>
+      <FormError message={errors.root?.server?.message} />
+      <PasswordField
+        label="New password"
+        autoComplete="new-password"
+        autoFocus
+        hint={NEW_PASSWORD_HINT}
+        error={errors.newPassword?.message}
+        {...form.register("newPassword")}
+      />
+      <PasswordField
+        label="Repeat the password"
+        autoComplete="new-password"
+        error={errors.repeated?.message}
+        {...form.register("repeated")}
+      />
+      <Button type="submit" className="w-full" disabled={isSubmitting}>
+        {isSubmitting && <Loader2 className="animate-spin" aria-hidden />}
+        Set password
+      </Button>
+    </form>
   );
 }

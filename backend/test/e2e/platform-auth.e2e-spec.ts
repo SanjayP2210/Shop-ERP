@@ -305,6 +305,11 @@ describe("sign-in of platform administrators", () => {
         [() => setUp(token), () => setUp(token, "yet another long sentence")],
       );
       expect(statuses.map(({ status }) => status)).toEqual([200, 400]);
+      const [{ id }] = await sql("SELECT id FROM platform_administrators WHERE email = $1", [email]);
+      expect((await audit(id)).slice(-2)).toEqual([
+        { action: "platform.setup.complete", outcome: "SUCCESS", actor_type: "ADMINISTRATOR" },
+        { action: "platform.setup.refused", outcome: "FAILURE", actor_type: "ANONYMOUS" },
+      ]);
       expect((await portal.signIn(email)).status).toBe(200);
     });
 
@@ -446,6 +451,43 @@ describe("sign-in of platform administrators", () => {
       await portal.http.get("/api/v1/auth/me").set("Authorization", `Bearer ${businessToken}`).expect(200);
       expect((await portal.refresh()).status).toBe(200);
     });
+  });
+});
+
+describe("the first administrator", () => {
+  let database: ApplicationDatabase;
+  let commands: PrismaClient;
+  let app: NestExpressApplication;
+  beforeAll(async () => {
+    database = await ApplicationDatabase.create();
+    commands = createPlatformClient(database.platformUrl);
+    app = await createApplication({
+      DATABASE_URL: database.url,
+      PLATFORM_DATABASE_URL: database.platformUrl,
+      PLATFORM_JWT_SECRET: TEST_PLATFORM_SECRET,
+    });
+  });
+  afterAll(async () => {
+    await app?.close();
+    await commands?.$disconnect();
+    await database?.drop();
+  });
+
+  it("gets a new link while nobody used one, and keeps a setup that finishes just before it", async () => {
+    const first = { email: "first@example.test", name: "First", ...OPERATOR };
+    const setUp = (token: string) => new Portal(app).post(`${AUTH}/setup`, { token, newPassword: PASSWORD });
+    const lost = await createFirstAdministrator(commands, first);
+    const { token } = await createFirstAdministrator(commands, first);
+    expect((await setUp(lost.token)).body.code).toBe("SETUP_TOKEN_INVALID");
+
+    const [setup, reissue] = await heldUp<unknown>(
+      database.owner,
+      ["SELECT 1 FROM platform_administrators WHERE email = $1 FOR UPDATE", [first.email]],
+      [() => setUp(token), () => createFirstAdministrator(commands, first).catch((error: unknown) => error)],
+    );
+    expect((setup as request.Response).status).toBe(200);
+    expect(String(reissue)).toContain("has an administrator already");
+    expect((await new Portal(app).signIn(first.email)).status).toBe(200);
   });
 });
 

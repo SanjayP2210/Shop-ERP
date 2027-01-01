@@ -35,7 +35,7 @@ Rejections, all `401`:
 
 Business tokens did not change, so nobody was signed out.
 
-**The platform is optional.** Without `PLATFORM_DATABASE_URL` and `PLATFORM_JWT_SECRET` its routes answer `404`. If its connection does not work, or uses a role with other rights, they answer `503`, the reason is in the log, and businesses work as always.
+**The platform is optional.** Without `PLATFORM_DATABASE_URL` and `PLATFORM_JWT_SECRET` its routes answer `404`. If its connection does not work when the API starts, or uses a role with other rights, they answer `503` until the next start, and the reason is in the log. If it is lost later, they answer `500` until it is back. Businesses work as always.
 
 ## Authentication
 

@@ -168,7 +168,10 @@ export class PlatformAuthService {
       const used = await tx.$executeRaw`
         DELETE FROM platform_setup_tokens
         WHERE administrator_id = ${id}::uuid AND token_hash = ${tokenHash} AND expires_at > clock_timestamp()`;
-      if (status !== "PENDING" || used !== 1) return false;
+      if (status !== "PENDING" || used !== 1) {
+        await this.record(tx, null, { action: "platform.setup.refused", subjectId: id, outcome: "FAILURE" });
+        return false;
+      }
       await tx.platformCredential.create({ data: { administratorId: id, passwordHash }, select: { createdAt: true } });
       await tx.platformAdministrator.update({ where: { id }, data: { status: "ACTIVE" }, select: { id: true } });
       await tx.platformAdministrator.updateMany({

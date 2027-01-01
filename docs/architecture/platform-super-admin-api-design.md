@@ -15,7 +15,8 @@ As in [Backend foundation](backend-foundation.md#requests-and-responses): prefix
 | `403 FORBIDDEN` | Permission missing |
 | `429 TOO_MANY_REQUESTS` | Rate limit |
 | `404 NOT_FOUND` | This installation has no platform |
-| `503 PLATFORM_UNAVAILABLE` | Its connection cannot be used |
+| `503 PLATFORM_UNAVAILABLE` | Its connection could not be used when the API started. It is not tried again before the next start |
+| `500 INTERNAL_SERVER_ERROR` | Also while a connection that worked at the start is lost. It is opened again by itself |
 
 Every change and refusal is written to the platform audit log; **B** marks changes also written to the business's audit log. A "reason" is 1 to 500 characters without control characters.
 

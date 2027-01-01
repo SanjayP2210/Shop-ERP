@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { platformSession } from "@/features/platform/platform-session";
 import { fail, mockApi, ok } from "./support/api";
@@ -118,6 +118,29 @@ describe("platform administration", () => {
       await user.type(screen.getByLabelText("Repeat the password"), PASSWORD);
       await user.click(screen.getByRole("button", { name: "Set password" }));
       expect(await screen.findByRole("alert")).toHaveTextContent("This link was used already");
+    });
+
+    it("takes a newer link that is opened in the same tab", async () => {
+      const newer = "n".repeat(43);
+      const { api, user, router } = await open(`/platform/setup#${TOKEN}`, {
+        [`POST ${AUTH}/refresh`]: noSession,
+        [`POST ${AUTH}/setup`]: () => fail(400, "SETUP_TOKEN_INVALID", "This link was used already or has expired"),
+      });
+      const fill = async () => {
+        await user.type(await screen.findByLabelText("New password"), PASSWORD);
+        await user.type(screen.getByLabelText("Repeat the password"), PASSWORD);
+        await user.click(screen.getByRole("button", { name: "Set password" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("This link was used already");
+      };
+      await fill();
+
+      await act(() => router.navigate(`/platform/setup#${newer}`));
+      await waitFor(() => expect(router.state.location.hash).toBe(""));
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("New password")).toHaveValue("");
+      await fill();
+      const sent = api.to(`POST ${AUTH}/setup`).map(({ body }) => (body as { token: string }).token);
+      expect(sent).toEqual([TOKEN, newer]);
     });
 
     it("does not offer the form without the secret", async () => {
