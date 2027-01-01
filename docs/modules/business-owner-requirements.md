@@ -31,7 +31,7 @@ Owner, PAN, D.L. numbers, bank details and payment QR code are described in [Bus
 
 ## Purchase bills
 
-- **New creditor** opens the form for creditors without leaving the bill, and chooses the new one.
+- **New creditor**, at the end of the list of creditors, opens their form without leaving the bill, and chooses the new one. **New debtor** does the same in the list of debtors of a sales bill.
 - **Line discounts** are not entered any more. Lines that have one keep it, also when the bill is changed: the form says so and sends it again. The API still accepts `discountAmount`.
 - **Price** is without GST, which the hint at the field says.
 - **Expiry dates** are entered for each line of a product that tracks batches, and belong to the batch, as before.
@@ -129,7 +129,7 @@ As the business owner decided, only goods that are still in stock take a correct
 
 ## Stock
 
-- **Details of a stock item** open when the mouse rests on it in the stock list or the list of batches, and with a button for touch and keyboard: company (brand), GST rate and HSN code, and for each batch its purchase rate, MRP and expiry date. `GET /inventory/products/:productId/details`, optionally with `batchId`, sends at most 20 batches.
+- **Details of a stock item** are shown in a section below the list of available stock, for the row that the mouse or keyboard is on; on a touch screen a button of the row opens it. In the list of batches they open as before, when the mouse rests on the item, and with a button. They are: company (brand), GST rate and HSN code, and for each batch its purchase rate, MRP and expiry date. `GET /inventory/products/:productId/details`, optionally with `batchId`, sends at most 20 batches.
 - The purchase rate is the price of the goods of the batch that arrived last, without GST and discounts, or the cost of opening stock. Correcting an older bill does not make its goods the latest. Without `inventory:view-cost` the API does not send it.
 - **History of a product**, which the page of the product now leads to: movements have `party`, the name on their document, and sales and their returns now have their document too. A reversal has those of the movement it takes back. The name needs a permission to view the parties or their documents.
 

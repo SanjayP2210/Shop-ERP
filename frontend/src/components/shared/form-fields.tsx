@@ -138,19 +138,29 @@ export function FormSection({
   title,
   description,
   isGrid = true,
+  columns = 3,
   children,
 }: {
   title: string;
   description?: ReactNode;
   /** Puts the fields in columns. */
   isGrid?: boolean;
+  /** How many columns the grid has on a wide screen. */
+  columns?: 3 | 4;
   children: ReactNode;
 }) {
   return (
     <section aria-label={title} className={cn(SURFACE, "p-5")}>
       <h2 className="font-semibold">{title}</h2>
       {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
-      <div className={cn("mt-4", isGrid && "grid gap-4 sm:grid-cols-2 lg:grid-cols-3")}>{children}</div>
+      <div
+        className={cn(
+          "mt-4",
+          isGrid && ["grid gap-4 sm:grid-cols-2", columns === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"],
+        )}
+      >
+        {children}
+      </div>
     </section>
   );
 }

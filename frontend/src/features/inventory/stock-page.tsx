@@ -1,3 +1,5 @@
+import { Info } from "lucide-react";
+import { useState } from "react";
 import type { Column } from "@/components/shared/data-table";
 import { STATUS_OPTIONS } from "@/components/shared/options";
 import { PageHeader } from "@/components/shared/page-header";
@@ -6,6 +8,7 @@ import { FilterDropdown } from "@/components/shared/simple-select";
 import { EmptyState } from "@/components/shared/states";
 import { StatusBadge, StatusText } from "@/components/shared/status-badge";
 import { SummaryFilter, SummaryFilters } from "@/components/shared/summary-filters";
+import { Button } from "@/components/ui/button";
 import { NO_VALUE, formatDate, formatQuantity } from "@/lib/format";
 import { useListParams } from "@/lib/use-list-params";
 import { EXPIRY_DAYS, STOCK, type Stock, useStock } from "./api";
@@ -13,7 +16,7 @@ import { AVAILABILITY_OPTIONS } from "./labels";
 import { ProductCell } from "./product-cell";
 import { CategoryFilter } from "./product-filters";
 import { isZero } from "./quantities";
-import { StockDetailsPopover } from "./stock-details-popover";
+import { StockDetailsPanel } from "./stock-details-panel";
 
 const SORTABLE = ["name", "productCode"] as const;
 const FILTERS = {
@@ -49,22 +52,34 @@ const COLUMNS: Column<Stock, (typeof SORTABLE)[number]>[] = [
     sort: "name",
     isFlexible: true,
     cell: ({ id, name, productCode, status, availability }) => (
-      <StockDetailsPopover productId={id} name={name}>
-        <ProductCell
-          id={id}
-          name={name}
-          detail={
-            <>
-              <span className="@5xl:hidden">{status === "ACTIVE" ? productCode : `${productCode} · `}</span>
-              {status !== "ACTIVE" && "Inactive"}
-              <span className="@sm:hidden">
-                {" "}
-                · <StatusText status={availability} />
-              </span>
-            </>
-          }
-        />
-      </StockDetailsPopover>
+      <div className="flex min-w-0 items-start gap-1">
+        <div className="min-w-0">
+          <ProductCell
+            id={id}
+            name={name}
+            detail={
+              <>
+                <span className="@5xl:hidden">{status === "ACTIVE" ? productCode : `${productCode} · `}</span>
+                {status !== "ACTIVE" && "Inactive"}
+                <span className="@sm:hidden">
+                  {" "}
+                  · <StatusText status={availability} />
+                </span>
+              </>
+            }
+          />
+        </div>
+        {/* A touch screen has no pointer to rest on a row, and a tap elsewhere in it opens the product. */}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="-my-1 hidden shrink-0 text-muted-foreground pointer-coarse:inline-flex"
+          aria-label={`Stock details of ${name}`}
+        >
+          <Info />
+        </Button>
+      </div>
     ),
   },
   {
@@ -117,6 +132,9 @@ const COLUMNS: Column<Stock, (typeof SORTABLE)[number]>[] = [
 export function StockPage() {
   const params = useListParams({ sortable: SORTABLE, filters: FILTERS });
   const query = useStock({ ...params.query, withinDays: EXPIRY_DAYS });
+  const [activeId, setActiveId] = useState<string>();
+  // Not one that a filter or another page has taken out of the list.
+  const active = query.data?.rows.find(({ id }) => id === activeId);
   return (
     <>
       <PageHeader title="Available stock" description="What can be sold now: the stock without expired batches." />
@@ -150,6 +168,7 @@ export function StockPage() {
         params={params}
         query={query}
         columns={COLUMNS}
+        onRowActive={({ id }) => setActiveId(id)}
         filters={
           <>
             <FilterDropdown
@@ -171,6 +190,7 @@ export function StockPage() {
         }
         empty={<EmptyState title="No products yet">Add products first. Then purchases bring their stock.</EmptyState>}
       />
+      <StockDetailsPanel product={active} onClose={() => setActiveId(undefined)} />
     </>
   );
 }

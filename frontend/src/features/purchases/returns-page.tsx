@@ -79,7 +79,10 @@ export function PurchaseReturnsPage() {
       hideHeader: true,
       align: "right",
       cell: ({ id, status, returnNumber, purchase }) => (
-        <RowActions name={returnNumber ?? `the return to ${purchase.supplierName}`}>
+        <RowActions
+          name={returnNumber ?? `the return to ${purchase.supplierName}`}
+          viewOnly={status === "DRAFT" && can("purchase-returns:update") ? undefined : `/purchase-returns/${id}`}
+        >
           <DropdownMenuItem asChild>
             <Link to={`/purchase-returns/${id}`}>
               <Eye /> View

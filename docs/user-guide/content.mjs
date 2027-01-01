@@ -130,8 +130,8 @@ export const sections = [
         "**Purchases → Purchase bills** ખોલી **New purchase bill** દબાવો.",
       ],
       [
-        "Choose the creditor, or press **New creditor**. Enter their invoice number and the dates.",
-        "લેણદાર પસંદ કરો અથવા **New creditor** દબાવો. તેમનો ઇન્વોઇસ નંબર અને તારીખો લખો.",
+        "Choose the creditor. If they are not in the list, press **New creditor** below it. Enter their invoice number and the dates.",
+        "લેણદાર પસંદ કરો. જો તે યાદીમાં ન હોય, તો યાદીની નીચે **New creditor** દબાવો. તેમનો ઇન્વોઇસ નંબર અને તારીખો લખો.",
       ],
       [
         "Add each product with its quantity and price without GST, and the batch and expiry date where asked.",

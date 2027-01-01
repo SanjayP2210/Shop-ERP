@@ -18,7 +18,7 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { customers } from "@/features/customers";
 import { useUserName } from "@/lib/business";
 import { NO_VALUE, formatAmount, formatDate } from "@/lib/format";
-import { useCan } from "@/lib/permissions";
+import { useAllowed, useCan } from "@/lib/permissions";
 import { useListParams } from "@/lib/use-list-params";
 import { isBusinessDate } from "@/lib/validation";
 import { type Return, salesReturns } from "./api";
@@ -37,6 +37,7 @@ export function SalesReturnsPage() {
   const query = salesReturns.useList(params.query);
   const can = useCan();
   const nameOf = useUserName();
+  const mayEdit = useAllowed(EDIT_RETURNS);
 
   const columns: Column<Return, (typeof SORTABLE)[number]>[] = [
     {
@@ -84,7 +85,10 @@ export function SalesReturnsPage() {
       hideHeader: true,
       align: "right",
       cell: ({ id, status, returnNumber, sale }) => (
-        <RowActions name={returnNumber ?? `draft return of ${sale.customerName}`}>
+        <RowActions
+          name={returnNumber ?? `draft return of ${sale.customerName}`}
+          viewOnly={status === "DRAFT" && mayEdit ? undefined : `/sales-returns/${id}`}
+        >
           <DropdownMenuItem asChild>
             <Link to={`/sales-returns/${id}`}>
               <Eye /> View

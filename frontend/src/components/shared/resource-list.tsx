@@ -43,6 +43,7 @@ export function ResourceList<Row extends { id: string }, Sort extends string = n
   filters,
   moreFilters,
   empty,
+  onRowActive,
 }: {
   label: string;
   /** Missing if the API cannot search the list. */
@@ -54,6 +55,7 @@ export function ResourceList<Row extends { id: string }, Sort extends string = n
   moreFilters?: MoreFilters;
   /** While the business has no records at all. */
   empty: ReactNode;
+  onRowActive?: (row: Row) => void;
 }) {
   const [choice, setChoice] = useState<boolean>();
   const moreId = useId();
@@ -100,6 +102,7 @@ export function ResourceList<Row extends { id: string }, Sort extends string = n
         columns={columns}
         rows={query.data?.rows}
         rowKey={(row) => row.id}
+        onRowActive={onRowActive}
         error={query.error}
         onRetry={() => void query.refetch()}
         isRefreshing={query.isPlaceholderData}

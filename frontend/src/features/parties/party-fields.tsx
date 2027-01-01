@@ -26,12 +26,6 @@ export function PartySection({ noun, isNew }: { noun: PartyNoun; isNew: boolean 
           />
         )}
       />
-      <TextAreaField
-        label="Address"
-        className="sm:col-span-2 lg:row-span-2"
-        error={errors.billingAddress?.message}
-        {...register("billingAddress")}
-      />
       <TextField
         label="GSTIN"
         className="[&_input]:uppercase"
@@ -56,14 +50,6 @@ export function PartySection({ noun, isNew }: { noun: PartyNoun; isNew: boolean 
           />
         )}
       />
-      <TextField
-        label="D.L. number"
-        className="sm:col-span-2"
-        placeholder="XX-YYY-20B-000000,XX-YYY-20B-000001"
-        hint="Separate several numbers with commas"
-        error={errors.drugLicenceNumbers?.message}
-        {...register("drugLicenceNumbers")}
-      />
       <TextField label="PAN number" className="[&_input]:uppercase" error={errors.pan?.message} {...register("pan")} />
       <TextField
         label="Food licence number"
@@ -71,6 +57,20 @@ export function PartySection({ noun, isNew }: { noun: PartyNoun; isNew: boolean 
         hint="14 digits"
         error={errors.foodLicenceNumber?.message}
         {...register("foodLicenceNumber")}
+      />
+      <TextField
+        label="D.L. number"
+        className="lg:col-span-2"
+        placeholder="XX-YYY-20B-000000,XX-YYY-20B-000001"
+        hint="Separate several numbers with commas"
+        error={errors.drugLicenceNumbers?.message}
+        {...register("drugLicenceNumbers")}
+      />
+      <TextAreaField
+        label="Address"
+        className="sm:col-span-2 lg:col-span-3"
+        error={errors.billingAddress?.message}
+        {...register("billingAddress")}
       />
     </FormSection>
   );

@@ -14,6 +14,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { NO_VALUE, formatPercent, formatUnitPrice } from "@/lib/format";
+import { useAllowed } from "@/lib/permissions";
 import { useListParams } from "@/lib/use-list-params";
 import { type Product, brands, categories, products } from "./api";
 import { useProductActions } from "./use-product-actions";
@@ -25,6 +26,7 @@ export function ProductsPage() {
   const params = useListParams({ sortable: SORTABLE, filters: FILTERS });
   const query = products.useList(params.query);
   const actions = useProductActions();
+  const mayViewStock = useAllowed(["inventory:view"]);
 
   const columns: Column<Product, (typeof SORTABLE)[number]>[] = [
     {
@@ -88,7 +90,12 @@ export function ProductsPage() {
       hideHeader: true,
       align: "right",
       cell: (product) => (
-        <RowActions name={product.name}>
+        <RowActions
+          name={product.name}
+          viewOnly={
+            mayViewStock || actions.canEdit || actions.mayToggle(product) ? undefined : `/products/${product.id}`
+          }
+        >
           <DropdownMenuItem asChild>
             <Link to={`/products/${product.id}`}>
               <Eye /> View

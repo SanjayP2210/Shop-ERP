@@ -148,7 +148,9 @@ describe("sharing a sales bill", () => {
       ...salesRoutes,
       "GET /sales": () => page([draftSale, { ...confirmedSale, id: "sale-2", status: "CANCELLED" }]),
     });
-    expect(await screen.findAllByRole("button", { name: /^Actions for/ })).toHaveLength(2);
+    // The draft can be edited, so it has a menu. The cancelled bill can only be viewed.
+    expect(await screen.findByRole("button", { name: /^Actions for/ })).toBeVisible();
+    expect(screen.getByRole("link", { name: /^View / })).toHaveAttribute("href", "/sales-bills/sale-2");
     expect(screen.queryByRole("button", { name: /on WhatsApp/ })).toBeNull();
   });
 
@@ -200,7 +202,7 @@ describe("sharing a sales bill", () => {
 
   it("is not offered to users who may not see customers", async () => {
     await openAs(["sales:view"], "/sales-bills", salesRoutes);
-    expect(await screen.findByRole("button", { name: /^Actions for/ })).toBeVisible();
+    expect(await screen.findByRole("link", { name: /^View / })).toBeVisible();
     expect(screen.queryByRole("button", { name: SHARE_SALE })).toBeNull();
   });
 
@@ -296,7 +298,7 @@ describe("sharing a purchase bill", () => {
       ...purchaseRoutes,
       "GET /purchase-bills": () => page([withoutAmounts(confirmedBill)]),
     });
-    expect(await screen.findByRole("button", { name: /^Actions for/ })).toBeVisible();
+    expect(await screen.findByRole("link", { name: /^View / })).toBeVisible();
     expect(screen.queryByRole("button", { name: SHARE_BILL })).toBeNull();
   });
 
