@@ -1,8 +1,8 @@
 # CLAUDE.md
 
-Permanent instructions for Claude Code on **Shop ERP**, a web-based shop management ERP.
+Permanent instructions for Claude Code on **ShopLedgix**, a web-based shop management ERP.
 
-The software is named Shop ERP. VD Surgical is the initial business using it; never hardcode a business name into the application. The first release serves one shop, and the design must support multiple independent businesses later.
+The software is named ShopLedgix. VD Surgical is the initial business using it; never hardcode a business name into the application. The first release serves one shop, and the design must support multiple independent businesses later.
 
 ## Read as needed
 

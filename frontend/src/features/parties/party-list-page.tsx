@@ -80,7 +80,7 @@ export function PartyListPage<Row extends PartyRecord>({
       hideHeader: true,
       align: "right",
       cell: (row) => (
-        <RowActions name={row.name}>
+        <RowActions name={row.name} viewOnly={actions.canEdit || actions.canToggle ? undefined : `${base}/${row.id}`}>
           <DropdownMenuItem asChild>
             <Link to={`${base}/${row.id}`}>
               <Eye /> View

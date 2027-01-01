@@ -77,7 +77,10 @@ export function StockAdjustmentsPage() {
       hideHeader: true,
       align: "right",
       cell: ({ id, status, product, adjustmentNumber }) => (
-        <RowActions name={adjustmentNumber ?? `the adjustment of ${product.name}`}>
+        <RowActions
+          name={adjustmentNumber ?? `the adjustment of ${product.name}`}
+          viewOnly={status === "DRAFT" && canAdjust ? undefined : `/stock-adjustments/${id}`}
+        >
           <DropdownMenuItem asChild>
             <Link to={`/stock-adjustments/${id}`}>
               <Eye /> View

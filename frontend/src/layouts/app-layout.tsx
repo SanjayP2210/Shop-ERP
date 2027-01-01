@@ -40,7 +40,7 @@ export function AppLayout() {
       <Sheet open={isDrawerOpen} onOpenChange={setIsDrawerOpen}>
         <SheetContent side="left" className="w-72 gap-0 border-r-0 p-0 [&>button]:top-4.5 [&>button]:text-white">
           <SheetTitle className="sr-only">Navigation</SheetTitle>
-          <SheetDescription className="sr-only">The modules of Shop ERP</SheetDescription>
+          <SheetDescription className="sr-only">The modules of ShopLedgix</SheetDescription>
           <AppSidebar onNavigate={() => setIsDrawerOpen(false)} />
         </SheetContent>
       </Sheet>

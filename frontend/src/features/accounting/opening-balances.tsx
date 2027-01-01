@@ -107,7 +107,7 @@ export function OpeningBalancesPage() {
     <>
       <PageHeader
         title="Opening balances"
-        description="What was owed or paid in advance before Shop ERP was used. One for each debtor and creditor."
+        description="What was owed or paid in advance before ShopLedgix was used. One for each debtor and creditor."
         actions={addButton}
       />
       <ResourceList
@@ -292,7 +292,7 @@ export function NewOpeningBalancePage() {
     <>
       <PageHeader
         title="New opening balance"
-        description="What was owed or paid in advance before the first document in Shop ERP."
+        description="What was owed or paid in advance before the first document in ShopLedgix."
         parents={[CRUMB]}
       />
       {today ? <OpeningBalanceForm today={today} kinds={kinds} /> : <LoadingSkeleton lines={6} />}

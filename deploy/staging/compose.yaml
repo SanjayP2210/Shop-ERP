@@ -110,6 +110,9 @@ services:
     restart: unless-stopped
     environment:
       SITE_HOST: ${SITE_HOST:?}
+      # Optional, in compose.env: the help contact of the sign-in page.
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+      SUPPORT_WHATSAPP: ${SUPPORT_WHATSAPP:-}
     ports:
       - "80:80"
       - "443:443"

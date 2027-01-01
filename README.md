@@ -1,4 +1,4 @@
-# Shop ERP
+# ShopLedgix
 
 A web-based shop management ERP.
 

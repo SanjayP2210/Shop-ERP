@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { showServerErrors } from "@/lib/form-errors";
 import { session, useSession } from "@/lib/session";
-import { AuthCard } from "./auth-card";
+import { LoginScene } from "./login-scene";
 import { returnTo } from "./return-to";
 
 const schema = z.object({
@@ -26,7 +26,7 @@ export function LoginPage() {
   const { errors, isSubmitting } = form.formState;
 
   useEffect(() => {
-    document.title = "Sign in · Shop ERP";
+    document.title = "Sign in · ShopLedgix";
   }, []);
 
   if (state.status === "signed-in") return <Navigate to={returnTo(location.state)} replace />;
@@ -41,7 +41,7 @@ export function LoginPage() {
   });
 
   return (
-    <AuthCard title="Sign in" description="Use the account that the owner of your business gave you.">
+    <LoginScene title="Sign in">
       <form noValidate className="space-y-4" onSubmit={(event) => void submit(event)}>
         {state.status === "signed-out" && state.reason === "expired" && !errors.root && (
           <p role="status" className="rounded-md bg-warning-muted px-3 py-2 text-sm text-warning">
@@ -83,10 +83,8 @@ export function LoginPage() {
           {isSubmitting && <Loader2 className="animate-spin" aria-hidden />}
           Sign in
         </Button>
-        <p className="text-center text-xs text-muted-foreground">
-          Forgot your password? Ask the owner of your business.
-        </p>
+        <p className="text-xs text-muted-foreground">Forgot your password? Ask the owner of your business.</p>
       </form>
-    </AuthCard>
+    </LoginScene>
   );
 }

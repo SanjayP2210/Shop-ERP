@@ -1,5 +1,6 @@
 import { Info } from "lucide-react";
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { describeError } from "@/lib/form-errors";
@@ -20,10 +21,11 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Details({ details }: { details: StockDetails }) {
+/** @param isWide Puts the batches beside each other. */
+export function StockFacts({ details, isWide = false }: { details: StockDetails; isWide?: boolean }) {
   const { lots, totalLots, trackBatches, unit, manufacturer, gstRate, hsnCode } = details;
   return (
-    <div className="space-y-3">
+    <div className={isWide ? "grid items-start gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3" : "space-y-3"}>
       <dl className="space-y-1">
         <Fact label="Company name">{manufacturer ?? NO_VALUE}</Fact>
         <Fact label="GST rate">{formatPercent(gstRate)}</Fact>
@@ -31,7 +33,7 @@ function Details({ details }: { details: StockDetails }) {
       </dl>
       {/* Each batch has its own dates and prices, so none of them stands for the product. */}
       {lots.map(({ batchId, batchNumber, expiryDate, quantity, mrp, purchaseRate }) => (
-        <dl key={batchId ?? "all"} className="space-y-1 border-t pt-2">
+        <dl key={batchId ?? "all"} className={cn("space-y-1", isWide ? "sm:border-l sm:pl-4" : "border-t pt-2")}>
           {trackBatches && (
             <Fact label={`Batch ${batchNumber}`}>
               {formatQuantity(quantity)} {unit}
@@ -46,9 +48,11 @@ function Details({ details }: { details: StockDetails }) {
           </Fact>
         </dl>
       ))}
-      {trackBatches && lots.length === 0 && <p className="border-t pt-2 text-muted-foreground">No batch has stock.</p>}
+      {trackBatches && lots.length === 0 && (
+        <p className={cn("text-muted-foreground", !isWide && "border-t pt-2")}>No batch has stock.</p>
+      )}
       {totalLots > lots.length && (
-        <p className="text-xs text-muted-foreground">
+        <p className="col-span-full text-xs text-muted-foreground">
           The first {lots.length} of {totalLots} batches. Open the product to see all.
         </p>
       )}
@@ -135,7 +139,7 @@ export function StockDetailsPopover({
             {describeError(error)}
           </p>
         ) : details ? (
-          <Details details={details} />
+          <StockFacts details={details} />
         ) : (
           <p role="status">Loading…</p>
         )}

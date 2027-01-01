@@ -45,6 +45,30 @@
   --sidebar-border: #2a4557;
 }
 
+/* The dot on the route of the sign-in page, and the ring of the step that it reaches. */
+:root {
+  --journey-mark: var(--primary);
+}
+
+/* Only the sign-in page has a dark theme so far, so only what it shows is here. */
+.dark {
+  color-scheme: dark;
+  --journey-mark: var(--color-teal-300);
+  --background: oklch(0.21 0.033 241);
+  --foreground: oklch(0.97 0.006 225);
+  --card: oklch(0.26 0.036 241);
+  --card-foreground: oklch(0.97 0.006 225);
+  --muted-foreground: oklch(0.81 0.025 225);
+  --accent: oklch(0.32 0.035 235);
+  --accent-foreground: oklch(0.97 0.006 225);
+  --destructive: oklch(0.75 0.16 25);
+  --warning: oklch(0.86 0.12 85);
+  --warning-muted: oklch(0.34 0.06 80);
+  --border: oklch(0.36 0.035 240);
+  --input: oklch(0.52 0.04 238);
+  --ring: oklch(0.75 0.12 186);
+}
+
 @theme inline {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   /* Supporting text. The 12 pixels of Tailwind are hard to read for a whole day. */
@@ -88,6 +112,37 @@
   --color-sidebar-muted: var(--sidebar-muted);
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-border: var(--sidebar-border);
+
+  /* The sign-in page. */
+  --animate-drift: drift 14s ease-in-out infinite alternate;
+  --animate-dash: dash 6s linear infinite;
+  --animate-ping-stop: ping-stop 10s ease-in-out infinite;
+
+  @keyframes drift {
+    to {
+      transform: translate(7.5rem, 4.5rem) scale(1.25);
+    }
+  }
+  @keyframes dash {
+    to {
+      stroke-dashoffset: -180;
+    }
+  }
+  @keyframes ping-stop {
+    0% {
+      scale: 1.08;
+      box-shadow: 0 0 0 0.25rem var(--journey-mark);
+    }
+    15%,
+    95% {
+      scale: 1;
+      box-shadow: 0 0 0 0 transparent;
+    }
+    100% {
+      scale: 1.08;
+      box-shadow: 0 0 0 0.25rem var(--journey-mark);
+    }
+  }
 }
 
 /* The invoice. On the screen it looks like the sheet of paper that it becomes. */
@@ -135,6 +190,15 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
+  }
+  /*
+   * While a list, menu or dialog is open, Radix hides the scrollbar of the page and moves the page by its width, which
+   * is seen as a jump on Windows. This selector is more specific than the one it adds. It blocks the wheel and touch
+   * itself, so the page still does not scroll behind what is open.
+   */
+  html body[data-scroll-locked] {
+    overflow: visible !important;
+    margin-right: 0 !important;
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {

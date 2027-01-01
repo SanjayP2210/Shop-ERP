@@ -1,6 +1,6 @@
-# Shop ERP Frontend
+# ShopLedgix Frontend
 
-React application for Shop ERP. It has sign-in, business selection, the dashboard, products, categories, brands, units, suppliers, customers, purchases, inventory, sales, dispatches, returns, accounting, cash and bank accounts, expenses, business settings, members, roles, reports and the audit log.
+React application for ShopLedgix. It has sign-in, business selection, the dashboard, products, categories, brands, units, suppliers, customers, purchases, inventory, sales, dispatches, returns, accounting, cash and bank accounts, expenses, business settings, members, roles, reports and the audit log.
 
 The rules behind it are in [Frontend architecture](../docs/architecture/frontend-architecture.md). How purchases and stock work is in [Purchase and inventory screens](../docs/modules/purchase-inventory-screens.md). Money is covered by [Accounting screens](../docs/modules/accounting-screens.md) and [Cash, bank and expense screens](../docs/frontend/cash-bank-expense-screens.md). The business, its members and the reports are in [Admin, settings and report screens](../docs/frontend/admin-settings-reports.md).
 

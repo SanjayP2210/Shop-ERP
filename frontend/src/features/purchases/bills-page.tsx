@@ -142,7 +142,10 @@ export function PurchaseBillsPage() {
             {status === "CONFIRMED" && purchaseNumber && can(...SHARE_BILLS) && (
               <WhatsAppRowButton name={purchaseNumber} onClick={() => setShared(bill)} />
             )}
-            <RowActions name={purchaseNumber ?? `invoice ${supplierInvoiceNumber}`}>
+            <RowActions
+              name={purchaseNumber ?? `invoice ${supplierInvoiceNumber}`}
+              viewOnly={status === "DRAFT" && can("purchases:update") ? undefined : `/purchase-bills/${id}`}
+            >
               <DropdownMenuItem asChild>
                 <Link to={`/purchase-bills/${id}`}>
                   <Eye /> View

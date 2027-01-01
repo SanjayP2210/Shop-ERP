@@ -21,6 +21,7 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { customers } from "@/features/customers";
 import { useUserName } from "@/lib/business";
 import { NO_VALUE, formatDate, formatMoney } from "@/lib/format";
+import { useAllowed } from "@/lib/permissions";
 import { useListParams } from "@/lib/use-list-params";
 import { isBusinessDate } from "@/lib/validation";
 import { type Sale, sales } from "./api";
@@ -67,6 +68,7 @@ export function SalesBillsPage() {
     status: status ?? (paymentStatus && "CONFIRMED"),
   });
   const nameOf = useUserName();
+  const mayEdit = useAllowed(EDIT_SALES);
   const [shared, setShared] = useState<Sale>();
 
   const columns: Column<Sale, (typeof SORTABLE)[number]>[] = [
@@ -178,7 +180,10 @@ export function SalesBillsPage() {
                 <WhatsAppRowButton name={invoiceNumber} onClick={() => setShared(sale)} />
               </PermissionGuard>
             )}
-            <RowActions name={invoiceNumber ?? `draft for ${customerName}`}>
+            <RowActions
+              name={invoiceNumber ?? `draft for ${customerName}`}
+              viewOnly={status === "DRAFT" && mayEdit ? undefined : `/sales-bills/${id}`}
+            >
               <DropdownMenuItem asChild>
                 <Link to={`/sales-bills/${id}`}>
                   <Eye /> View

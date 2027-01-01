@@ -62,6 +62,7 @@ export function DataTable<Row, Sort extends string = never>({
   sort,
   empty,
   skeletonRows = 8,
+  onRowActive,
 }: {
   label: string;
   columns: readonly Column<Row, Sort>[];
@@ -75,6 +76,8 @@ export function DataTable<Row, Sort extends string = never>({
   sort?: { by: Sort; order: SortOrder; onChange: (by: Sort) => void };
   empty: ReactNode;
   skeletonRows?: number;
+  /** The row that the mouse, the keyboard or a tap is on. */
+  onRowActive?: (row: Row) => void;
 }) {
   if (error) return <ErrorState error={error} onRetry={onRetry} />;
   if (rows?.length === 0) return empty;
@@ -113,7 +116,16 @@ export function DataTable<Row, Sort extends string = never>({
         <TableBody className={cn("transition-opacity", isRefreshing && "opacity-50")}>
           {rows
             ? rows.map((row) => (
-                <TableRow key={rowKey(row)} className="has-[a[data-row-link]]:cursor-pointer" onClick={openRow}>
+                <TableRow
+                  key={rowKey(row)}
+                  className="has-[a[data-row-link]]:cursor-pointer"
+                  onClick={(event) => {
+                    onRowActive?.(row);
+                    openRow(event);
+                  }}
+                  onPointerEnter={() => onRowActive?.(row)}
+                  onFocus={() => onRowActive?.(row)}
+                >
                   {columns.map((column) => (
                     <TableCell key={column.id} className={cn(style(column), "py-3")}>
                       {column.cell(row)}

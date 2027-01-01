@@ -405,7 +405,7 @@ export const NAVIGATION: readonly NavigationSection[] = [
             label: "Opening balances",
             icon: Scale,
             to: "/opening-balances",
-            about: "What was owed before Shop ERP",
+            about: "What was owed before ShopLedgix",
             require: { any: ["opening-balances:create", "opening-balances:reverse"] },
           },
         ],

@@ -70,7 +70,8 @@ function RoleDetails({ code, members }: { code: string; members?: readonly Membe
             <PermissionMatrix granted={membership.permissions} />
           ) : (
             <p className="text-sm text-muted-foreground">
-              So far, Shop ERP can only show the permissions of your own role. What this one includes is not known here.
+              So far, ShopLedgix can only show the permissions of your own role. What this one includes is not known
+              here.
             </p>
           )}
         </DetailsCard>

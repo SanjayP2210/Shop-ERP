@@ -329,7 +329,8 @@ describe("a new creditor in a purchase bill", () => {
     const gloves = await screen.findByRole("listitem", { name: /Latex gloves/ });
     await user.type(field(gloves, "Quantity"), "4");
 
-    await user.click(screen.getByRole("button", { name: "New creditor" }));
+    await user.click(screen.getByRole("combobox", { name: "Creditor" }));
+    await user.click(await screen.findByRole("button", { name: "New creditor" }));
     const dialog = await screen.findByRole("dialog", { name: "New creditor" });
     await user.type(field(dialog, "Creditor name"), "New Distributors");
     await user.click(within(dialog).getByRole("button", { name: "Create creditor" }));
@@ -345,8 +346,9 @@ describe("a new creditor in a purchase bill", () => {
 
   it("is only offered to users who may create one", async () => {
     const without = permissionsOf("BUSINESS_ADMIN").filter((code) => code !== "suppliers:create");
-    await openAs(without, "/purchase-bills/new", routes);
-    expect(await screen.findByLabelText(/^Creditor invoice number/)).toBeInTheDocument();
+    const { user } = await openAs(without, "/purchase-bills/new", routes);
+    await user.click(await screen.findByRole("combobox", { name: "Creditor" }));
+    await screen.findAllByRole("option");
     expect(screen.queryByRole("button", { name: "New creditor" })).not.toBeInTheDocument();
   });
 });
