@@ -1,4 +1,4 @@
-import { Eye, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Link } from "react-router";
 import type { Column } from "@/components/shared/data-table";
 import { DateRangeFilter } from "@/components/shared/date-range-filter";
@@ -6,13 +6,12 @@ import { PageHeader } from "@/components/shared/page-header";
 import { PermissionGuard } from "@/components/shared/permission-guard";
 import { RecordSelect } from "@/components/shared/record-select";
 import { ResourceList } from "@/components/shared/resource-list";
-import { RowActions } from "@/components/shared/row-actions";
+import { ViewRowButton } from "@/components/shared/row-actions";
 import { RowLink } from "@/components/shared/row-link";
 import { FilterDropdown } from "@/components/shared/simple-select";
 import { EmptyState } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { customers } from "@/features/customers";
 import { useUserName } from "@/lib/business";
 import { NO_VALUE, formatDate } from "@/lib/format";
@@ -88,15 +87,7 @@ export function DispatchesPage() {
       header: "Actions",
       hideHeader: true,
       align: "right",
-      cell: ({ id, dispatchNumber }) => (
-        <RowActions name={dispatchNumber}>
-          <DropdownMenuItem asChild>
-            <Link to={`/dispatches/${id}`}>
-              <Eye /> View
-            </Link>
-          </DropdownMenuItem>
-        </RowActions>
-      ),
+      cell: ({ id, dispatchNumber }) => <ViewRowButton name={dispatchNumber} to={`/dispatches/${id}`} />,
     },
   ];
 

@@ -1,4 +1,4 @@
-import { ExternalLink, Plus, Printer } from "lucide-react";
+import { ExternalLink, Printer } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { type Control, Controller, useWatch } from "react-hook-form";
 import { Link, Navigate, useParams } from "react-router";
@@ -430,6 +430,12 @@ function SaleBillForm({ sale, today, isCounter = false }: { sale?: SaleDetails; 
                       selectedLabel={sale?.customerId === field.value ? sale.customerName : undefined}
                       onChange={field.onChange}
                       triggerRef={field.ref}
+                      onAdd={
+                        // At the counter, the buttons above choose between a new and an existing debtor.
+                        can("customers:create") && !isCounter
+                          ? { label: "New debtor", onSelect: () => setIsAddingCustomer(true) }
+                          : undefined
+                      }
                     />
                   )}
                 />
@@ -443,16 +449,6 @@ function SaleBillForm({ sale, today, isCounter = false }: { sale?: SaleDetails; 
             error={errors.invoiceDate?.message}
             {...register("invoiceDate")}
           />
-          {can("customers:create") && !isCounter && (
-            <Button
-              type="button"
-              variant="outline"
-              className="self-end justify-self-start"
-              onClick={() => setIsAddingCustomer(true)}
-            >
-              <Plus /> New debtor
-            </Button>
-          )}
           {customer && <CustomerNote customer={customer} businessState={businessState} />}
         </FormSection>
 

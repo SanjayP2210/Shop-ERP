@@ -151,3 +151,11 @@ it("has quick actions with names and paths of their own", () => {
   expect(new Set(QUICK_ACTIONS.map(({ to }) => to)).size).toBe(QUICK_ACTIONS.length);
   expect(NAVIGATION.flatMap(({ entries }) => entries).filter(isGroup).length).toBeGreaterThan(5);
 });
+
+describe("logo", () => {
+  it("leads to the dashboard", async () => {
+    const { user, location } = await openAs(undefined, "/categories", routes);
+    await user.click(await screen.findByRole("link", { name: "ShopLedgix" }));
+    await waitFor(() => expect(location()).toBe("/"));
+  });
+});

@@ -292,9 +292,12 @@ export function AppSidebar({ isCollapsed = false, onNavigate }: { isCollapsed?: 
   const current = usePagePlace()?.page.to;
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
-      <div
+      <Link
+        to="/"
+        title="Go to the dashboard"
+        onClick={onNavigate}
         className={cn(
-          "flex h-14 shrink-0 items-center gap-2.5 border-b border-sidebar-border px-4",
+          "flex h-14 shrink-0 items-center gap-2.5 border-b border-sidebar-border px-4 outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-inset",
           isCollapsed && "justify-center px-0",
         )}
       >
@@ -305,7 +308,7 @@ export function AppSidebar({ isCollapsed = false, onNavigate }: { isCollapsed?: 
             Shop<span className="text-[#4db1f7]">Ledgix</span>
           </span>
         )}
-      </div>
+      </Link>
       {/* Relative, or its texts for screen readers make every page as tall as the whole menu. */}
       <nav
         aria-label="Main"

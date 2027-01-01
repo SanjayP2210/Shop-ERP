@@ -1,4 +1,4 @@
-import { Plus, Printer } from "lucide-react";
+import { Printer } from "lucide-react";
 import { useState } from "react";
 import { type Control, Controller, useWatch } from "react-hook-form";
 import { Navigate, useParams } from "react-router";
@@ -97,7 +97,7 @@ function SupplierNote({ supplier }: { supplier: Supplier | undefined }) {
   if (!supplier) return null;
   const { gstin, stateCode, phone } = supplier;
   return (
-    <div className="text-sm sm:col-span-2 lg:col-span-3">
+    <div className="col-span-full text-sm">
       <p className="text-muted-foreground">
         {[gstin ? `GSTIN ${gstin}` : "No GSTIN", stateLabel(stateCode), phone].filter(Boolean).join(" · ")}
       </p>
@@ -233,22 +233,16 @@ function PurchaseBillForm({ bill, today }: { bill?: BillDetails; today: string }
             </AlertDescription>
           </Alert>
         )}
-        <FormSection title="Creditor and invoice">
+        <FormSection title="Creditor and invoice" columns={4}>
           {isAmendment ? (
             <TextField
               label="Creditor"
               readOnly
               value={bill.supplierName}
               hint={errors.supplierId?.message ?? IDENTITY}
-              className="sm:col-span-2 lg:col-span-1"
             />
           ) : (
-            <FormField
-              label="Creditor"
-              required
-              error={errors.supplierId?.message}
-              className="sm:col-span-2 lg:col-span-1"
-            >
+            <FormField label="Creditor" required error={errors.supplierId?.message}>
               {(props) => (
                 <Controller
                   control={control}
@@ -265,21 +259,16 @@ function PurchaseBillForm({ bill, today }: { bill?: BillDetails; today: string }
                       selectedLabel={bill?.supplierId === field.value ? bill.supplierName : undefined}
                       onChange={field.onChange}
                       triggerRef={field.ref}
+                      onAdd={
+                        can("suppliers:create")
+                          ? { label: "New creditor", onSelect: () => setIsAddingSupplier(true) }
+                          : undefined
+                      }
                     />
                   )}
                 />
               )}
             </FormField>
-          )}
-          {can("suppliers:create") && !isAmendment && (
-            <Button
-              type="button"
-              variant="outline"
-              className="self-end justify-self-start"
-              onClick={() => setIsAddingSupplier(true)}
-            >
-              <Plus /> New creditor
-            </Button>
           )}
           <TextField
             label="Creditor invoice number"

@@ -236,7 +236,8 @@ describe("new sales bill", () => {
       },
     });
     await user.type(await screen.findByLabelText("Notes"), "Deliver on Monday");
-    await user.click(screen.getByRole("button", { name: "New debtor" }));
+    await user.click(screen.getByRole("combobox", { name: "Debtor" }));
+    await user.click(await screen.findByRole("button", { name: "New debtor" }));
     const dialog = await screen.findByRole("dialog", { name: "New debtor" });
     await user.type(field(dialog, "Debtor name"), "Example Clinic");
     await user.click(within(dialog).getByRole("combobox", { name: /^State/ }));
@@ -255,8 +256,9 @@ describe("new sales bill", () => {
 
   it("asks before it discards a debtor that was started", async () => {
     const { user } = await openAs(undefined, "/sales-bills/new", routes);
+    await user.click(await screen.findByRole("combobox", { name: "Debtor" }));
     await user.click(await screen.findByRole("button", { name: "New debtor" }));
-    await user.type(field(await screen.findByRole("dialog"), "Debtor name"), "Example");
+    await user.type(field(await screen.findByRole("dialog", { name: "New debtor" }), "Debtor name"), "Example");
     await user.keyboard("{Escape}");
     const question = await screen.findByRole("alertdialog", { name: "Discard the new debtor?" });
     await user.click(within(question).getByRole("button", { name: "Keep editing" }));

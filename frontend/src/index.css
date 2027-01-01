@@ -191,6 +191,15 @@
   body {
     @apply bg-background text-foreground antialiased;
   }
+  /*
+   * While a list, menu or dialog is open, Radix hides the scrollbar of the page and moves the page by its width, which
+   * is seen as a jump on Windows. This selector is more specific than the one it adds. It blocks the wheel and touch
+   * itself, so the page still does not scroll behind what is open.
+   */
+  html body[data-scroll-locked] {
+    overflow: visible !important;
+    margin-right: 0 !important;
+  }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
