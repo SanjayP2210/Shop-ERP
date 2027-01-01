@@ -1,5 +1,5 @@
 // Data of the platform: the operators of Shop ERP, not a business. No table here has a tenant_id. The grants and
-// triggers that protect it are in the migration "platform_foundation".
+// triggers that protect it are in the migrations "platform_foundation" and "platform_sign_in".
 // See docs/architecture/platform-super-admin-database-design.md.
 
 enum PlatformRole {
@@ -11,6 +11,13 @@ enum PlatformAdministratorStatus {
   PENDING
   ACTIVE
   INACTIVE
+}
+
+enum PlatformSetupPurpose {
+  /// The first administrator of an installation, or the replacement of one who cannot be reached.
+  CREATE
+  /// A new password for one who has set up an account before.
+  RESET
 }
 
 enum PlatformAuditActorType {
@@ -34,7 +41,7 @@ enum InvitationDelivery {
 }
 
 /// A person who operates the platform. Never a user of a business, even with the same email address.
-/// Has no credential yet, so nobody can sign in with it. Never deleted.
+/// Only one with a credential can sign in. Never deleted.
 model PlatformAdministrator {
   id               String                      @id @default(uuid(7)) @db.Uuid
   name             String                      @db.VarChar(200)
@@ -52,11 +59,79 @@ model PlatformAdministrator {
 
   // Relations from other models
   created          PlatformAdministrator[] @relation("PlatformAdministratorCreatedBy")
+  credential       PlatformCredential?
+  setupToken       PlatformSetupToken?
+  sessions         PlatformSession[]
   auditLogs        PlatformAuditLog[]
   ownerInvitations OwnerInvitation[]
 
   @@index([status])
   @@map("platform_administrators")
+}
+
+/// The password of an administrator. No row until the setup is complete, and none after a reset.
+/// Only the platform module reads or writes this and the next three tables. The business connection has no grant on them.
+model PlatformCredential {
+  administratorId String                @id @map("administrator_id") @db.Uuid
+  administrator   PlatformAdministrator @relation(fields: [administratorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Argon2id in PHC string format, which includes the salt and parameters.
+  passwordHash    String                @map("password_hash") @db.VarChar(255)
+  /// Wrong passwords since the last sign-in.
+  failedAttempts  Int                   @default(0) @map("failed_attempts")
+  /// Until then no password is accepted, also not the right one. At most 15 minutes ahead.
+  lockedUntil     DateTime?             @map("locked_until") @db.Timestamptz(3)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("platform_credentials")
+}
+
+/// The outstanding setup link of an administrator, at most one. Deleted when used, replaced or cancelled.
+model PlatformSetupToken {
+  administratorId String                @id @map("administrator_id") @db.Uuid
+  administrator   PlatformAdministrator @relation(fields: [administratorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// SHA-256 in hexadecimal. The token itself is never stored.
+  tokenHash       String                @unique @map("token_hash") @db.Char(64)
+  purpose         PlatformSetupPurpose
+  /// At most 30 minutes after its creation.
+  expiresAt       DateTime              @map("expires_at") @db.Timestamptz(3)
+  /// Always the time of the database, whatever the writer supplies.
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("platform_setup_tokens")
+}
+
+/// One sign-in of an administrator. Apart from the sessions of business users, so that neither is known to the other.
+model PlatformSession {
+  id              String                @id @default(uuid(7)) @db.Uuid
+  administratorId String                @map("administrator_id") @db.Uuid
+  administrator   PlatformAdministrator @relation(fields: [administratorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// The end of the session however much it is used. Fixed at sign-in.
+  expiresAt       DateTime              @map("expires_at") @db.Timestamptz(3)
+  /// The end of the session if it is not used. Every refresh moves it forward.
+  idleExpiresAt   DateTime              @map("idle_expires_at") @db.Timestamptz(3)
+  revokedAt       DateTime?             @map("revoked_at") @db.Timestamptz(3)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  refreshTokens PlatformRefreshToken[]
+
+  @@index([administratorId, expiresAt])
+  @@map("platform_sessions")
+}
+
+/// Every refresh token of a session. Used ones are kept until the session is deleted, to detect reuse.
+model PlatformRefreshToken {
+  id        String          @id @default(uuid(7)) @db.Uuid
+  sessionId String          @map("session_id") @db.Uuid
+  session   PlatformSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// SHA-256 in hexadecimal. The token itself is never stored.
+  tokenHash String          @unique @map("token_hash") @db.Char(64)
+  /// When it was exchanged for the next token. It is not accepted again.
+  usedAt    DateTime?       @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([sessionId])
+  @@map("platform_refresh_tokens")
 }
 
 /// Append-only trail of the platform. Never store passwords, codes, tokens, links, hashes or secrets here.

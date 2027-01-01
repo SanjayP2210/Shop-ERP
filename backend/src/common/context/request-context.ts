@@ -13,10 +13,18 @@ export interface ActiveTenant {
   readonly permissions: ReadonlySet<string>;
 }
 
+/** Someone who operates the platform. Never also a user of a business in the same request. */
+export interface PlatformAdministratorContext {
+  readonly id: string;
+  readonly sessionId: string;
+  readonly permissions: ReadonlySet<string>;
+}
+
 export interface RequestContext {
   readonly requestId: string;
   user?: AuthenticatedUser;
   tenant?: ActiveTenant;
+  administrator?: PlatformAdministratorContext;
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();
@@ -44,4 +52,10 @@ export function requireTenant(): ActiveTenant {
     throw new ForbiddenException({ code: "BUSINESS_NOT_SELECTED", message: "Select a business to continue" });
   }
   return tenant;
+}
+
+export function requireAdministrator(): PlatformAdministratorContext {
+  const { administrator } = requestContext();
+  if (!administrator) throw new UnauthorizedException("Authentication required");
+  return administrator;
 }

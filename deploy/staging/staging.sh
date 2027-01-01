@@ -25,6 +25,9 @@ Usage: ./staging.sh <command>
   restore-test <dump>                        restore a dump beside the database and compare it
   release <commit>                           back up, migrate and start another version
   restore <dump>                             replace the database with a dump
+  enable-platform                            let platform administrators sign in, from now on
+  platform-admin bootstrap-admin|recover-admin --email <email> --operator <you> ...
+                                             print a link with which an administrator sets a password
 TEXT
 }
 
@@ -150,6 +153,14 @@ TEXT
   [ "$(setting api DATABASE_URL)" = "postgresql://shop_erp_api:$(setting db API_DB_PASSWORD)@db:5432/shop_erp" ] ||
     die "DATABASE_URL in api.env does not match API_DB_PASSWORD in db.env"
   ! grep -q MIGRATION_DATABASE_URL "$ENV_DIR/api.env" || die "The API must not get MIGRATION_DATABASE_URL"
+  # Present only after enable-platform.
+  if [ -f "$ENV_DIR/platform.env" ]; then
+    [ "$(stat -c '%u %a' "$ENV_DIR/platform.env")" = "0 600" ] || die "$ENV_DIR/platform.env must belong to root, with mode 600"
+    [ -n "$(setting platform PLATFORM_DATABASE_URL)" ] || die "PLATFORM_DATABASE_URL is missing in platform.env"
+    [ -n "$(setting api PLATFORM_JWT_SECRET)" ] || die "PLATFORM_JWT_SECRET is missing in api.env"
+    [ "$(setting api PLATFORM_DATABASE_URL)" = "$(setting platform PLATFORM_DATABASE_URL)" ] ||
+      die "PLATFORM_DATABASE_URL in api.env does not match platform.env"
+  fi
   dc config --quiet
 }
 
@@ -157,7 +168,12 @@ TEXT
 # The two roles of the platform may be missing: an operator adds them to a server from before them, and a
 # version from before them must still run on a server that has them.
 verify_roles() {
-  local actual roles members platform_roles platform_members problem
+  verify_role_list
+  verify_platform_login
+}
+
+verify_role_list() {
+  local actual roles members platform_roles platform_members
   actual=$(
     sql postgres postgres <<'SQL'
 SELECT string_agg(rolname || ':' || concat(rolsuper::int, rolbypassrls::int, rolcreaterole::int, rolcreatedb::int,
@@ -174,16 +190,24 @@ SQL
   [ "$actual" = "$roles"$'\n'"$members" ] ||
     [ "$actual" = "$roles $platform_roles"$'\n'"$members $platform_members" ] ||
     die "The database roles are not as expected: $actual"
-  # Without a password nobody can sign in with it over the network. Nothing uses it yet (OD-16).
-  problem=$(
+}
+
+# Without a password nobody can sign in with the login of the platform over the network. It gets one from
+# enable-platform and from nothing else.
+verify_platform_login() {
+  local actual expected=closed
+  [ ! -f "$ENV_DIR/platform.env" ] || expected=open
+  actual=$(
     sql postgres postgres <<'SQL'
-SELECT 'has a password' FROM pg_authid WHERE rolname = 'shop_erp_platform_api' AND rolpassword IS NOT NULL
-UNION ALL
-SELECT 'may not connect to shop_erp' FROM pg_roles r, pg_database d
+SELECT CASE WHEN rolpassword IS NULL THEN 'closed' ELSE 'open' END FROM pg_authid WHERE rolname = 'shop_erp_platform_api';
+SELECT 'without the right to connect to shop_erp' FROM pg_roles r, pg_database d
   WHERE r.rolname = 'shop_erp_platform_api' AND d.datname = 'shop_erp' AND NOT has_database_privilege(r.oid, d.oid, 'CONNECT');
 SQL
   )
-  [ -z "$problem" ] || die "The database role shop_erp_platform_api $problem"
+  # A server from before the platform has no such role.
+  [ -n "$actual" ] || [ "$expected" = open ] || return 0
+  [ "$actual" = "$expected" ] ||
+    die "The database login shop_erp_platform_api is ${actual:-missing}, but should be $expected. If enable-platform stopped, run it again"
 }
 
 # verify_platform_roles <commit>: the schema owner may not create roles, so without them the migration that
@@ -273,8 +297,9 @@ SELECT coalesce(string_agg(n.nspname || '.' || c.relname, ' ' ORDER BY n.nspname
   WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
   AND NOT (n.nspname = 'public' AND ((c.relrowsecurity AND c.relforcerowsecurity)
     OR c.relname IN ('_prisma_migrations', 'business_memberships', 'businesses', 'owner_invitations',
-      'password_reset_tokens', 'permissions', 'platform_administrators', 'platform_audit_logs', 'refresh_tokens',
-      'sessions', 'user_credentials', 'users')));
+      'password_reset_tokens', 'permissions', 'platform_administrators', 'platform_audit_logs',
+      'platform_credentials', 'platform_refresh_tokens', 'platform_sessions', 'platform_setup_tokens',
+      'refresh_tokens', 'sessions', 'user_credentials', 'users')));
 SELECT coalesce(string_agg(wrong, ', ' ORDER BY wrong), 'none') FROM (
   SELECT 'the platform reaches ' || c.relname AS wrong FROM pg_class c, pg_roles r
     WHERE r.rolname = 'shop_erp_platform' AND c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm')
@@ -282,7 +307,8 @@ SELECT coalesce(string_agg(wrong, ', ' ORDER BY wrong), 'none') FROM (
       OR has_any_column_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))
     AND c.relname NOT IN ('audit_logs', 'business_memberships', 'businesses', 'expense_categories',
       'financial_accounts', 'owner_invitations', 'payment_method_accounts', 'payment_methods', 'permissions',
-      'platform_administrators', 'platform_audit_logs', 'role_permissions', 'roles', 'user_credentials', 'users')
+      'platform_administrators', 'platform_audit_logs', 'platform_credentials', 'platform_refresh_tokens',
+      'platform_sessions', 'platform_setup_tokens', 'role_permissions', 'roles', 'user_credentials', 'users')
   UNION ALL
   SELECT 'the application inserts into ' || c.relname FROM pg_class c
     WHERE c.relnamespace = 'public'::regnamespace AND c.relname IN ('businesses', 'users')
@@ -469,6 +495,61 @@ release() {
   say "Released $1. Backup of $previous: $BACKUP_FILE"
 }
 
+# Gives the login of the platform a password, and the API the settings to use it. Until then the API has no platform at
+# all. It can be repeated if it stopped before platform.env, which is written last. After that, "start" does the rest.
+enable_platform() {
+  local password url host answer
+  preflight
+  [ ! -f "$ENV_DIR/platform.env" ] || die "The platform is enabled already"
+  verify_current
+  verify_role_list
+  verify_platform_roles "$(setting compose IMAGE_TAG)"
+  [ "$(sql postgres shop_erp <<<"SELECT to_regclass('public.platform_credentials') IS NOT NULL")" = t ] ||
+    die "Version $(setting compose IMAGE_TAG) has no sign-in for administrators. Release a newer one first. Nothing was changed"
+
+  password=$(openssl rand -hex 32)
+  url="postgresql://shop_erp_platform_api:$password@db:5432/shop_erp"
+  # PostgreSQL logs statements that fail, and this one contains the password.
+  sql postgres postgres <<SQL
+SET log_min_error_statement = panic;
+ALTER ROLE shop_erp_platform_api PASSWORD '$password';
+SQL
+  {
+    grep -v '^PLATFORM_' "$ENV_DIR/api.env"
+    echo "PLATFORM_DATABASE_URL=$url"
+    echo "PLATFORM_JWT_SECRET=$(openssl rand -hex 32)"
+  } >"$ENV_DIR/api.env.new"
+  mv "$ENV_DIR/api.env.new" "$ENV_DIR/api.env"
+  echo "PLATFORM_DATABASE_URL=$url" >"$ENV_DIR/platform.env.new"
+  mv "$ENV_DIR/platform.env.new" "$ENV_DIR/platform.env"
+  ADVICE="The settings of the platform are saved, so do not run enable-platform again. Run ./staging.sh start"
+  bring_up
+
+  # Not in check: businesses work without the platform, so its fault must not make a release look failed.
+  host=$(setting compose SITE_HOST)
+  answer=$(curl -sS --max-time 10 --resolve "$host:443:127.0.0.1" -o /dev/null -w '%{http_code}' \
+    "https://$host/api/v1/platform/auth/me" || true)
+  ADVICE="Businesses are not affected. See: docker compose --env-file env/compose.env logs api"
+  # 401, because nobody is signed in. 503 if the API cannot use the database login of the platform.
+  [ "$answer" = 401 ] || die "The settings of the platform are saved, but it answers ${answer:-nothing} instead of 401"
+  ADVICE=""
+  say "Platform administrators can sign in at https://$host/platform. Create the first one next"
+}
+
+# platform_admin <command> <options>: needs a terminal, because it prints a link that must not end up in a file.
+platform_admin() {
+  local command=${1:-}
+  [ "$command" = bootstrap-admin ] || [ "$command" = recover-admin ] ||
+    die "platform-admin needs bootstrap-admin or recover-admin"
+  shift
+  preflight
+  [ -f "$ENV_DIR/platform.env" ] || die "Run ./staging.sh enable-platform first"
+  [ -t 0 ] && [ -t 1 ] || die "Run this in a terminal"
+  # Only the name of the variable, so that no process list shows the password.
+  PLATFORM_DATABASE_URL=$(setting platform PLATFORM_DATABASE_URL) dc run --rm -e PLATFORM_DATABASE_URL platform-admin \
+    npm run --silent "platform:$command" -- --site "https://$(setting compose SITE_HOST)" "$@"
+}
+
 restore() {
   [ $# = 1 ] || die "restore needs a dump, such as backups/<name>.dump"
   [[ $1 =~ _([0-9a-f]{40})\.dump$ ]] || die "The name of the dump must end with the commit it belongs to"
@@ -511,7 +592,7 @@ SQL
 command=${1:-}
 [ $# = 0 ] || shift
 case "$command" in
-  configure | init | start | check | backup | restore-test | release | restore) ;;
+  configure | init | start | check | backup | restore-test | release | restore | enable-platform | platform-admin) ;;
   *)
     usage
     trap - EXIT

@@ -8,7 +8,7 @@ Status labels are defined in [System Architecture](system-architecture.md#status
 
 | Item | Proposal |
 | --- | --- |
-| Sign-in | Email or mobile number, and password. MFA is Pending confirmation |
+| Sign-in | Email or mobile number, and password. MFA is Pending confirmation. Administrators of the platform have a [sign-in of their own](platform-super-admin-security-design.md#authentication) |
 | Password hashing | Argon2id, at least 19 MiB memory, 2 iterations, parallelism 1; tune upward on real hardware |
 | Password rules | Minimum length, block common passwords, no forced periodic change |
 | Access token | Signed JWT, about 15 minutes, held in memory; identifies user, session and tenant |

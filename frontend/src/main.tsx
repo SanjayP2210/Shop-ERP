@@ -10,7 +10,8 @@ import { session } from "./lib/session";
 const container = document.getElementById("root");
 if (!container) throw new Error("index.html has no #root");
 
-void session.restore();
+// The pages of the platform have a session of their own, and restore that one.
+if (!/^\/platform(\/|$)/.test(window.location.pathname)) void session.restore();
 createRoot(container).render(
   <StrictMode>
     <Providers client={createQueryClient()}>

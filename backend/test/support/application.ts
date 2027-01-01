@@ -11,6 +11,8 @@ import { TestDatabase, databaseUrl, withServer } from "./database.ts";
 export class ApplicationDatabase {
   readonly owner: TestDatabase;
   readonly url: string;
+  /** For PLATFORM_DATABASE_URL: the login of the platform. */
+  readonly platformUrl: string;
   private readonly role: string;
 
   private constructor(owner: TestDatabase, role: string, password: string) {
@@ -20,13 +22,18 @@ export class ApplicationDatabase {
     url.username = role;
     url.password = password;
     this.url = url.toString();
+    url.username = `${role}_platform`;
+    this.platformUrl = url.toString();
   }
 
   static async create(): Promise<ApplicationDatabase> {
     const owner = await TestDatabase.create();
     const role = `${owner.name}_app`;
     const password = randomUUID();
-    await withServer((client) => client.query(`CREATE ROLE ${role} LOGIN PASSWORD '${password}' IN ROLE shop_erp_app`));
+    await withServer(async (client) => {
+      await client.query(`CREATE ROLE ${role} LOGIN PASSWORD '${password}' IN ROLE shop_erp_app`);
+      await client.query(`CREATE ROLE ${role}_platform LOGIN PASSWORD '${password}' IN ROLE shop_erp_platform`);
+    });
     return new ApplicationDatabase(owner, role, password);
   }
 
@@ -56,7 +63,7 @@ export class ApplicationDatabase {
 
   async drop(): Promise<void> {
     await this.owner.drop();
-    await withServer((client) => client.query(`DROP ROLE ${this.role}`));
+    await withServer((client) => client.query(`DROP ROLE ${this.role}, ${this.role}_platform`));
   }
 }
 
@@ -70,6 +77,7 @@ export class LogRecorder implements LoggerService {
 }
 
 export const TEST_JWT_SECRET = "test-only-secret-that-is-long-enough";
+export const TEST_PLATFORM_SECRET = "test-only-platform-secret-of-its-own";
 
 /** The real application, set up as in main.ts, with optional test-only controllers. */
 export async function createApplication(
@@ -89,6 +97,9 @@ export async function createApplication(
     JWT_REFRESH_EXPIRES_IN: "7d",
     SESSION_ABSOLUTE_EXPIRES_IN: "30d",
     PASSWORD_RESET_EXPIRES_IN: "30m",
+    // As on every server where nobody has enabled the platform.
+    PLATFORM_DATABASE_URL: "",
+    PLATFORM_JWT_SECRET: "",
     ...variables,
   });
   // DatabaseModule only for test controllers that query without a tenant.

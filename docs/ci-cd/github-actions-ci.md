@@ -161,7 +161,7 @@ The secret scan, from the repository root: `gitleaks git . --config=.gitleaks.to
 
 ### Required with Platform Super Admin
 
-The database part exists: `test/platform-*.test.ts` and `verify-database.sh` cover the platform role, activation, invitations and the platform audit log. The rest is not implemented. Each must run against real PostgreSQL restricted roles, never only mocks or a superuser: separation of platform and business tokens, isolation of the platform database role, business activation, owner invitations, bootstrap of the first administrator, MFA setup and replacement, recovery of a platform administrator, platform audit logging, privilege escalation, and restore of the database.
+The database part exists: `test/platform-*.test.ts` and `verify-database.sh` cover the platform role, activation, invitations and the platform audit log. `test/e2e/platform-auth.e2e-spec.ts` covers the separation of tokens, bootstrap and recovery. The rest is not implemented. Each must run against real PostgreSQL restricted roles, never only mocks or a superuser: separation of platform and business tokens, isolation of the platform database role, business activation, owner invitations, bootstrap of the first administrator, recovery of a platform administrator, platform audit logging, privilege escalation, and restore of the database.
 
 ## Known limitations
 

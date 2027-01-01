@@ -6,10 +6,14 @@ import { type Row, assertRejected } from "./support/database.ts";
 import { type Shop, createShop } from "./support/fixtures.ts";
 import { type Prepared, PlatformDatabase, newHash, prepareBusiness } from "./support/platform.ts";
 
-/** Every right of shop_erp_platform: r select, a insert, w update. The design has the same list. */
+/** Every right of shop_erp_platform: r select, a insert, w update, d delete. The design has the same list. */
 const PLATFORM_GRANTS: Record<string, string> = {
   platform_administrators: "a, r, w(name, setup_completed_at, status, updated_at)",
   platform_audit_logs: "a, r",
+  platform_credentials: "a, d, r, w(failed_attempts, locked_until, password_hash, updated_at)",
+  platform_refresh_tokens: "a, d, r, w(used_at)",
+  platform_sessions: "a, d, r, w(idle_expires_at, revoked_at)",
+  platform_setup_tokens: "a, d, r",
   owner_invitations:
     "a, r(business_id, consumed_at, created_at, created_by_id, delivery, expires_at, id, revoked_at, user_id), w(revoked_at)",
   businesses: "a, r, w(status, status_before_suspension, updated_at)",
@@ -28,8 +32,13 @@ const PLATFORM_GRANTS: Record<string, string> = {
 /** Tables without forced Row-Level Security. Any other one needs it, also if it has no tenant_id. */
 const WITHOUT_RLS = [
   "_prisma_migrations", "business_memberships", "businesses", "owner_invitations", "password_reset_tokens",
-  "permissions", "platform_administrators", "platform_audit_logs", "refresh_tokens", "sessions", "user_credentials",
-  "users",
+  "permissions", "platform_administrators", "platform_audit_logs", "platform_credentials", "platform_refresh_tokens",
+  "platform_sessions", "platform_setup_tokens", "refresh_tokens", "sessions", "user_credentials", "users",
+];
+/** Of administrators only, and closed to the application. */
+const PLATFORM_TABLES = [
+  "platform_administrators", "platform_audit_logs", "platform_credentials", "platform_refresh_tokens",
+  "platform_sessions", "platform_setup_tokens",
 ];
 const DENIED = /permission denied/;
 
@@ -62,7 +71,7 @@ describe("platform role", () => {
           FROM pg_class c JOIN pg_attribute t ON t.attrelid = c.oid, aclexplode(t.attacl) a
           WHERE c.relnamespace = 'public'::regnamespace GROUP BY 1, 2, 4, 5
       ), named AS (
-        SELECT relname, CASE kind WHEN 'SELECT' THEN 'r' WHEN 'INSERT' THEN 'a' WHEN 'UPDATE' THEN 'w' ELSE kind END
+        SELECT relname, CASE kind WHEN 'SELECT' THEN 'r' WHEN 'INSERT' THEN 'a' WHEN 'UPDATE' THEN 'w' WHEN 'DELETE' THEN 'd' ELSE kind END
           || coalesce('(' || columns || ')', '') || CASE WHEN is_grantable THEN '*' ELSE '' END AS label
         FROM granted WHERE grantee = CASE $1 WHEN 'public' THEN 0 ELSE $1::regrole::oid END
       )
@@ -79,9 +88,8 @@ describe("platform role", () => {
   it("gives the application only what redeeming an invitation needs", async () => {
     const application = await grants("shop_erp_app");
     assert.equal(application.owner_invitations, "r, w(consumed_at, revoked_at)");
-    assert.equal(application.platform_administrators, undefined);
-    assert.equal(application.platform_audit_logs, undefined);
-    for (const table of ["platform_administrators", "platform_audit_logs"]) {
+    for (const table of PLATFORM_TABLES) {
+      assert.equal(application[table], undefined, table);
       for (const sql of [`SELECT * FROM ${table}`, `INSERT INTO ${table} DEFAULT VALUES`, `DELETE FROM ${table}`]) {
         await assertRejected(on.api.run(shop.tenantId, (s) => s.query(sql)), DENIED);
       }
@@ -164,13 +172,19 @@ describe("platform role", () => {
     }
   });
 
-  it("cannot delete anything, or change what it may only read", async () => {
-    for (const table of Object.keys(PLATFORM_GRANTS)) {
+  it("deletes only credentials, links and sessions of administrators, and changes nothing that it may only read", async () => {
+    const kept = Object.keys(PLATFORM_GRANTS).filter((table) => !/\bd\b/.test(PLATFORM_GRANTS[table]!));
+    assert.equal(kept.length, Object.keys(PLATFORM_GRANTS).length - 4);
+    for (const table of kept) {
       await assertRejected(on.platform.run(prepared.tenantId, (s) => s.query(`DELETE FROM ${table}`)), DENIED);
     }
     for (const sql of [
       "UPDATE platform_administrators SET role = role",
       "UPDATE platform_administrators SET email = 'x@example.test'",
+      "UPDATE platform_sessions SET expires_at = now()",
+      "UPDATE platform_sessions SET administrator_id = administrator_id",
+      "UPDATE platform_refresh_tokens SET token_hash = token_hash",
+      "UPDATE platform_setup_tokens SET expires_at = expires_at",
       "UPDATE users SET email = 'x@example.test'",
       "UPDATE businesses SET first_activated_at = NULL",
       "UPDATE businesses SET name = 'x'",
@@ -359,9 +373,9 @@ describe("platform schema rules", () => {
     assert.deepEqual(await on.sql(`SELECT relname FROM pg_class WHERE relkind IN ('v', 'm') AND relnamespace = 'public'::regnamespace`), []);
   });
 
-  it("creates no table for signing in to the platform", async () => {
+  it("has no other table for the platform than the known ones", async () => {
     const rows = await on.sql("SELECT relname FROM pg_class WHERE relkind = 'r' AND relname LIKE 'platform%' ORDER BY 1");
-    assert.deepEqual(rows.map((row) => row.relname), ["platform_administrators", "platform_audit_logs"]);
+    assert.deepEqual(rows.map((row) => row.relname), PLATFORM_TABLES);
     const secrets = await on.sql(`SELECT attname FROM pg_attribute WHERE attrelid = 'platform_administrators'::regclass
       AND attname ~ 'password|secret|token|hash|totp'`);
     assert.deepEqual(secrets, []);

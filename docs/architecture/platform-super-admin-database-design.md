@@ -1,6 +1,6 @@
 # Platform Super Admin: Database Design
 
-**Status: the parts of [R-A](../platform-super-admin-implementation-roadmap.md#r-a-identity-and-database-foundation-mvp) are implemented (2026-12-28) in the migration `platform_foundation`; the rest is proposed.** No application code uses them yet. Context: [architecture](platform-super-admin-architecture.md), [ADR-011](../decisions/ADR-011-platform-tenant-data-isolation.md).
+**Status: the parts of [R-A](../platform-super-admin-implementation-roadmap.md#r-a-identity-and-database-foundation-mvp) (migration `platform_foundation`) and [R-B](../platform-super-admin-implementation-roadmap.md#r-b-authentication-and-authorization-mvp) (`platform_sign_in`) are implemented; the rest is proposed.** Context: [architecture](platform-super-admin-architecture.md), [ADR-011](../decisions/ADR-011-platform-tenant-data-isolation.md).
 
 Conventions as in the [database architecture](database-architecture.md): UUID v7 primary keys, `timestamptz(3)` in UTC, foreign keys with `RESTRICT`, names in `snake_case`. Everything stays in the one schema, `public`.
 
@@ -9,7 +9,7 @@ Conventions as in the [database architecture](database-architecture.md): UUID v7
 | Table | Owner module | Life | Release |
 | --- | --- | --- | --- |
 | `platform_administrators` | `platform` | Never deleted | MVP |
-| `platform_credentials`, `platform_recovery_codes`, `platform_setup_tokens`, `platform_mfa_replacements` | `platform` | Replaced or deleted on use and reset | MVP |
+| `platform_credentials`, `platform_setup_tokens` | `platform` | Replaced or deleted on use and reset | MVP |
 | `platform_sessions`, `platform_refresh_tokens` | `platform` | Deleted some time after expiry | MVP |
 | `platform_audit_logs` | `platform` | Append-only | MVP |
 | `owner_invitations` | `platform` creates, `auth` redeems | Kept as history | MVP |
@@ -17,7 +17,7 @@ Conventions as in the [database architecture](database-architecture.md): UUID v7
 | `subscription_plans`, `business_subscriptions` | Not designed | | Future |
 | Platform permission tables | | | Only with a second platform role |
 
-R-A creates none of `platform_credentials`, `platform_recovery_codes`, `platform_setup_tokens`, `platform_mfa_replacements`, `platform_sessions` or `platform_refresh_tokens`. Their design depends on ADR-006 and ADR-008, which are still proposed: they, and their grants, come with [R-B](../platform-super-admin-implementation-roadmap.md#r-b-authentication-and-authorization-mvp) after approval. Until then a row in `platform_administrators` cannot sign in, and no other table holds a password or authenticator secret for it.
+The tables for a second factor of earlier versions of this design do not exist, because there is none ([ADR-006](../decisions/ADR-006-platform-authentication.md)).
 
 Reused: `businesses`, `users`, `business_memberships`, `roles`, `role_permissions`, `permissions`, `audit_logs` and the configuration tables of a new business. `password_reset_tokens` is **not** used by the platform.
 
@@ -56,22 +56,14 @@ None has `tenant_id`.
 | Table | Columns | Constraints and indexes |
 | --- | --- | --- |
 | `platform_administrators` | `id`, `name`, `email` (lower case), `role` (`PLATFORM_SUPER_ADMIN`), `status` (`PENDING`, `ACTIVE`, `INACTIVE`), `setup_completed_at` (never cleared), `created_by_id`, `created_at`, `updated_at` | Unique `email`; index `status` |
-| `platform_credentials` | `administrator_id`, `password_hash`, `totp_secret_encrypted`, `totp_confirmed_at`, `totp_last_step`, `failed_attempts`, `locked_until`, `updated_at` | PK and FK `administrator_id`. No row until setup is complete |
-| `platform_recovery_codes` | `id`, `administrator_id`, `code_hash`, `used_at`, `created_at` | Unique `code_hash`; index `administrator_id` |
-| `platform_setup_tokens` | `administrator_id`, `token_hash`, `purpose` (`BOOTSTRAP`, `INVITE`, `RESET`), `totp_secret_encrypted` (pending enrolment), `expires_at`, `created_by_id`, `created_at` | PK `administrator_id`, so at most one; unique `token_hash` |
-| `platform_mfa_replacements` | `administrator_id`, `session_id`, `totp_secret_encrypted`, `failed_attempts`, `expires_at` (10 minutes), `created_at` | PK `administrator_id`, so one pending replacement; FK `session_id`; check `expires_at` at most 10 minutes after `created_at`, `failed_attempts` at most 5. Always deleted before its session ([cleanup](#cleanup-of-platform-sessions)) |
-| `platform_sessions` | `id`, `administrator_id`, `mfa_method` (`TOTP`, `RECOVERY_CODE`), `mfa_verified_at` (required), `expires_at`, `idle_expires_at`, `revoked_at`, `created_at` | Index `(administrator_id, expires_at)` |
+| `platform_credentials` | `administrator_id`, `password_hash`, `failed_attempts`, `locked_until`, `created_at`, `updated_at` | PK and FK `administrator_id`. No row until setup is complete, and none after a reset. Checks: an Argon2id hash |
+| `platform_setup_tokens` | `administrator_id`, `token_hash`, `purpose` (`CREATE`, `RESET`), `expires_at`, `created_at` | PK `administrator_id`, so at most one; unique `token_hash`. Checks: a hash, and at most 30 minutes after `created_at`, which a trigger sets from the database clock |
+| `platform_sessions` | `id`, `administrator_id`, `expires_at`, `idle_expires_at`, `revoked_at`, `created_at` | Index `(administrator_id, expires_at)` |
 | `platform_refresh_tokens` | `id`, `session_id`, `token_hash`, `used_at`, `created_at` | Unique `token_hash`; index `session_id` |
 
 ### Cleanup of platform sessions
 
-`session_id` of a pending replacement refers to its session with `RESTRICT`, like every foreign key here. The cleanup therefore deletes, in one transaction and in this order:
-
-1. Pending replacements that have expired, or whose session has ended or expired.
-2. Refresh tokens of the sessions to delete.
-3. Those sessions.
-
-An abandoned replacement then never blocks the cleanup. No cascade is used, so nothing disappears that the code does not name.
+Each sign-in deletes the sessions of that administrator that ended more than 24 hours ago, their refresh tokens first. No cascade is used, so nothing disappears that the code does not name.
 
 ### platform_audit_logs
 
@@ -196,7 +188,10 @@ Both platform roles are `NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`, own n
 | Table | `shop_erp_platform` | `shop_erp_app` |
 | --- | --- | --- |
 | `platform_administrators` | S I; U of `name`, `status`, `setup_completed_at`, `updated_at` (never `role`) | none |
-| `platform_credentials`, recovery codes, setup tokens, MFA replacements, platform sessions and refresh tokens | S I U D | none |
+| `platform_credentials` | S I D; U of `password_hash`, `failed_attempts`, `locked_until`, `updated_at` | none |
+| `platform_setup_tokens` | S I D | none |
+| `platform_sessions` | S I D; U of `idle_expires_at`, `revoked_at` | none |
+| `platform_refresh_tokens` | S I D; U of `used_at` | none |
 | `platform_audit_logs` | S I | none; Phase 2: I of support decisions under RLS |
 | `owner_invitations` | S of every column except `token_hash`; I; U of `revoked_at` | S; U of `consumed_at`, `revoked_at` |
 | `businesses` | S I; U of `status`, `status_before_suspension`, `updated_at` | S U. `INSERT` was revoked (NF-04): only the platform and the schema owner create one |
@@ -255,12 +250,12 @@ Not restricted by the database: the platform may set `ACTIVE` to `INACTIVE` ([OD
 
 ## Prisma
 
-**Not part of R-A.** Which process holds the platform connection is open ([OD-16](platform-super-admin-architecture.md#open-decisions)). What follows applies wherever it ends up.
+One process holds both connections ([OD-16](platform-super-admin-architecture.md#decided)): `backend/src/modules/platform/platform-database.ts`. A lint rule keeps other modules from importing it, and the platform module from importing the business connection.
 
-- A `PrismaClient` of its own for the platform, with a small pool. Its type is narrowed to the granted models, but **the database is the barrier**: raw queries and relation loads are refused by the same grants.
+- A `PrismaClient` of its own for the platform, with at most 3 connections, and limits of 10 seconds for a statement and an idle transaction (D-9). Its type is narrowed to the granted models, but **the database is the barrier**: raw queries and relation loads are refused by the same grants.
 - Prisma returns every column of a created row unless told otherwise. Where a column is not readable, use `select` or `createMany`.
 - Tenant context is set per transaction, as today, so a pooled connection keeps none.
-- Startup refuses either connection if its role is a superuser, has `BYPASSRLS`, owns tables or is a member of the other group, of `pg_read_all_data` or of the owner.
+- Startup refuses the business connection if its role is a superuser, has `BYPASSRLS` or owns tables. The platform connection is not used if its role is any of these, may create roles, or is a member of `shop_erp_app` or of `pg_read_all_data`.
 
 ## What the platform role can still see
 
@@ -270,7 +265,7 @@ Not restricted by the database: the platform may set `ACTIVE` to `INACTIVE` ([OD
 
 ## Limits of this isolation
 
-Code that uses the business connection with another tenant's ID is not stopped by the platform role. If one process held both connections, a fault that controls it would not be stopped either. Whether one does is open ([OD-16](platform-super-admin-architecture.md#open-decisions)).
+Code that uses the business connection with another tenant's ID is not stopped by the platform role. One process holds both connections, so a fault that controls it is not stopped either ([OD-16](platform-super-admin-architecture.md#decided)).
 
 ## Proof by tests
 
@@ -296,7 +291,7 @@ Against PostgreSQL, signed in as a login of `shop_erp_platform`: `backend/test/p
 
 The steps are in the [runbook](../deployment/staging-runbook.md#add-the-platform-roles).
 
-1. An operator creates both new roles: `01-roles.sh` runs only on an empty volume. On a server, the login gets **no password** until OD-16 is decided, so nothing can use it. Tests set one in their own throwaway database.
+1. An operator creates both new roles: `01-roles.sh` runs only on an empty volume. On a server, the login gets **no password** until an operator runs `./staging.sh enable-platform`, so nothing can use it. Tests set one in their own throwaway database.
 2. Without them, `release` and `init` stop before the migration. The migration itself would fail, because the schema owner may not create roles: it changes no table, but Prisma marks it as failed and refuses every later one.
 3. `staging.sh` compares the list of roles exactly, and its `restore` grants `CONNECT` to named roles only. Both accept a server with and without the new roles, from the release before R-A on (NF-08).
-4. From R-B on, dumps hold platform password hashes and encrypted TOTP secrets. The MFA key is kept apart and must survive for a restore to work.
+4. From R-B on, dumps hold the password hashes of administrators.

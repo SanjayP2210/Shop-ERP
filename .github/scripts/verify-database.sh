@@ -16,7 +16,7 @@ say "Creating the roles and the database with the script of staging"
 bash "$root/deploy/staging/initdb/01-roles.sh"
 psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres -c "CREATE DATABASE shop_erp_shadow OWNER shop_erp_owner"
 
-say "Checking that nobody can sign in as the platform yet"
+say "Checking that nobody can sign in as the platform before it is enabled"
 [ "$(psql -X -qAt -U postgres -d postgres -c "SELECT rolpassword IS NULL FROM pg_authid WHERE rolname = 'shop_erp_platform_api'")" = t ] || {
   echo "The platform login exists with a password, or not at all" >&2
   exit 1
@@ -147,7 +147,8 @@ BEGIN
            OR has_any_column_privilege(c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'));
   IF found IS DISTINCT FROM 'audit_logs business_memberships businesses expense_categories financial_accounts '
      'owner_invitations payment_method_accounts payment_methods permissions platform_administrators '
-     'platform_audit_logs role_permissions roles user_credentials users' THEN
+     'platform_audit_logs platform_credentials platform_refresh_tokens platform_sessions platform_setup_tokens '
+     'role_permissions roles user_credentials users' THEN
     RAISE EXCEPTION 'the platform role reaches other tables than expected: %', found;
   END IF;
 
@@ -176,7 +177,8 @@ DO $$
 DECLARE
   t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['platform_administrators', 'platform_audit_logs'] LOOP
+  FOREACH t IN ARRAY ARRAY['platform_administrators', 'platform_audit_logs', 'platform_credentials',
+    'platform_refresh_tokens', 'platform_sessions', 'platform_setup_tokens'] LOOP
     IF has_table_privilege(t, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE') OR has_any_column_privilege(t, 'SELECT, INSERT, UPDATE') THEN
       RAISE EXCEPTION 'the application role reaches %', t;
     END IF;
@@ -205,7 +207,10 @@ export NODE_ENV=test PORT=3999 API_PREFIX=api LOG_LEVEL=log
 export JWT_ACCESS_SECRET="ci-only-secret-that-signs-nothing-real-0000"
 log=$(mktemp)
 
-DATABASE_URL="postgresql://shop_erp_api:${API_DB_PASSWORD}@${PGHOST}:${PGPORT}/shop_erp" node dist/main.js >"$log" 2>&1 &
+# With the platform enabled, as on a server where an operator did that. It refuses a platform login with other rights.
+DATABASE_URL="postgresql://shop_erp_api:${API_DB_PASSWORD}@${PGHOST}:${PGPORT}/shop_erp" \
+  PLATFORM_DATABASE_URL="postgresql://shop_erp_platform_api:${PLATFORM_DB_PASSWORD}@${PGHOST}:${PGPORT}/shop_erp" \
+  PLATFORM_JWT_SECRET="ci-only-other-secret-that-signs-nothing-real" node dist/main.js >"$log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 if ! curl --silent --fail --retry 30 --retry-delay 1 --retry-all-errors "http://127.0.0.1:$PORT/api/v1/health"; then
@@ -214,6 +219,13 @@ if ! curl --silent --fail --retry 30 --retry-delay 1 --retry-all-errors "http://
   exit 1
 fi
 echo
+# 401 because nobody is signed in. Without the platform it would be 404, and 503 with a login that does not fit.
+answer=$(curl --silent --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:$PORT/api/v1/platform/auth/me")
+if [ "$answer" != 401 ]; then
+  cat "$log" >&2
+  echo "The platform answered $answer instead of 401" >&2
+  exit 1
+fi
 kill "$pid"
 wait "$pid" 2>/dev/null || true
 

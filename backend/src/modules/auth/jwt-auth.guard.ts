@@ -2,10 +2,14 @@ import { type CanActivate, type ExecutionContext, Injectable, UnauthorizedExcept
 import { Reflector } from "@nestjs/core";
 import type { Request } from "express";
 import { requestContext } from "../../common/context/request-context.ts";
+import { PlatformRoute } from "../../common/decorators/platform-route.ts";
 import { Public } from "../access/index.ts";
 import { AuthService } from "./auth.service.ts";
 
-/** Requires a valid access token on every route that is not public, and fills the request context. */
+/**
+ * Requires a valid access token on every route that is not public, and fills the request context. Routes of the
+ * platform are left to PlatformGuard.
+ */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
@@ -14,7 +18,9 @@ export class JwtAuthGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    if (this.reflector.getAllAndOverride(Public, [context.getHandler(), context.getClass()])) return true;
+    const targets = [context.getHandler(), context.getClass()];
+    if (this.reflector.getAllAndOverride(PlatformRoute, targets)) return true;
+    if (this.reflector.getAllAndOverride(Public, targets)) return true;
 
     const { authorization } = context.switchToHttp().getRequest<Request>().headers;
     const token = /^Bearer (\S+)$/i.exec(authorization ?? "")?.[1];

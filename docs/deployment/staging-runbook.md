@@ -283,6 +283,8 @@ The secrets of the old VM are not needed: a dump contains no database roles or t
 docker compose --env-file env/compose.env exec -T db psql -X -U postgres -d shop_erp -c 'UPDATE sessions SET revoked_at = now() WHERE revoked_at IS NULL'
 ```
 
+If [platform administrators](#platform-administrators) are enabled, also run `recover-admin` for each of them. It ends their sessions and takes the old password away.
+
 ## 9. Later releases
 
 1. Build and push the new commit (step 3), and copy its files (step 4).
@@ -301,7 +303,7 @@ The application is offline from the backup until the new version answers. What h
 | The migration or the seed | The API stays stopped, and the command to restore the backup is printed |
 | The new version does not start or answer | The same command is printed |
 
-**Go back** with the `restore` command that `release` printed. If the release had no migration, `./staging.sh release <OLD_SHA>` keeps the data entered since. With one it stops, because the old version does not match the database. If the files of the stack changed too, first copy those of the old commit (step 4), but none from before the [platform roles](#add-the-platform-roles) once these exist.
+**Go back** with the `restore` command that `release` printed. If the release had no migration, `./staging.sh release <OLD_SHA>` keeps the data entered since. With one it stops, because the old version does not match the database. If the files of the stack changed too, first copy those of the old commit (step 4), but none from before the [platform roles](#add-the-platform-roles) once these exist, and none from before the sign-in of [platform administrators](#platform-administrators) once it is enabled.
 
 ### Add the platform roles
 
@@ -325,6 +327,33 @@ Once, on a server from before Platform Super Admin, whose `01-roles.sh` did not 
 3. Release the version that needs them, as above. Its migration gives them their grants. Without the roles, or with wrong ones, `release` stops before it changes anything.
 
 Going back keeps the roles: a `staging.sh` from step 1 or later accepts a database with and without them. Do not copy an older one.
+
+### Platform administrators
+
+After the release of a version with platform sign-in. Each step needs approval. Until step 1, the application has no platform, and nothing changes for businesses.
+
+1. Enable it once, as root on the VM. This gives the database login of the platform a password, writes `env/platform.env`, adds two settings to `env/api.env` and restarts the API:
+
+   ```bash
+   cd /opt/shop-erp && ./staging.sh enable-platform
+   ```
+
+   If it stops, do what it prints. Without advice, run it again. Once the settings are saved, `./staging.sh start` does the rest. Afterwards do not copy a `staging.sh` from before this version: it expects a login without a password, and stops at every command.
+
+2. Create the first administrator. The link is shown once, works once and for 30 minutes. Give it only to that person:
+
+   ```bash
+   ./staging.sh platform-admin bootstrap-admin --email <EMAIL> --name "<NAME>" --operator "<YOUR NAME>"
+   ```
+
+3. The person opens the link, sets a password of at least 14 characters and signs in at `https://<HOST>/platform`.
+
+| Later | Command, after `./staging.sh platform-admin` |
+| --- | --- |
+| The link was lost or has expired | The same as in step 2, with the same address |
+| The address was wrong | `recover-admin --cancel-pending --email <EMAIL> --operator "<YOU>" --reason "<WHY>"`, then step 2 |
+| The password was forgotten | `recover-admin --email <EMAIL> --operator "<YOU>" --reason "<WHY>"`. Ends every session of that person |
+| Nobody who can sign in is left | `recover-admin --new --email <EMAIL> --name "<NAME>" --operator "<YOU>" --reason "<WHY>"` |
 
 Old images stay on the disk. Remove those of old versions with `docker rmi`, but keep the previous one.
 
