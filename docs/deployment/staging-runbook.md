@@ -307,7 +307,7 @@ The application is offline from the backup until the new version answers. What h
 
 Once, on a server from before Platform Super Admin, whose `01-roles.sh` did not create them. Each step needs approval.
 
-1. **Release a version whose `staging.sh` accepts these roles, and which does not need them yet.** That is `99ca3a0fac76547ea6b040e1e5564a29ed9b6efb`: in step 3, set `SHA` to it instead of `git rev-parse origin/main`. An older `staging.sh` stops at every command once they exist, also when going back.
+1. **Release a version whose `staging.sh` accepts these roles, and which does not need them yet.** That is `d25e483d545726bc52c429bd2542576a46a88db4` (branch `chore/staging-accept-platform-roles`): the version `ea67805` with only the newer `staging.sh`. In step 3, set `SHA` to it instead of `git rev-parse origin/main`. Do not release `99ca3a0`, which this step named before: it is older than `ea67805`. If the server has moved past `ea67805`, make the commit again on the version it runs. An older `staging.sh` stops at every command once they exist, also when going back.
 2. Create the roles, as root on the VM. All or nothing. The login gets **no password**, so nobody can sign in with it over the network:
 
    ```bash
